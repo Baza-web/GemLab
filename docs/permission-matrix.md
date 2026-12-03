@@ -97,3 +97,35 @@ the matrix above is the target shape they are built against.
   intake is a front-of-house/assistant task in this table. `*:read` is
   granted broadly, including every testing specialist role, since they need
   to see what has been registered before they can examine it.
+
+## Phase 3 additions (Testing Engine foundation)
+
+- `testingmethod:read` — view the testing method library and its versions;
+  granted broadly (every testing specialist role, Laboratory Manager,
+  Laboratory Assistant, Quality Manager, Technical Reviewer, Auditor,
+  Read-Only). `testingmethod:manage` — create a method or a new version of
+  one; granted only to Laboratory Owner/Admin and **Quality Manager** (its
+  stated purpose in this table: "quality module full"), matching how the
+  method library is effectively a quality-control asset even though the
+  `TestingModule` itself ships in Phase 3.
+- `gemstone:examine`/`jewellery:examine` — record an Examination (and its
+  Measurements) against a gemstone or jewellery item. Granted per this
+  table's per-role specialization, not as a blanket pair: **Senior
+  Gemologist** and **Gemologist** get both (plain "gemstone/jewellery
+  examine"); **Diamond Specialist** gets only `gemstone:examine` ("diamond
+  module examine" — a diamond is registered as a Gemstone, and the
+  DiamondGrading specialized result table is a later increment); **Jewellery
+  Testing Specialist** and **Precious Metal Analyst** get only
+  `jewellery:examine` ("jewellery + precious metal examine" / "precious
+  metal module examine" — the PreciousMetalTest specialized result table is
+  a later increment, so for now both map onto examining the jewellery item
+  itself). The service layer re-checks this per-subject-type at measurement-
+  record time too (not just at Examination-create time), since one
+  Examination's subject type is fixed at creation but a Measurement is
+  recorded against it in a second call.
+- `examination:read` — view examinations and their measurements; granted
+  broadly alongside `testingmethod:read` (every testing specialist role,
+  Laboratory Manager, Laboratory Assistant, Quality Manager, Technical
+  Reviewer — "review step only" — Auditor, Read-Only). Not granted to
+  Reception Officer or Customer Service, matching this table's "no testing
+  access" / "no testing/finance" rows.

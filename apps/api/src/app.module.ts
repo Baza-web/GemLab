@@ -11,6 +11,7 @@ import { GemstoneModule } from "./gemstone/gemstone.module";
 import { JewelleryModule } from "./jewellery/jewellery.module";
 import { CertificateModule } from "./certificate/certificate.module";
 import { PublicVerifyModule } from "./public-verify/public-verify.module";
+import { TestingModule } from "./testing/testing.module";
 import { HealthController } from "./health/health.controller";
 
 @Module({
@@ -27,6 +28,7 @@ import { HealthController } from "./health/health.controller";
     JewelleryModule,
     CertificateModule,
     PublicVerifyModule,
+    TestingModule,
   ],
   controllers: [HealthController],
 })

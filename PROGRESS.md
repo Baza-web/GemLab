@@ -392,7 +392,100 @@ not-yet-built Testing Engine. Also introduces the two-domain architecture:
       session — docs/certificate-engine.md has the target design.
 
 ### Not started
-Phase 3 (Testing Engine) and Phases 5–10 per `docs/roadmap.md`.
+Phases 5–10 per `docs/roadmap.md` (Phase 3 foundation is below).
+
+## Status: Phase 3 — Testing Engine foundation (complete)
+
+Resumed per the "Next up" note above. This increment ships the common
+foundation every specialized testing module (Treatment/Origin/Diamond/Pearl/
+PreciousMetal) will build on: a versioned testing method library, the
+`Examination` event itself, and insert-only `Measurement` recording. The
+specialized result tables are deliberately deferred to a later increment
+(docs/database-design.md, docs/module-plan.md) — not one giant upfront
+migration for tables with no code using them yet (master spec §50).
+
+### Done
+- [x] `TestingMethod` / `TestingMethodVersion` — versioned method library
+      (master spec §18, migration `20261203122114_phase3_testing_engine_foundation`):
+      creating a method auto-creates its version 1; a later version is a new
+      row, never an edit to an existing one, so an `Examination` that
+      already points at version 1 keeps pointing at version 1 forever even
+      after version 2 ships. `laboratoryId + code` is unique per tenant
+      (config-gated: a laboratory only has the methods it registered).
+- [x] `Examination` — one row per examination event, FK'd to exactly one of
+      `Gemstone`/`JewelleryItem` (enforced in `ExaminationService`, not the
+      schema — same "exactly one of two FKs" pattern as `Certificate`), and
+      to the exact `TestingMethodVersion` used, which is immutable
+      thereafter.
+- [x] `Measurement` — insert-only (docs/database-design.md rule #3): a
+      correction is a new row whose `supersedesId` points back at the
+      measurement it corrects; the original `rawValue` is never edited.
+- [x] Permission matrix nuance implemented, not just documented
+      (docs/permission-matrix.md "Phase 3 additions"): `gemstone:examine` and
+      `jewellery:examine` are granted to different roles (Diamond Specialist
+      gets only the former; Jewellery Testing Specialist/Precious Metal
+      Analyst only the latter). Because one Examination's subject type can
+      be either a Gemstone or a JewelleryItem, a single static
+      `@RequirePermission` decorator can't express "whichever permission
+      matches this request's subject" — so `ExaminationService` checks the
+      matching permission dynamically, against the full permission list
+      embedded in the tenant JWT, at both Examination-create time and
+      Measurement-record time (a correction recorded against an existing
+      Examination is a separate call from the one that created it, so both
+      need the check, not just the first).
+- [x] `apps/api/src/testing/`: `TestingMethodService`/`Controller`
+      (`POST /testing-methods`, `POST /testing-methods/:id/versions`,
+      `GET /testing-methods`, `GET /testing-methods/:id`) and
+      `ExaminationService`/`Controller` (`POST /examinations`,
+      `GET /examinations`, `GET /examinations/:id`,
+      `POST /examinations/:id/measurements`). No frontend UI yet for this
+      module — API-only this increment, verified via e2e tests and a live
+      curl smoke test against the seeded GRL tenant.
+- [x] Seeded a starter testing method library for GRL: Standard Gemological
+      Examination, Refractive Index Test, Spectroscopy (each version 1).
+
+### Test evidence
+- `apps/api/test/testing.e2e-spec.ts` (27 tests, real Postgres): auth
+  rejection, required-field validation, duplicate method code rejected
+  (409), a new version added without mutating version 1's description,
+  tenant-scoped listing, cross-tenant get-by-id returns 404 (not 403) for
+  both testing methods and examinations, Examination create rejects
+  neither-or-both of gemstoneId/jewelleryItemId (400), rejects a
+  cross-tenant gemstoneId or testingMethodVersionId (404), a user holding
+  only `gemstone:examine` can create/measure a Gemstone examination but is
+  rejected (403) doing the same against a JewelleryItem examination (the
+  permission-matrix nuance, checked at both create and measurement-record
+  time), and the full insert-only correction chain: recording a measurement,
+  then a correction via `supersedesId` (original `rawValue` unchanged,
+  correction row carries the back-reference), rejecting a `supersedesId`
+  that doesn't belong to the examination (404) or is already superseded
+  (409), and a chain of two corrections in a row.
+- Full e2e suite (`apps/api/test/*.e2e-spec.ts`): **110/110 passing**
+  (83 pre-existing, including the GRL "Advanced Report" field-alignment
+  tests added earlier this session, + 27 new in `testing.e2e-spec.ts`).
+- `pnpm -r typecheck`, `pnpm -r lint`, `pnpm -r build` all clean across all 4
+  workspace packages. Migration drift check (`prisma migrate diff` against a
+  scratch shadow database, the same check CI runs) reports "No difference
+  detected". The new migration was also applied from a completely fresh
+  database (`prisma migrate dev` against a newly created Postgres instance,
+  all 7 migrations in order) — not just dry-run diffed.
+- Live smoke test against the real seeded GRL tenant (not just the e2e
+  fixtures): registered a sample and a gemstone via the real API, confirmed
+  the seeded method library (`GET /testing-methods`) lists Standard
+  Gemological Examination/Refractive Index Test/Spectroscopy, created an
+  Examination against the gemstone pinned to the Refractive Index Test's
+  version 1, and recorded a Measurement under it — the response correctly
+  nests `testingMethodVersion.testingMethod` and the new `measurements`
+  array, with no console/server errors.
+
+### Next up
+- [ ] Specialized result tables (Treatment/Origin/Diamond/Pearl/
+      PreciousMetal findings), each config-gated per laboratory
+      (docs/module-plan.md) and FK'd to an Examination.
+- [ ] A GemlabOS UI for recording examinations/measurements (this increment
+      is API-only — no frontend tab yet, matching how the Certificate Engine
+      backend preceded its own GemlabOS tab).
+- [ ] Resume Phases 5–10 per `docs/roadmap.md` once Phase 3 is further along.
 
 ## Environments
 

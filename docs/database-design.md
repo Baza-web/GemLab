@@ -21,12 +21,12 @@ is modeled here for later phases.
 - `ChainOfCustodyEvent` — append-only log of every physical movement of a Sample (§9). Never updated, only inserted.
 
 ### Gemstone / Jewellery / Testing (Phase 3)
-- `Gemstone` — the digital passport root (§20). One row per physical gemstone, persists across many examinations and certificates.
-- `JewelleryItem`
-- `Examination` — one row per examination event; references a `TestingMethodVersion`, never a mutable "current method."
-- `TestingMethod`, `TestingMethodVersion` — versioned method library (§18). An Examination stores a FK to the exact version used, immutable thereafter.
-- `Measurement` — raw reading, FK to Examination. `rawValue` is stored separately from any `derivedValue` + `calculationMethod` (§19). Raw values are never edited after insert; corrections create a new Measurement row with a `supersedesId` back-reference.
-- `TreatmentFinding`, `OriginOpinion`, `DiamondGrading`, `PearlAssessment`, `PreciousMetalTest` — specialized result tables, each FK'd to an Examination.
+- `Gemstone` — the digital passport root (§20). One row per physical gemstone, persists across many examinations and certificates. **Implemented (Phase 2).**
+- `JewelleryItem` **Implemented (Phase 2).**
+- `Examination` — one row per examination event; references a `TestingMethodVersion`, never a mutable "current method." Exactly one of `gemstoneId`/`jewelleryItemId` is set (enforced in `ExaminationService`, not the schema — same pattern as `Certificate`). **Implemented (Phase 3 foundation, this session).**
+- `TestingMethod`, `TestingMethodVersion` — versioned method library (§18). An Examination stores a FK to the exact version used, immutable thereafter. **Implemented (Phase 3 foundation, this session).**
+- `Measurement` — raw reading, FK to Examination. `rawValue` is stored separately from any `derivedValue` + `calculationMethod` (§19). Raw values are never edited after insert; corrections create a new Measurement row with a `supersedesId` back-reference. **Implemented (Phase 3 foundation, this session).**
+- `TreatmentFinding`, `OriginOpinion`, `DiamondGrading`, `PearlAssessment`, `PreciousMetalTest` — specialized result tables, each FK'd to an Examination. **Not built yet** — a later Phase 3 increment, config-gated per laboratory (docs/module-plan.md).
 
 ### Equipment & Quality (Phase 6)
 - `Equipment`, `CalibrationRecord`

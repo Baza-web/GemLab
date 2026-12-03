@@ -42,7 +42,21 @@ const CERTIFICATE_ENGINE_MVP_PERMISSIONS: Array<{ key: string; module: string; a
   { key: "certificate:issue", module: "certificate", action: "issue", description: "Issue a DRAFT certificate (allocates the certificate number and QR code)" },
 ];
 
-const ALL_PERMISSIONS = [...PHASE_1_PERMISSIONS, ...PHASE_2_PERMISSIONS, ...CERTIFICATE_ENGINE_MVP_PERMISSIONS];
+/** Phase 3 (Testing Engine foundation) permission catalogue additions. */
+const PHASE_3_TESTING_ENGINE_PERMISSIONS: Array<{ key: string; module: string; action: string; description: string }> = [
+  { key: "testingmethod:read", module: "testingmethod", action: "read", description: "View the testing method library and its versions" },
+  { key: "testingmethod:manage", module: "testingmethod", action: "manage", description: "Create a testing method or a new version of one" },
+  { key: "gemstone:examine", module: "gemstone", action: "examine", description: "Record an examination (and its measurements) against a gemstone" },
+  { key: "jewellery:examine", module: "jewellery", action: "examine", description: "Record an examination (and its measurements) against a jewellery item" },
+  { key: "examination:read", module: "examination", action: "read", description: "View examinations and their measurements" },
+];
+
+const ALL_PERMISSIONS = [
+  ...PHASE_1_PERMISSIONS,
+  ...PHASE_2_PERMISSIONS,
+  ...CERTIFICATE_ENGINE_MVP_PERMISSIONS,
+  ...PHASE_3_TESTING_ENGINE_PERMISSIONS,
+];
 
 /** Minimal starting permission grants per built-in role. Full grants (per
  * docs/permission-matrix.md) are filled in as each module ships. */
@@ -61,6 +75,8 @@ const ROLE_PERMISSION_GRANTS: Record<string, string[]> = {
     "gemstone:read",
     "jewellery:read",
     "certificate:read",
+    "testingmethod:read",
+    "examination:read",
   ],
   RECEPTION_OFFICER: [
     "customer:read",
@@ -94,6 +110,10 @@ const ROLE_PERMISSION_GRANTS: Record<string, string[]> = {
     "jewellery:read",
     "certificate:read",
     "certificate:create",
+    "testingmethod:read",
+    "gemstone:examine",
+    "jewellery:examine",
+    "examination:read",
   ],
   GEMOLOGIST: [
     "document:read",
@@ -103,6 +123,10 @@ const ROLE_PERMISSION_GRANTS: Record<string, string[]> = {
     "jewellery:read",
     "certificate:read",
     "certificate:create",
+    "testingmethod:read",
+    "gemstone:examine",
+    "jewellery:examine",
+    "examination:read",
   ],
   DIAMOND_SPECIALIST: [
     "document:read",
@@ -112,6 +136,9 @@ const ROLE_PERMISSION_GRANTS: Record<string, string[]> = {
     "jewellery:read",
     "certificate:read",
     "certificate:create",
+    "testingmethod:read",
+    "gemstone:examine",
+    "examination:read",
   ],
   JEWELLERY_TESTING_SPECIALIST: [
     "document:read",
@@ -121,6 +148,9 @@ const ROLE_PERMISSION_GRANTS: Record<string, string[]> = {
     "jewellery:read",
     "certificate:read",
     "certificate:create",
+    "testingmethod:read",
+    "jewellery:examine",
+    "examination:read",
   ],
   PRECIOUS_METAL_ANALYST: [
     "document:read",
@@ -130,6 +160,9 @@ const ROLE_PERMISSION_GRANTS: Record<string, string[]> = {
     "jewellery:read",
     "certificate:read",
     "certificate:create",
+    "testingmethod:read",
+    "jewellery:examine",
+    "examination:read",
   ],
   LABORATORY_ASSISTANT: [
     "document:read",
@@ -141,8 +174,13 @@ const ROLE_PERMISSION_GRANTS: Record<string, string[]> = {
     "gemstone:create",
     "jewellery:read",
     "jewellery:create",
+    "testingmethod:read",
+    "examination:read",
   ],
   CERTIFICATION_OFFICER: ["certificate:read", "certificate:create", "certificate:issue", "gemstone:read", "jewellery:read"],
+  QUALITY_MANAGER: ["testingmethod:read", "testingmethod:manage", "examination:read"],
+  TECHNICAL_REVIEWER: ["testingmethod:read", "examination:read"],
+  AUDITOR: ["audit:read", "testingmethod:read", "examination:read"],
   READ_ONLY_USER: [
     "laboratory:read",
     "user:read",
@@ -153,6 +191,8 @@ const ROLE_PERMISSION_GRANTS: Record<string, string[]> = {
     "gemstone:read",
     "certificate:read",
     "jewellery:read",
+    "testingmethod:read",
+    "examination:read",
   ],
 };
 
@@ -274,6 +314,25 @@ async function main() {
     update: {},
     create: { userId: owner.id, roleId: ownerRoleId },
   });
+
+  // --- Phase 3: starter testing method library for GRL (master spec §18) ---
+  const testingMethodDefs: Array<{ code: string; name: string; description: string }> = [
+    { code: "STD_GEM_EXAM", name: "Standard Gemological Examination", description: "Visual/microscopic examination: optical properties, inclusions, and general characteristics." },
+    { code: "RI", name: "Refractive Index Test", description: "Refractometer reading of refractive index and birefringence." },
+    { code: "SPECTRO", name: "Spectroscopy", description: "Absorption spectrum analysis via desk-model or UV-Vis spectrophotometer." },
+  ];
+  for (const methodDef of testingMethodDefs) {
+    const method = await prisma.testingMethod.upsert({
+      where: { laboratoryId_code: { laboratoryId: grl.id, code: methodDef.code } },
+      update: {},
+      create: { laboratoryId: grl.id, code: methodDef.code, name: methodDef.name },
+    });
+    await prisma.testingMethodVersion.upsert({
+      where: { testingMethodId_versionNumber: { testingMethodId: method.id, versionNumber: 1 } },
+      update: {},
+      create: { testingMethodId: method.id, versionNumber: 1, description: methodDef.description },
+    });
+  }
 
   // eslint-disable-next-line no-console
   console.log("Seed complete.");

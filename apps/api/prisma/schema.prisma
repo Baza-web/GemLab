@@ -62,9 +62,9 @@ model Plan {
 }
 
 model PlanFeature {
-  id      String @id @default(cuid())
+  id      String  @id @default(cuid())
   planId  String
-  plan    Plan   @relation(fields: [planId], references: [id], onDelete: Cascade)
+  plan    Plan    @relation(fields: [planId], references: [id], onDelete: Cascade)
   key     String // e.g. "quality_management", "customer_portal", "api_access"
   enabled Boolean @default(true)
 
@@ -100,17 +100,17 @@ enum SubscriptionStatus {
 // ---------------------------------------------------------------------------
 
 model Laboratory {
-  id        String            @id @default(cuid())
+  id        String           @id @default(cuid())
   name      String
-  slug      String            @unique
+  slug      String           @unique
   legalName String?
   country   String
-  timezone  String            @default("UTC")
-  status    LaboratoryStatus  @default(PENDING)
+  timezone  String           @default("UTC")
+  status    LaboratoryStatus @default(PENDING)
 
   // Branding (certificate engine reads this for default template assets).
-  logoUrl       String?
-  primaryColor  String?
+  logoUrl      String?
+  primaryColor String?
 
   // Certificate numbering configuration (docs/qr-verification.md, §23).
   certificateNumberPrefix String? // e.g. "GRL"
@@ -124,18 +124,20 @@ model Laboratory {
   jewellerySequence   Int @default(0)
   certificateSequence Int @default(0)
 
-  branches      Branch[]
-  users         User[]
-  roles         Role[]
-  subscription  Subscription?
-  auditLogs     AuditLog[]
-  customers     Customer[]
-  documents     Document[]
-  samples       Sample[]
-  custodyEvents ChainOfCustodyEvent[]
-  gemstones     Gemstone[]
+  branches       Branch[]
+  users          User[]
+  roles          Role[]
+  subscription   Subscription?
+  auditLogs      AuditLog[]
+  customers      Customer[]
+  documents      Document[]
+  samples        Sample[]
+  custodyEvents  ChainOfCustodyEvent[]
+  gemstones      Gemstone[]
   jewelleryItems JewelleryItem[]
-  certificates  Certificate[]
+  certificates   Certificate[]
+  testingMethods TestingMethod[]
+  examinations   Examination[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -175,15 +177,17 @@ model User {
   email        String
   passwordHash String
   fullName     String
-  isActive     Boolean    @default(true)
-  mfaEnabled   Boolean    @default(false)
+  isActive     Boolean @default(true)
+  mfaEnabled   Boolean @default(false)
 
-  userRoles             UserRole[]
-  auditLogs             AuditLog[]
-  uploadedDocuments     Document[]
-  custodyEvents         ChainOfCustodyEvent[]
-  createdCertificates   Certificate[] @relation("CertificateCreatedBy")
-  issuedCertificates    Certificate[] @relation("CertificateIssuedBy")
+  userRoles            UserRole[]
+  auditLogs            AuditLog[]
+  uploadedDocuments    Document[]
+  custodyEvents        ChainOfCustodyEvent[]
+  createdCertificates  Certificate[]         @relation("CertificateCreatedBy")
+  issuedCertificates   Certificate[]         @relation("CertificateIssuedBy")
+  examinedExaminations Examination[]
+  recordedMeasurements Measurement[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -263,9 +267,9 @@ enum CustomerType {
 }
 
 model Customer {
-  id           String       @id @default(cuid())
+  id           String     @id @default(cuid())
   laboratoryId String
-  laboratory   Laboratory   @relation(fields: [laboratoryId], references: [id], onDelete: Cascade)
+  laboratory   Laboratory @relation(fields: [laboratoryId], references: [id], onDelete: Cascade)
 
   type         CustomerType @default(INDIVIDUAL)
   fullName     String?
@@ -348,7 +352,7 @@ model ChainOfCustodyEvent {
   note      String?
 
   performedByUserId String?
-  performedByUser    User?  @relation(fields: [performedByUserId], references: [id], onDelete: SetNull)
+  performedByUser   User?   @relation(fields: [performedByUserId], references: [id], onDelete: SetNull)
 
   occurredAt DateTime @default(now())
   createdAt  DateTime @default(now())
@@ -389,6 +393,7 @@ model Gemstone {
 
   photos       Document[]    @relation("GemstonePhotos")
   certificates Certificate[]
+  examinations Examination[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -427,6 +432,7 @@ model JewelleryItem {
 
   photos       Document[]    @relation("JewelleryItemPhotos")
   certificates Certificate[]
+  examinations Examination[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -457,15 +463,15 @@ enum DocumentCategory {
 }
 
 model Document {
-  id           String           @id @default(cuid())
+  id           String     @id @default(cuid())
   laboratoryId String
-  laboratory   Laboratory       @relation(fields: [laboratoryId], references: [id], onDelete: Cascade)
+  laboratory   Laboratory @relation(fields: [laboratoryId], references: [id], onDelete: Cascade)
 
   category         DocumentCategory
-  storageKey        String           @unique
-  originalFilename  String
-  contentType       String
-  sizeBytes         Int
+  storageKey       String           @unique
+  originalFilename String
+  contentType      String
+  sizeBytes        Int
 
   uploadedByUserId String?
   uploadedByUser   User?   @relation(fields: [uploadedByUserId], references: [id], onDelete: SetNull)
@@ -479,8 +485,8 @@ model Document {
   // Optional photo-attachment pointers (Phase 2 Gemstone/Jewellery
   // registration) — a Document is uploaded first via the Document module,
   // then linked to the item it illustrates.
-  attachedToGemstoneId String?
-  attachedToGemstone   Gemstone?      @relation("GemstonePhotos", fields: [attachedToGemstoneId], references: [id], onDelete: SetNull)
+  attachedToGemstoneId      String?
+  attachedToGemstone        Gemstone?      @relation("GemstonePhotos", fields: [attachedToGemstoneId], references: [id], onDelete: SetNull)
   attachedToJewelleryItemId String?
   attachedToJewelleryItem   JewelleryItem? @relation("JewelleryItemPhotos", fields: [attachedToJewelleryItemId], references: [id], onDelete: SetNull)
 
@@ -490,6 +496,119 @@ model Document {
   @@index([attachedToGemstoneId])
   @@index([attachedToJewelleryItemId])
   @@map("documents")
+}
+
+// ---------------------------------------------------------------------------
+// Phase 3 — Testing Engine foundation (master spec §11, §18, §19). Tenant-
+// scoped. TestingMethod/TestingMethodVersion is a versioned method library
+// (§18): an Examination stores a FK to the exact TestingMethodVersion used,
+// and that FK is immutable thereafter — editing a method's procedure creates
+// a new version, it never mutates history a past Examination points at.
+// Measurement is insert-only (docs/database-design.md, rule #3): the
+// application's runtime DB role has no UPDATE/DELETE grant on this table —
+// a correction is a new row whose `supersedesId` points back at the
+// measurement it corrects; `rawValue` is never edited after insert.
+// Specialized result tables (TreatmentFinding, OriginOpinion, DiamondGrading,
+// PearlAssessment, PreciousMetalTest) are a later increment — not built yet.
+// ---------------------------------------------------------------------------
+
+model TestingMethod {
+  id           String     @id @default(cuid())
+  laboratoryId String
+  laboratory   Laboratory @relation(fields: [laboratoryId], references: [id], onDelete: Cascade)
+
+  code     String // short stable code, e.g. "RI", "SPECTRO" — never changes across versions
+  name     String
+  isActive Boolean @default(true) // config-gated: a laboratory only activates methods it's equipped for
+
+  versions TestingMethodVersion[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([laboratoryId, code])
+  @@index([laboratoryId])
+  @@map("testing_methods")
+}
+
+/// A new version is inserted whenever a method's procedure/description
+/// changes; existing Examinations keep pointing at the exact version they
+/// used. Never updated in place once an Examination references it.
+model TestingMethodVersion {
+  id              String        @id @default(cuid())
+  testingMethodId String
+  testingMethod   TestingMethod @relation(fields: [testingMethodId], references: [id], onDelete: Cascade)
+
+  versionNumber Int
+  description   String?
+  effectiveFrom DateTime @default(now())
+
+  examinations Examination[]
+
+  createdAt DateTime @default(now())
+
+  @@unique([testingMethodId, versionNumber])
+  @@map("testing_method_versions")
+}
+
+model Examination {
+  id           String     @id @default(cuid())
+  laboratoryId String
+  laboratory   Laboratory @relation(fields: [laboratoryId], references: [id], onDelete: Cascade)
+
+  // Exactly one of these is set — enforced in ExaminationService, not the
+  // schema (same pattern as Certificate.gemstoneId/jewelleryItemId).
+  gemstoneId      String?
+  gemstone        Gemstone?      @relation(fields: [gemstoneId], references: [id], onDelete: SetNull)
+  jewelleryItemId String?
+  jewelleryItem   JewelleryItem? @relation(fields: [jewelleryItemId], references: [id], onDelete: SetNull)
+
+  // Immutable once set (§18) — the exact method version used is permanent
+  // history, never swapped even if the method is later re-versioned.
+  testingMethodVersionId String
+  testingMethodVersion   TestingMethodVersion @relation(fields: [testingMethodVersionId], references: [id])
+
+  examinerUserId String?
+  examinerUser   User?   @relation(fields: [examinerUserId], references: [id], onDelete: SetNull)
+
+  findingsSummary String?
+  occurredAt      DateTime @default(now())
+
+  measurements Measurement[]
+
+  createdAt DateTime @default(now())
+
+  @@index([laboratoryId])
+  @@index([gemstoneId])
+  @@index([jewelleryItemId])
+  @@map("examinations")
+}
+
+/// Insert-only (docs/database-design.md, rule #3): a correction is a new
+/// row whose `supersedesId` points back at the measurement it corrects —
+/// the original `rawValue` is never edited after insert.
+model Measurement {
+  id            String      @id @default(cuid())
+  examinationId String
+  examination   Examination @relation(fields: [examinationId], references: [id], onDelete: Cascade)
+
+  parameterName     String // e.g. "Refractive Index", "Specific Gravity"
+  rawValue          String // recorded exactly as read off the instrument
+  unit              String?
+  derivedValue      String? // computed from rawValue, e.g. after a calibration/correction factor
+  calculationMethod String? // describes how derivedValue was obtained from rawValue, if at all
+
+  supersedesId String?      @unique
+  supersedes   Measurement? @relation("MeasurementCorrectionChain", fields: [supersedesId], references: [id])
+  supersededBy Measurement? @relation("MeasurementCorrectionChain")
+
+  recordedByUserId String?
+  recordedByUser   User?   @relation(fields: [recordedByUserId], references: [id], onDelete: SetNull)
+
+  createdAt DateTime @default(now())
+
+  @@index([examinationId])
+  @@map("measurements")
 }
 
 // ---------------------------------------------------------------------------
@@ -533,7 +652,7 @@ model Certificate {
   // unique (not just per-laboratory) because the public verification
   // endpoint resolves it with no tenant context in the URL at all
   // (docs/qr-verification.md: `/verify/{certificateNumber}`).
-  certificateNumber String? @unique
+  certificateNumber String?           @unique
   type              CertificateType
   status            CertificateStatus @default(DRAFT)
 
