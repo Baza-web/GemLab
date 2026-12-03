@@ -119,9 +119,10 @@ model Laboratory {
   // GemstoneService, JewelleryService) — each a deliberately separate
   // identifier space from certificate QR numbering
   // (docs/qr-verification.md §8 rule, docs/database-design.md).
-  sampleSequence    Int @default(0)
-  gemstoneSequence  Int @default(0)
-  jewellerySequence Int @default(0)
+  sampleSequence      Int @default(0)
+  gemstoneSequence    Int @default(0)
+  jewellerySequence   Int @default(0)
+  certificateSequence Int @default(0)
 
   branches      Branch[]
   users         User[]
@@ -134,6 +135,7 @@ model Laboratory {
   custodyEvents ChainOfCustodyEvent[]
   gemstones     Gemstone[]
   jewelleryItems JewelleryItem[]
+  certificates  Certificate[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -176,10 +178,12 @@ model User {
   isActive     Boolean    @default(true)
   mfaEnabled   Boolean    @default(false)
 
-  userRoles         UserRole[]
-  auditLogs         AuditLog[]
-  uploadedDocuments Document[]
-  custodyEvents     ChainOfCustodyEvent[]
+  userRoles             UserRole[]
+  auditLogs             AuditLog[]
+  uploadedDocuments     Document[]
+  custodyEvents         ChainOfCustodyEvent[]
+  createdCertificates   Certificate[] @relation("CertificateCreatedBy")
+  issuedCertificates    Certificate[] @relation("CertificateIssuedBy")
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -383,7 +387,8 @@ model Gemstone {
   isMatchedSet Boolean  @default(false)
   notes        String?
 
-  photos Document[] @relation("GemstonePhotos")
+  photos       Document[]    @relation("GemstonePhotos")
+  certificates Certificate[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -420,7 +425,8 @@ model JewelleryItem {
   description      String
   notes            String?
 
-  photos Document[] @relation("JewelleryItemPhotos")
+  photos       Document[]    @relation("JewelleryItemPhotos")
+  certificates Certificate[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -484,6 +490,125 @@ model Document {
   @@index([attachedToGemstoneId])
   @@index([attachedToJewelleryItemId])
   @@map("documents")
+}
+
+// ---------------------------------------------------------------------------
+// Certificate Engine MVP (master spec §21-26) — pulled forward ahead of
+// Phase 3 Testing Engine, Owner decision this session. See
+// docs/certificate-engine.md "MVP scope" and docs/qr-verification.md for
+// the full rule set this schema implements. Tenant-scoped except
+// QrIdentifier and VerificationEvent, which are deliberately global: a
+// QR/certificate number must resolve on the public verification endpoint
+// without any tenant context (docs/qr-verification.md hard rules).
+// ---------------------------------------------------------------------------
+
+enum CertificateType {
+  GEMSTONE_IDENTIFICATION
+  DIAMOND_GRADING
+  COLORED_STONE_ORIGIN
+  JEWELLERY_APPRAISAL
+  PEARL_IDENTIFICATION
+}
+
+/// DRAFT/ISSUED/REVOKED are the only statuses the MVP sets. The remaining
+/// values are reserved so Phase 4/5's ApprovalModule/amendment flow
+/// (docs/certificate-engine.md) doesn't require a schema migration later.
+enum CertificateStatus {
+  DRAFT
+  PENDING_APPROVAL
+  ISSUED
+  AMENDED
+  SUPERSEDED
+  REVOKED
+  CANCELLED
+}
+
+model Certificate {
+  id           String     @id @default(cuid())
+  laboratoryId String
+  laboratory   Laboratory @relation(fields: [laboratoryId], references: [id], onDelete: Cascade)
+
+  // Allocated only at issuance (CertificateService.issue), never at draft
+  // creation — matches QrIdentifier's "never at preview" rule. Globally
+  // unique (not just per-laboratory) because the public verification
+  // endpoint resolves it with no tenant context in the URL at all
+  // (docs/qr-verification.md: `/verify/{certificateNumber}`).
+  certificateNumber String? @unique
+  type              CertificateType
+  status            CertificateStatus @default(DRAFT)
+
+  // Exactly one of these is set — enforced in CertificateService, not the
+  // schema (Prisma has no portable "exactly one of two columns" check
+  // constraint). A certificate without a subject never issues.
+  gemstoneId      String?
+  gemstone        Gemstone?      @relation(fields: [gemstoneId], references: [id], onDelete: SetNull)
+  jewelleryItemId String?
+  jewelleryItem   JewelleryItem? @relation(fields: [jewelleryItemId], references: [id], onDelete: SetNull)
+
+  // Type-specific fields (see apps/api/src/certificate/dto/*-data.dto.ts for
+  // the 5 validated shapes); a single Json column is the simplest schema
+  // for 5 fixed, known shapes entered directly at issuance time — this is
+  // not an examination-sourced field map (Phase 3 doesn't exist yet).
+  data Json
+
+  issuedAt       DateTime?
+  issuedByUserId String?
+  issuedByUser   User?     @relation("CertificateIssuedBy", fields: [issuedByUserId], references: [id], onDelete: SetNull)
+
+  createdByUserId String?
+  createdByUser   User?   @relation("CertificateCreatedBy", fields: [createdByUserId], references: [id], onDelete: SetNull)
+
+  qrIdentifier QrIdentifier?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([laboratoryId])
+  @@index([gemstoneId])
+  @@index([jewelleryItemId])
+  @@map("certificates")
+}
+
+/// One-to-one, immutable, with Certificate — created only at issuance.
+/// `qrCode` is globally unique and never reused/reassigned, even after
+/// revocation (docs/qr-verification.md hard rules #2-3).
+model QrIdentifier {
+  id            String      @id @default(cuid())
+  certificateId String      @unique
+  certificate   Certificate @relation(fields: [certificateId], references: [id], onDelete: Cascade)
+
+  // Opaque token: 128-bit-random, base58-encoded, with a trailing check
+  // digit (apps/api/src/certificate/qr-token.ts) — never the human
+  // certificateNumber (docs/qr-verification.md "Token design").
+  qrCode String @unique
+
+  createdAt DateTime @default(now())
+
+  @@map("qr_identifiers")
+}
+
+enum VerificationLookupType {
+  CERTIFICATE_NUMBER
+  QR_CODE
+}
+
+/// Append-only log of every public verification lookup, success or not —
+/// analytics/abuse-detection only, never exposed publicly
+/// (docs/qr-verification.md). IP is stored hashed, never raw.
+model VerificationEvent {
+  id            String                 @id @default(cuid())
+  lookupType    VerificationLookupType
+  queryValue    String // the certificateNumber or qrCode token that was looked up
+  resultStatus  String // VALID | AMENDED | SUPERSEDED | REVOKED | CANCELLED | NOT_FOUND
+  certificateId String? // set when the lookup resolved to a real certificate
+  ipHash        String
+  userAgent     String?
+
+  createdAt DateTime @default(now())
+
+  @@index([certificateId])
+  @@index([createdAt])
+  @@map("verification_events")
 }
 
 // ---------------------------------------------------------------------------

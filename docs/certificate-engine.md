@@ -4,7 +4,60 @@ Core product feature (§21–22). Goal: enter examination data once, generate a
 visually faithful, laboratory-branded certificate automatically, with zero
 duplicate data entry.
 
-## Pipeline
+## MVP scope (Owner decision, this session — pulled forward ahead of Phase 3)
+
+The full vision below (visual field-mapping editor, versioned templates,
+headless-Chromium PDF rendering as a BullMQ background job, the
+ApprovalModule workflow) is the long-term design and stays the target for
+Phase 4/5. For the first shipped slice, the Owner chose a smaller MVP:
+
+- **Fixed layout per certificate type, branding only.** No visual template
+  editor. Each of the 5 certificate types (below) has one well-designed,
+  hard-coded layout; a laboratory customizes only its logo, primary color,
+  and header/footer text (`Laboratory.logoUrl`/`primaryColor`, already in
+  the Phase 1 schema). A full drag-and-drop template editor remains a
+  documented future upgrade, not scope for this slice.
+- **Direct data entry, not examination-sourced field mapping.** Phase 3
+  (Testing Engine: Examination/Measurement) has not been built yet. Each
+  certificate type has its **own form set** — the fields staff fill in
+  directly at issuance time — rather than auto-mapping from examination
+  records. When Phase 3 ships, its data can become an additional, optional
+  source for pre-filling these same forms; the form-per-type design doesn't
+  need to change, only gain a "pre-fill from examination" convenience.
+- **No PDF rendering yet.** This slice issues a `Certificate` row (with its
+  `certificateNumber` and `QrIdentifier`, per `docs/qr-verification.md`) and
+  serves its data as JSON to the operations app and the public verification
+  page. Rendering a signed, archived PDF is deferred to when the full
+  pipeline below is built — issuance and verification do not depend on it.
+- **No ApprovalModule workflow yet.** A certificate goes straight from
+  `DRAFT` to `ISSUED` by the user with `certificate:issue` permission. The
+  separation-of-duties / independent-review workflow (§27) is deferred to
+  Phase 4/5, consistent with `docs/permission-matrix.md`.
+
+## The 5 launch certificate types
+
+Chosen by the Owner as GRL's initial certificate module set (max 5, per
+§42-style plan limits):
+
+1. **Gemstone Identification Report** — species/variety/color/cut/treatment
+   disclosure for a single stone or parcel.
+2. **Diamond Grading Report** — the 4Cs (carat/color/clarity/cut),
+   measurements, fluorescence.
+3. **Colored Stone Origin Report** — origin opinion + confidence level for a
+   colored gemstone.
+4. **Jewellery Appraisal Certificate** — metal, gross weight, mounted
+   gemstone summary, estimated value.
+5. **Pearl Identification Report** — pearl type, shape, size, nacre
+   quality, treatment disclosure.
+
+Each type is a fixed, named `CertificateType` enum value with its own DTO
+(own field set) in `apps/api/src/certificate/dto/`, not a generic
+key-value form — so validation is type-safe per certificate type even
+though the stored row keeps the type-specific fields in a single `data`
+JSON column (simplest schema for 5 fixed, known shapes; revisit only if a
+6th type or per-field querying is needed later).
+
+## Full target pipeline (Phase 4/5 — not yet built)
 
 ```
 Examination/Testing records (already in DB)
@@ -34,14 +87,14 @@ Issue
 Render final PDF -> store in object storage (immutable) -> archive
 ```
 
-## Template model
+## Template model (target design, Phase 4/5)
 
 - `CertificateTemplate` (laboratory-owned) has many `CertificateTemplateVersion`
   rows. A version carries: background/layout asset reference, field
   positions (x/y/page/font/size), photo slots, QR slot, signature slots,
   page count.
-- A **visual field-mapping editor** (apps/web) lets an Owner/Admin upload a
-  design, place/resize fields on a canvas over the background image, bind
+- A **visual field-mapping editor** (apps/gemlabos) lets an Owner/Admin upload
+  a design, place/resize fields on a canvas over the background image, bind
   each field to a data source path, and save a new version. Previous
   versions are kept, never overwritten.
 - **Original GRL designs are the reference implementation**: Sapphire
@@ -54,7 +107,7 @@ Render final PDF -> store in object storage (immutable) -> archive
   previously issued certificate still renders/archives from its original
   version (§22, §28).
 
-## Rendering
+## Rendering (target design, Phase 4/5)
 
 - HTML/CSS templates compiled to PDF (headless Chromium rendering, consistent
   with the pre-installed browser tooling in this environment) so the "live
@@ -73,8 +126,11 @@ Render final PDF -> store in object storage (immutable) -> archive
 
 ## Amendment / revocation
 
-- Issued certificates are immutable rows. An amendment/supersession/
-  revocation creates a new `CertificateVersion` (or a new `Certificate` with
-  a `supersedesCertificateId` back-reference, per §28) with its own
-  `ApprovalRecord` trail — the original is never edited in place, and its QR
-  keeps resolving (now showing the new status) rather than disappearing.
+- Issued certificates are immutable rows. The MVP slice supports `ISSUED`
+  and `REVOKED` only (a revoked certificate's QR keeps resolving, now
+  showing REVOKED, per `docs/qr-verification.md`). Amendment/supersession
+  (creating a successor `Certificate` with a `supersedesCertificateId`
+  back-reference, its own `ApprovalRecord` trail, §28) is deferred to
+  Phase 4/5 alongside the ApprovalModule — the `CertificateStatus` enum
+  already reserves `AMENDED`/`SUPERSEDED` values so this doesn't require a
+  schema migration later, only new service logic.

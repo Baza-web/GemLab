@@ -6,11 +6,12 @@ drift.
 
 | Phase | Scope | Status |
 |---|---|---|
-| 1 — Foundation | Monorepo, Prisma schema (tenancy/identity), tenant-aware auth, Super Admin shell, GRL tenant seed | **in progress** |
-| 2 — Core Laboratory | Sample intake, chain of custody, gemstone/jewellery registration, customer management | not started |
-| 3 — Testing Engine | Gemstone examination, advanced gem testing, treatment/origin, diamond/pearl/precious-metal modules, testing methods library, scientific measurement engine | not started |
-| 4 — Certificate Engine | Template management, GRL original designs, field mapping editor, live preview, PDF generation, numbering | not started |
-| 5 — QR & Security | QR issuance, permanent linkage, public verification site, digital signatures, amendments/revocations | not started |
+| 1 — Foundation | Monorepo, Prisma schema (tenancy/identity), tenant-aware auth, Super Admin shell, GRL tenant seed | **complete** |
+| 2 — Core Laboratory | Sample intake, chain of custody, gemstone/jewellery registration, customer management | **complete** |
+| 4 (pulled forward) — Certificate Engine MVP | 5 fixed-layout certificate types, direct-entry forms, Issue Certificates tab (apps/gemlabos), QR issuance + public verification (apps/web) — see `docs/certificate-engine.md` "MVP scope" | **in progress** |
+| 3 — Testing Engine | Gemstone examination, advanced gem testing, treatment/origin, diamond/pearl/precious-metal modules, testing methods library, scientific measurement engine | not started — resumes after the Certificate Engine MVP |
+| 4 (full) — Certificate Engine | Visual template/field-mapping editor, GRL original pixel-faithful designs, PDF rendering, ApprovalModule workflow | not started |
+| 5 — QR & Security | Anti-enumeration hardening, trade/bulk partner verification, digital wallet pass, physical-inscription linkage, amendments/revocations | not started |
 | 6 — Quality Management | Equipment/calibration, SOPs, audits, CAPA, staff competency | not started |
 | 7 — Business Operations | Finance, CRM, customer portal, task automation, reporting | not started |
 | 8 — Advanced Features | AI assistant, digital gemstone passport (cross-phase aggregation view), advanced analytics, integrations | not started |

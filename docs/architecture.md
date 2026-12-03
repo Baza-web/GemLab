@@ -3,7 +3,23 @@
 Platform Owner: Baza Group
 Product: GEM LABS (independent product — not integrated into Baza ERP)
 First tenant: Gem Research Lab Ceylon (GRL)
-Primary domain: gemlab.baza-boutique.com
+
+Two public domains, one backend API, deliberately split by audience
+(Owner decision, this session):
+- **gemlab.baza-boutique.com** — the public frontend: marketing/landing,
+  customer portal, and the public certificate verification pages. No
+  laboratory-staff login lives here.
+- **gemlabos.baza-boutique.com** ("GemlabOS") — the internal operations
+  app: laboratory staff and Super Admin log in here to run the lab (sample
+  intake, gemstone/jewellery registration, **Issue Certificates**, etc.).
+  Nothing on this domain is reachable without a tenant or platform login.
+
+Both are separate Next.js apps talking to the same NestJS API
+(`apps/api`), reached at its own host (e.g. `api.baza-boutique.com` or a
+reverse-proxied path under one of the two domains — a deployment-time
+decision, not an application-code one). `CORS_ORIGINS` on the API lists
+both frontend origins explicitly; neither frontend ever talks to the
+other's domain directly.
 
 ## 1. Shape of the system
 
@@ -12,15 +28,19 @@ backend process is organized into clearly bounded modules (see §3) with explici
 interfaces between them. Microservices are deferred until there is a measured,
 specific reason (e.g. a module needs independent scaling or a different runtime).
 
-Two deployable applications, one shared package, one database at first:
+Three deployable applications, one shared package, one database at first:
 
 ```
 apps/
-  web/        Next.js (App Router) + TypeScript — tenant web app, customer portal,
-              public verification site, Super Admin console
-  api/        NestJS + TypeScript — the modular monolith backend
+  web/        Next.js (App Router) + TypeScript — gemlab.baza-boutique.com:
+              public marketing pages, customer portal, public verification site
+  gemlabos/   Next.js (App Router) + TypeScript — gemlabos.baza-boutique.com:
+              internal operations app for laboratory staff + Super Admin
+              (sample intake, gemstone/jewellery registration, Issue
+              Certificates, etc.) — everything behind a tenant/platform login
+  api/        NestJS + TypeScript — the modular monolith backend, shared by both
 packages/
-  shared/     Shared TypeScript types/DTOs/enums used by both web and api
+  shared/     Shared TypeScript types/DTOs/enums used by all three
               (no business logic — just contracts)
 ```
 
@@ -40,12 +60,15 @@ auth, no direct in-process calls into Baza ERP code.
 ```
 Browser / Mobile
       |
+      +-- gemlab.baza-boutique.com ------ Next.js (apps/web)
+      |                                   --- public verification pages (SSR, no auth)
+      |                                   --- customer portal (authenticated, customer role, Phase 7)
+      |
+      +-- gemlabos.baza-boutique.com ---- Next.js (apps/gemlabos)
+      |                                   --- tenant operations app (authenticated, tenant role)
+      |                                   --- super admin console (authenticated, platform role)
       v
-Next.js (apps/web)  --- public verification pages (SSR, no auth)
-      |                 --- tenant app (SPA-like, authenticated)
-      |                 --- super admin console (authenticated, platform role)
-      v
-NestJS API (apps/api) --- REST, versioned (/api/v1/...)
+NestJS API (apps/api) --- REST, versioned (/api/v1/...), CORS-allowed for both frontend origins
       |
       +-- AuthModule          (tenant-aware JWT auth, Super Admin auth)
       +-- TenancyModule        (laboratory/branch context, isolation guard)
@@ -108,9 +131,12 @@ See `docs/roadmap.md` for phased delivery and `docs/tenant-isolation.md`,
 `docs/security-plan.md`, `docs/certificate-engine.md`, `docs/qr-verification.md`
 for the architecture of the platform's hardest requirements.
 
-- **Next.js/TypeScript** — one codebase for tenant app, customer portal, Super
-  Admin console, and the public verification site, with SSR for fast, SEO-safe
-  public verification pages.
+- **Next.js/TypeScript** — two codebases sharing the same language/conventions:
+  `apps/web` for the public site/customer portal/verification pages (SSR for
+  fast, SEO-safe public verification), `apps/gemlabos` for the tenant
+  operations app and Super Admin console. Splitting by audience/domain keeps
+  the public surface's bundle and attack surface independent of the
+  authenticated staff tool.
 - **NestJS/TypeScript** — structured modules, DI, guards, and interceptors map
   directly onto "configurable modules per tenant" and "enforce isolation on
   every endpoint" requirements.

@@ -4,6 +4,19 @@ Mandatory core requirement (§24–26). This document is the authoritative rule
 set; the Prisma schema and `CertificateModule`/`QrVerificationModule` code
 must match it exactly.
 
+## MVP scope note (Owner decision, this session)
+
+The **Identity model**, **Hard rules**, **Verification statuses**, and
+**Public endpoint contract** sections below are implemented as-is in the
+Certificate Engine MVP (pulled forward ahead of Phase 3 — see
+`docs/certificate-engine.md`). The **Hardening & extensions** section is
+the target design; only the token design (opaque token + check digit) and
+`VerificationEvent` logging ship in the MVP. Anti-enumeration rate-limiting/
+caching, the trade/bulk partner endpoint, the digital wallet pass, and
+physical-inscription linkage are explicitly **not yet built** — tracked in
+`docs/competitive-research.md` and `docs/module-plan.md` as deferred, not
+silently dropped.
+
 ## Identity model
 
 ```

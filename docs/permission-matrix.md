@@ -70,6 +70,25 @@ the matrix above is the target shape they are built against.
   testing specialist role, Customer Service, Laboratory Manager, and
   Read-Only — since knowing a sample's status and custody history is
   read-only information many roles legitimately need.
+- `certificate:read`, `certificate:create` (start a DRAFT certificate),
+  `certificate:issue` (DRAFT → ISSUED, allocates the certificate number and
+  QrIdentifier) — the MVP has no ApprovalModule workflow yet, so
+  `certificate:issue` is the only gate on an irreversible action; granted
+  to Laboratory Owner/Admin and the **Certification Officer** role (its
+  stated purpose in this table: "certificate issuance, QR generation").
+  `certificate:create` is additionally granted to every testing specialist
+  role (Senior Gemologist, Gemologist, Diamond Specialist, Jewellery
+  Testing Specialist, Precious Metal Analyst), since drafting a
+  certificate from a registered gemstone/jewellery item is part of their
+  normal workflow even before a full examination/approval pipeline
+  exists — but not `certificate:issue`, which stays with the
+  Certification Officer / Owner / Admin, a light separation-of-duties
+  stand-in until the real ApprovalModule ships. `certificate:read` alone
+  is additionally granted to Laboratory Manager, Customer Service, and
+  Read-Only.
+  The public verification endpoints (`/api/v1/public/verify/*`) require no
+  permission at all — they are intentionally unauthenticated, per
+  `docs/qr-verification.md`.
 - `gemstone:read`/`gemstone:create`, `jewellery:read`/`jewellery:create` —
   registration-only actions (no examination/testing permissions exist yet;
   those ship with the Phase 3 Testing Engine as `gemstone:examine` etc.).

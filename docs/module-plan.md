@@ -22,8 +22,8 @@ these are not all-or-nothing modules.
 | EquipmentModule | 29 | 6 | no, but entries only for owned equipment |
 | QualityModule | 30 | 6 | yes, by accreditation scope |
 | ValuationModule | 31 | 7 | yes, licensed appraisers only |
-| CertificateModule | 21, 22, 23 | 4 | no (core), templates per lab |
-| QrVerificationModule | 24, 25, 26 | 5 | no |
+| CertificateModule | 21, 22, 23 | 4, MVP pulled forward ahead of Phase 3 this session | no (core), 5 fixed types at launch |
+| QrVerificationModule | 24, 25, 26 | 5, MVP (token + public verify) pulled forward with CertificateModule | no |
 | ApprovalModule | 27, 28 | 4–5 | workflow shape configurable |
 | FinanceModule | 34 | 7 | yes, currency/tax config |
 | DocumentModule | 37 | cross-cutting, introduced phase 2 | no |

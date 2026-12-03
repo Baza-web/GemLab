@@ -34,7 +34,15 @@ const PHASE_2_PERMISSIONS: Array<{ key: string; module: string; action: string; 
   { key: "jewellery:create", module: "jewellery", action: "create", description: "Register a jewellery item and attach photos" },
 ];
 
-const ALL_PERMISSIONS = [...PHASE_1_PERMISSIONS, ...PHASE_2_PERMISSIONS];
+/** Certificate Engine MVP permission catalogue additions — pulled forward
+ * ahead of Phase 3 (Owner decision, see docs/certificate-engine.md). */
+const CERTIFICATE_ENGINE_MVP_PERMISSIONS: Array<{ key: string; module: string; action: string; description: string }> = [
+  { key: "certificate:read", module: "certificate", action: "read", description: "View certificates" },
+  { key: "certificate:create", module: "certificate", action: "create", description: "Draft a certificate from a registered gemstone or jewellery item" },
+  { key: "certificate:issue", module: "certificate", action: "issue", description: "Issue a DRAFT certificate (allocates the certificate number and QR code)" },
+];
+
+const ALL_PERMISSIONS = [...PHASE_1_PERMISSIONS, ...PHASE_2_PERMISSIONS, ...CERTIFICATE_ENGINE_MVP_PERMISSIONS];
 
 /** Minimal starting permission grants per built-in role. Full grants (per
  * docs/permission-matrix.md) are filled in as each module ships. */
@@ -52,6 +60,7 @@ const ROLE_PERMISSION_GRANTS: Record<string, string[]> = {
     "sample:read",
     "gemstone:read",
     "jewellery:read",
+    "certificate:read",
   ],
   RECEPTION_OFFICER: [
     "customer:read",
@@ -75,18 +84,53 @@ const ROLE_PERMISSION_GRANTS: Record<string, string[]> = {
     "sample:read",
     "gemstone:read",
     "jewellery:read",
+    "certificate:read",
   ],
-  SENIOR_GEMOLOGIST: ["document:read", "document:create", "sample:read", "gemstone:read", "jewellery:read"],
-  GEMOLOGIST: ["document:read", "document:create", "sample:read", "gemstone:read", "jewellery:read"],
-  DIAMOND_SPECIALIST: ["document:read", "document:create", "sample:read", "gemstone:read", "jewellery:read"],
+  SENIOR_GEMOLOGIST: [
+    "document:read",
+    "document:create",
+    "sample:read",
+    "gemstone:read",
+    "jewellery:read",
+    "certificate:read",
+    "certificate:create",
+  ],
+  GEMOLOGIST: [
+    "document:read",
+    "document:create",
+    "sample:read",
+    "gemstone:read",
+    "jewellery:read",
+    "certificate:read",
+    "certificate:create",
+  ],
+  DIAMOND_SPECIALIST: [
+    "document:read",
+    "document:create",
+    "sample:read",
+    "gemstone:read",
+    "jewellery:read",
+    "certificate:read",
+    "certificate:create",
+  ],
   JEWELLERY_TESTING_SPECIALIST: [
     "document:read",
     "document:create",
     "sample:read",
     "gemstone:read",
     "jewellery:read",
+    "certificate:read",
+    "certificate:create",
   ],
-  PRECIOUS_METAL_ANALYST: ["document:read", "document:create", "sample:read", "gemstone:read", "jewellery:read"],
+  PRECIOUS_METAL_ANALYST: [
+    "document:read",
+    "document:create",
+    "sample:read",
+    "gemstone:read",
+    "jewellery:read",
+    "certificate:read",
+    "certificate:create",
+  ],
   LABORATORY_ASSISTANT: [
     "document:read",
     "document:create",
@@ -98,6 +142,7 @@ const ROLE_PERMISSION_GRANTS: Record<string, string[]> = {
     "jewellery:read",
     "jewellery:create",
   ],
+  CERTIFICATION_OFFICER: ["certificate:read", "certificate:create", "certificate:issue", "gemstone:read", "jewellery:read"],
   READ_ONLY_USER: [
     "laboratory:read",
     "user:read",
@@ -106,6 +151,7 @@ const ROLE_PERMISSION_GRANTS: Record<string, string[]> = {
     "document:read",
     "sample:read",
     "gemstone:read",
+    "certificate:read",
     "jewellery:read",
   ],
 };

@@ -32,13 +32,13 @@ is modeled here for later phases.
 - `Equipment`, `CalibrationRecord`
 - `Sop`, `Audit`, `Nonconformity`, `CorrectiveAction`, `CompetencyRecord`, `ProficiencyTest`
 
-### Certificates & QR (Phase 4–5 — Phase 1 lays the FK groundwork only)
-- `CertificateTemplate`, `CertificateTemplateVersion` — versioned, per laboratory (max 10 active templates enforced by subscription limit, not schema).
-- `Certificate` — immutable once issued. Status enum: DRAFT, PENDING_APPROVAL, ISSUED, AMENDED, SUPERSEDED, REVOKED, CANCELLED.
-- `CertificateVersion` — every amendment/supersession creates a new version row; the original is never edited in place (§28).
-- `QrIdentifier` — **one-to-one, immutable, with `Certificate`**, created only at issuance (not at preview). Unique constraint on `certificateId` and on the public `qrCode` value. See `docs/qr-verification.md` for the full rule set.
-- `VerificationEvent` — append-only log of every public lookup (for analytics + abuse detection), never exposes customer/financial data.
-- `ApprovalRecord` — one row per approval/rejection step in the workflow, FK to Certificate and to the approving User, never deleted.
+### Certificates & QR (MVP pulled forward this session — see docs/certificate-engine.md)
+- `Certificate` — immutable once issued. Status enum: DRAFT, PENDING_APPROVAL, ISSUED, AMENDED, SUPERSEDED, REVOKED, CANCELLED (the MVP only ever sets DRAFT/ISSUED/REVOKED; the rest are reserved so Phase 4/5's ApprovalModule/amendment flow doesn't need a schema migration). `type` is one of 5 fixed `CertificateType` values; type-specific fields live in a `data` Json column (direct-entry form, not examination-sourced — Phase 3 doesn't exist yet).
+- `QrIdentifier` — **one-to-one, immutable, with `Certificate`**, created only at issuance (not at preview). Unique constraint on `certificateId` and on the public `qrCode` value. See `docs/qr-verification.md` for the full rule set. **Implemented in the MVP.**
+- `VerificationEvent` — append-only log of every public lookup (for analytics + abuse detection), never exposes customer/financial data. **Implemented in the MVP.**
+- `CertificateTemplate`, `CertificateTemplateVersion` — versioned, per laboratory (max 10 active templates enforced by subscription limit, not schema). **Not built yet** — the MVP uses one fixed, hard-coded layout per `CertificateType` instead.
+- `CertificateVersion` — every amendment/supersession creates a new version row; the original is never edited in place (§28). **Not built yet** (no amend flow in the MVP).
+- `ApprovalRecord` — one row per approval/rejection step in the workflow, FK to Certificate and to the approving User, never deleted. **Not built yet** (no ApprovalModule in the MVP — `certificate:issue` is a direct, single-step action).
 
 ### Finance (Phase 7)
 - `ServiceCatalogItem`, `Quotation`, `Invoice`, `Payment`, `CreditNote`, `Expense`
