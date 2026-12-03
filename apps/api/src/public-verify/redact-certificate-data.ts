@@ -5,6 +5,7 @@ import { CertificateType } from "@prisma/client";
  * endpoint contract": "Never returns: ... pricing/financial data ..."). */
 const FINANCIAL_FIELDS_BY_TYPE: Partial<Record<CertificateType, string[]>> = {
   [CertificateType.JEWELLERY_APPRAISAL]: ["estimatedValue", "currency"],
+  [CertificateType.GEMSTONE_IDENTIFICATION]: ["appraisedValue", "appraisedValueCurrency"],
 };
 
 export function redactCertificateData(

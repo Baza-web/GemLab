@@ -26,7 +26,13 @@ const CERTIFICATE_TYPE_LABELS: Record<string, string> = {
   PEARL_IDENTIFICATION: "Pearl Identification Report",
 };
 
+const KEY_LABEL_OVERRIDES: Record<string, string> = {
+  grlRating: "GRL Rating (%)",
+  dimensionsMm: "Dimension",
+};
+
 function humanizeKey(key: string): string {
+  if (KEY_LABEL_OVERRIDES[key]) return KEY_LABEL_OVERRIDES[key];
   return key
     .replace(/([A-Z])/g, " $1")
     .replace(/^./, (c) => c.toUpperCase())

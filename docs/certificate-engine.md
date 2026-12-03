@@ -40,7 +40,16 @@ Chosen by the Owner as GRL's initial certificate module set (max 5, per
 §42-style plan limits):
 
 1. **Gemstone Identification Report** — species/variety/color/cut/treatment
-   disclosure for a single stone or parcel.
+   disclosure for a single stone or parcel. Owner decision (this session):
+   extended with GRL's real "Sapphire Report" field set (reference
+   number, item description, dimensions, transparency, origin) plus the
+   "Advanced Report" fields (GRL Rating %, rating label, appraised value +
+   currency, a named/credentialed signatory) folded into this same type
+   rather than a separate 6th type — the subject in both reference
+   certificates is a loose gemstone. `appraisedValue`/
+   `appraisedValueCurrency` are redacted on the public verify endpoint
+   (`redact-certificate-data.ts`), same treatment as Jewellery Appraisal's
+   `estimatedValue`.
 2. **Diamond Grading Report** — the 4Cs (carat/color/clarity/cut),
    measurements, fluorescence.
 3. **Colored Stone Origin Report** — origin opinion + confidence level for a

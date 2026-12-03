@@ -33,13 +33,24 @@ export interface CertificateFieldSpec {
  * per field on the matching DTO class. Keep these two lists in sync. */
 export const CERTIFICATE_FIELDS_BY_TYPE: Record<CertificateType, CertificateFieldSpec[]> = {
   GEMSTONE_IDENTIFICATION: [
+    { key: "referenceNumber", label: "Reference", required: false, type: "text" },
+    { key: "itemDescription", label: "Item", required: false, type: "text" },
     { key: "species", label: "Species", required: true, type: "text" },
     { key: "variety", label: "Variety", required: false, type: "text" },
     { key: "color", label: "Color", required: false, type: "text" },
-    { key: "shape", label: "Shape/Cut", required: false, type: "text" },
+    { key: "shape", label: "Shape", required: false, type: "text" },
+    { key: "cut", label: "Cut", required: false, type: "text" },
+    { key: "transparency", label: "Transparency", required: false, type: "text" },
     { key: "weightCarats", label: "Weight (carats)", required: false, type: "number" },
+    { key: "dimensionsMm", label: "Dimension (mm)", required: false, type: "text" },
+    { key: "origin", label: "Origin", required: false, type: "text" },
     { key: "treatmentDisclosure", label: "Treatment disclosure", required: false, type: "text" },
     { key: "comments", label: "Comments", required: false, type: "text" },
+    { key: "grlRating", label: "GRL Rating (%)", required: false, type: "number" },
+    { key: "ratingLabel", label: "Rating label (e.g. Exceptional)", required: false, type: "text" },
+    { key: "appraisedValue", label: "Appraised value", required: false, type: "number" },
+    { key: "appraisedValueCurrency", label: "Appraised value currency", required: false, type: "text" },
+    { key: "authorizedBy", label: "Authorized by (named signatory)", required: false, type: "text" },
   ],
   DIAMOND_GRADING: [
     { key: "shape", label: "Shape", required: true, type: "text" },

@@ -26,6 +26,7 @@ describe("Public verify (e2e)", () => {
   let issuedQrCode: string;
   let revokedCertificateNumber: string;
   let attachedPhotoId: string;
+  let advancedReportCertificateNumber: string;
 
   beforeAll(async () => {
     const moduleRef = await Test.createTestingModule({ imports: [AppModule] }).compile();
@@ -125,6 +126,36 @@ describe("Public verify (e2e)", () => {
       where: { id: draft2.body.id },
       data: { status: CertificateStatus.REVOKED },
     });
+
+    // A GEMSTONE_IDENTIFICATION certificate using the "Advanced Report"
+    // fields (GRL Rating + appraised value folded into this type) — proves
+    // appraisedValue/appraisedValueCurrency are redacted the same way
+    // JEWELLERY_APPRAISAL's estimatedValue/currency are, while the rating
+    // and named-signatory fields (not financial, not personal employee
+    // data) remain visible.
+    const gemstone = await prisma.gemstone.create({
+      data: { laboratoryId, sampleId: sample.id, gemstoneNumber: `FIX-G-${runId}`, species: "Natural corundum" },
+    });
+    const draft3 = await request(app.getHttpServer())
+      .post("/api/v1/certificates")
+      .set("Authorization", `Bearer ${token}`)
+      .send({
+        type: "GEMSTONE_IDENTIFICATION",
+        gemstoneId: gemstone.id,
+        data: {
+          species: "Natural corundum",
+          variety: "Padparadscha",
+          grlRating: 90,
+          ratingLabel: "Exceptional",
+          appraisedValue: 10000,
+          appraisedValueCurrency: "USD",
+          authorizedBy: "M. Zarook Haniffa, 25 year experienced Sapphire Expert",
+        },
+      });
+    const issued3 = await request(app.getHttpServer())
+      .post(`/api/v1/certificates/${draft3.body.id}/issue`)
+      .set("Authorization", `Bearer ${token}`);
+    advancedReportCertificateNumber = issued3.body.certificateNumber;
   });
 
   afterAll(async () => {
@@ -142,6 +173,19 @@ describe("Public verify (e2e)", () => {
     expect(res.body.data.estimatedValue).toBeUndefined();
     expect(res.body.data.currency).toBeUndefined();
     expect(res.body.photos).toEqual([{ id: attachedPhotoId, originalFilename: "fixture.jpg" }]);
+  });
+
+  it("redacts appraisedValue/appraisedValueCurrency from a GEMSTONE_IDENTIFICATION 'Advanced Report', but keeps the rating and named signatory", async () => {
+    const res = await request(app.getHttpServer()).get(
+      `/api/v1/public/verify/${advancedReportCertificateNumber}`,
+    );
+    expect(res.status).toBe(200);
+    expect(res.body.status).toBe("VALID");
+    expect(res.body.data.grlRating).toBe(90);
+    expect(res.body.data.ratingLabel).toBe("Exceptional");
+    expect(res.body.data.authorizedBy).toBe("M. Zarook Haniffa, 25 year experienced Sapphire Expert");
+    expect(res.body.data.appraisedValue).toBeUndefined();
+    expect(res.body.data.appraisedValueCurrency).toBeUndefined();
   });
 
   it("serves a signed photo URL for a photo attached to the certificate's subject", async () => {

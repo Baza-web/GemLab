@@ -198,6 +198,31 @@ describe("Certificate module (e2e)", () => {
     draftId = res.body.id;
   });
 
+  it("accepts the GRL 'Advanced Report' fields (rating + appraisal) folded into GEMSTONE_IDENTIFICATION", async () => {
+    const res = await request(app.getHttpServer())
+      .post("/api/v1/certificates")
+      .set("Authorization", `Bearer ${tokenA}`)
+      .send({
+        type: "GEMSTONE_IDENTIFICATION",
+        gemstoneId: gemstoneAId,
+        data: {
+          species: "Natural corundum",
+          variety: "Padparadscha",
+          dimensionsMm: "8.31 x 5.24 x 5.33 mm",
+          origin: "Not requested",
+          grlRating: 90,
+          ratingLabel: "Exceptional",
+          appraisedValue: 10000,
+          appraisedValueCurrency: "USD",
+          authorizedBy: "M. Zarook Haniffa, 25 year experienced Sapphire Expert",
+        },
+      });
+
+    expect(res.status).toBe(201);
+    expect(res.body.data.grlRating).toBe(90);
+    expect(res.body.data.appraisedValue).toBe(10000);
+  });
+
   it("creates a DRAFT certificate linked to a jewellery item", async () => {
     const res = await request(app.getHttpServer())
       .post("/api/v1/certificates")
