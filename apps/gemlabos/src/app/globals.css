@@ -1,0 +1,181 @@
+:root {
+  color-scheme: light dark;
+  --gl-bg: #0b1220;
+  --gl-surface: #141c2e;
+  --gl-border: #253049;
+  --gl-fg: #e8ecf4;
+  --gl-fg-muted: #9aa5b8;
+  --gl-accent: #c7a052;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  background: var(--gl-bg);
+  color: var(--gl-fg);
+}
+
+a {
+  color: var(--gl-accent);
+}
+
+input,
+select,
+textarea,
+button {
+  font-family: inherit;
+  font-size: 0.95rem;
+}
+
+button {
+  cursor: pointer;
+}
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+th,
+td {
+  text-align: left;
+  padding: 0.5rem 0.6rem;
+  border-bottom: 1px solid var(--gl-border);
+  font-size: 0.9rem;
+}
+
+.gl-card {
+  background: var(--gl-surface);
+  border: 1px solid var(--gl-border);
+  border-radius: 10px;
+  padding: 1.25rem;
+}
+
+.gl-field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  margin-bottom: 0.85rem;
+}
+
+.gl-field label {
+  font-size: 0.8rem;
+  color: var(--gl-fg-muted);
+}
+
+.gl-field input,
+.gl-field select,
+.gl-field textarea {
+  background: var(--gl-bg);
+  color: var(--gl-fg);
+  border: 1px solid var(--gl-border);
+  border-radius: 6px;
+  padding: 0.5rem 0.65rem;
+}
+
+.gl-button {
+  background: var(--gl-accent);
+  color: #1a1304;
+  border: none;
+  border-radius: 6px;
+  padding: 0.55rem 1.1rem;
+  font-weight: 600;
+}
+
+.gl-button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.gl-button-secondary {
+  background: transparent;
+  color: var(--gl-fg);
+  border: 1px solid var(--gl-border);
+  border-radius: 6px;
+  padding: 0.5rem 1rem;
+}
+
+.gl-badge {
+  display: inline-block;
+  padding: 0.15rem 0.55rem;
+  border-radius: 999px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+
+.gl-badge-draft {
+  background: #3a3220;
+  color: #d9b85c;
+}
+
+.gl-badge-issued {
+  background: #1f3a2a;
+  color: #5fd98a;
+}
+
+.gl-badge-revoked {
+  background: #3a1f24;
+  color: #e06a7a;
+}
+
+.gl-error {
+  color: #e06a7a;
+  font-size: 0.85rem;
+}
+
+.gl-shell-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0.85rem 1.5rem;
+  border-bottom: 1px solid var(--gl-border);
+}
+
+.gl-brand {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  font-weight: 600;
+}
+
+.gl-brand img {
+  height: 28px;
+  width: 28px;
+  border-radius: 4px;
+  object-fit: contain;
+}
+
+.gl-nav {
+  display: flex;
+  gap: 0.25rem;
+  padding: 0 1.5rem;
+  border-bottom: 1px solid var(--gl-border);
+  overflow-x: auto;
+}
+
+.gl-nav a {
+  display: inline-block;
+  padding: 0.75rem 0.9rem;
+  color: var(--gl-fg-muted);
+  text-decoration: none;
+  font-size: 0.9rem;
+  border-bottom: 2px solid transparent;
+}
+
+.gl-nav a.active {
+  color: var(--gl-fg);
+  border-bottom-color: var(--gl-accent);
+}
+
+.gl-main {
+  padding: 1.5rem;
+  max-width: 1100px;
+  margin: 0 auto;
+}

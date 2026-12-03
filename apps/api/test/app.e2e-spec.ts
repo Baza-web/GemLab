@@ -232,5 +232,24 @@ describe("GEM LABS API (e2e) — Phase 1 foundation", () => {
 
       expect(res.status).toBe(401);
     });
+
+    it("GET /laboratory/me returns the caller's own laboratory profile, never another tenant's", async () => {
+      const login = await request(app.getHttpServer())
+        .post("/api/v1/auth/login")
+        .send({ laboratorySlug: labASlug, email: sharedEmail, password: passwordA });
+
+      const res = await request(app.getHttpServer())
+        .get("/api/v1/laboratory/me")
+        .set("Authorization", `Bearer ${login.body.accessToken}`);
+
+      expect(res.status).toBe(200);
+      expect(res.body.id).toBe(labAId);
+      expect(res.body.slug).toBe(labASlug);
+    });
+
+    it("rejects an unauthenticated GET /laboratory/me", async () => {
+      const res = await request(app.getHttpServer()).get("/api/v1/laboratory/me");
+      expect(res.status).toBe(401);
+    });
   });
 });

@@ -10,6 +10,7 @@
   "scripts": {
     "dev:api": "pnpm --filter @gemlab/api dev",
     "dev:web": "pnpm --filter @gemlab/web dev",
+    "dev:gemlabos": "pnpm --filter @gemlab/gemlabos dev",
     "build": "pnpm -r build",
     "lint": "pnpm -r lint",
     "test": "pnpm -r test",

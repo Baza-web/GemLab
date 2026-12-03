@@ -1,0 +1,135 @@
+export type CertificateType =
+  | "GEMSTONE_IDENTIFICATION"
+  | "DIAMOND_GRADING"
+  | "COLORED_STONE_ORIGIN"
+  | "JEWELLERY_APPRAISAL"
+  | "PEARL_IDENTIFICATION";
+
+export type CertificateStatus =
+  | "DRAFT"
+  | "PENDING_APPROVAL"
+  | "ISSUED"
+  | "AMENDED"
+  | "SUPERSEDED"
+  | "REVOKED"
+  | "CANCELLED";
+
+export const CERTIFICATE_TYPE_LABELS: Record<CertificateType, string> = {
+  GEMSTONE_IDENTIFICATION: "Gemstone Identification Report",
+  DIAMOND_GRADING: "Diamond Grading Report",
+  COLORED_STONE_ORIGIN: "Colored Stone Origin Report",
+  JEWELLERY_APPRAISAL: "Jewellery Appraisal Certificate",
+  PEARL_IDENTIFICATION: "Pearl Identification Report",
+};
+
+export interface CertificateFieldSpec {
+  key: string;
+  label: string;
+  required: boolean;
+  type: "text" | "number";
+}
+
+/** Mirrors apps/api/src/certificate/dto/*-data.dto.ts exactly — one entry
+ * per field on the matching DTO class. Keep these two lists in sync. */
+export const CERTIFICATE_FIELDS_BY_TYPE: Record<CertificateType, CertificateFieldSpec[]> = {
+  GEMSTONE_IDENTIFICATION: [
+    { key: "species", label: "Species", required: true, type: "text" },
+    { key: "variety", label: "Variety", required: false, type: "text" },
+    { key: "color", label: "Color", required: false, type: "text" },
+    { key: "shape", label: "Shape/Cut", required: false, type: "text" },
+    { key: "weightCarats", label: "Weight (carats)", required: false, type: "number" },
+    { key: "treatmentDisclosure", label: "Treatment disclosure", required: false, type: "text" },
+    { key: "comments", label: "Comments", required: false, type: "text" },
+  ],
+  DIAMOND_GRADING: [
+    { key: "shape", label: "Shape", required: true, type: "text" },
+    { key: "caratWeight", label: "Carat weight", required: true, type: "number" },
+    { key: "colorGrade", label: "Color grade", required: true, type: "text" },
+    { key: "clarityGrade", label: "Clarity grade", required: true, type: "text" },
+    { key: "cutGrade", label: "Cut grade", required: false, type: "text" },
+    { key: "measurementsMm", label: "Measurements (mm)", required: false, type: "text" },
+    { key: "fluorescence", label: "Fluorescence", required: false, type: "text" },
+    { key: "comments", label: "Comments", required: false, type: "text" },
+  ],
+  COLORED_STONE_ORIGIN: [
+    { key: "species", label: "Species", required: true, type: "text" },
+    { key: "originOpinion", label: "Origin opinion", required: true, type: "text" },
+    { key: "confidenceLevel", label: "Confidence level", required: false, type: "text" },
+    { key: "treatmentDisclosure", label: "Treatment disclosure", required: false, type: "text" },
+    { key: "comments", label: "Comments", required: false, type: "text" },
+  ],
+  JEWELLERY_APPRAISAL: [
+    { key: "metalType", label: "Metal type", required: true, type: "text" },
+    { key: "grossWeightGrams", label: "Gross weight (grams)", required: true, type: "number" },
+    { key: "gemstoneSummary", label: "Gemstone summary", required: false, type: "text" },
+    { key: "estimatedValue", label: "Estimated value", required: false, type: "number" },
+    { key: "currency", label: "Currency", required: false, type: "text" },
+    { key: "comments", label: "Comments", required: false, type: "text" },
+  ],
+  PEARL_IDENTIFICATION: [
+    { key: "pearlType", label: "Pearl type", required: true, type: "text" },
+    { key: "shape", label: "Shape", required: true, type: "text" },
+    { key: "sizeMm", label: "Size (mm)", required: false, type: "text" },
+    { key: "nacreQuality", label: "Nacre quality", required: false, type: "text" },
+    { key: "treatmentDisclosure", label: "Treatment disclosure", required: false, type: "text" },
+    { key: "comments", label: "Comments", required: false, type: "text" },
+  ],
+};
+
+export interface Sample {
+  id: string;
+  sampleNumber: string;
+  description: string;
+  status: string;
+}
+
+export interface Gemstone {
+  id: string;
+  gemstoneNumber: string;
+  species: string;
+  variety?: string | null;
+  color?: string | null;
+  weightCarats?: string | null;
+}
+
+export interface JewelleryItem {
+  id: string;
+  jewelleryNumber: string;
+  itemType: string;
+  metalType?: string | null;
+  description: string;
+}
+
+export interface Customer {
+  id: string;
+  fullName?: string | null;
+  companyName?: string | null;
+}
+
+export interface QrIdentifier {
+  id: string;
+  qrCode: string;
+}
+
+export interface Certificate {
+  id: string;
+  laboratoryId: string;
+  certificateNumber: string | null;
+  type: CertificateType;
+  status: CertificateStatus;
+  gemstoneId: string | null;
+  jewelleryItemId: string | null;
+  data: Record<string, unknown>;
+  issuedAt: string | null;
+  qrIdentifier: QrIdentifier | null;
+  createdAt: string;
+}
+
+export interface Laboratory {
+  id: string;
+  name: string;
+  slug: string;
+  logoUrl?: string | null;
+  primaryColor?: string | null;
+  country: string;
+}

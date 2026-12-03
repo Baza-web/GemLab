@@ -1,0 +1,170 @@
+import type {
+  Certificate,
+  CertificateType,
+  Customer,
+  Gemstone,
+  JewelleryItem,
+  Laboratory,
+  Sample,
+} from "./types";
+
+const API_BASE_URL = process.env.NEXT_PUBLIC_GEMLABOS_API_BASE_URL ?? "http://localhost:4000/api/v1";
+const TOKEN_STORAGE_KEY = "gemlabos.accessToken";
+
+export class ApiError extends Error {
+  constructor(
+    public readonly status: number,
+    message: string,
+  ) {
+    super(message);
+    this.name = "ApiError";
+  }
+}
+
+export function getToken(): string | null {
+  try {
+    return localStorage.getItem(TOKEN_STORAGE_KEY);
+  } catch {
+    return null;
+  }
+}
+
+export function setToken(token: string): void {
+  try {
+    localStorage.setItem(TOKEN_STORAGE_KEY, token);
+  } catch {
+    // Browser storage can be unavailable (private mode); the session simply
+    // won't persist across reloads.
+  }
+}
+
+export function clearToken(): void {
+  try {
+    localStorage.removeItem(TOKEN_STORAGE_KEY);
+  } catch {
+    // Nothing to clean up if storage was never available.
+  }
+}
+
+async function authFetch<T>(path: string, init?: RequestInit): Promise<T> {
+  const token = getToken();
+  const res = await fetch(`${API_BASE_URL}${path}`, {
+    ...init,
+    headers: {
+      "Content-Type": "application/json",
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      ...init?.headers,
+    },
+  });
+
+  if (!res.ok) {
+    const body = await res.json().catch(() => ({ message: res.statusText }));
+    throw new ApiError(res.status, body.message ?? `Request failed with status ${res.status}`);
+  }
+
+  if (res.status === 204) {
+    return undefined as T;
+  }
+  return res.json() as Promise<T>;
+}
+
+export async function login(
+  laboratorySlug: string,
+  email: string,
+  password: string,
+): Promise<void> {
+  const res = await fetch(`${API_BASE_URL}/auth/login`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ laboratorySlug, email, password }),
+  });
+
+  if (!res.ok) {
+    const body = await res.json().catch(() => ({ message: res.statusText }));
+    throw new ApiError(res.status, body.message ?? "Login failed");
+  }
+
+  const data = await res.json();
+  setToken(data.accessToken);
+}
+
+export function fetchMyLaboratory(): Promise<Laboratory> {
+  return authFetch<Laboratory>("/laboratory/me");
+}
+
+export function fetchSamples(): Promise<Sample[]> {
+  return authFetch<Sample[]>("/samples");
+}
+
+export function registerSample(input: { customerId?: string; description: string }): Promise<Sample> {
+  return authFetch<Sample>("/samples", { method: "POST", body: JSON.stringify(input) });
+}
+
+export function fetchGemstones(sampleId?: string): Promise<Gemstone[]> {
+  const query = sampleId ? `?sampleId=${encodeURIComponent(sampleId)}` : "";
+  return authFetch<Gemstone[]>(`/gemstones${query}`);
+}
+
+export function registerGemstone(input: {
+  sampleId: string;
+  species: string;
+  variety?: string;
+  color?: string;
+  shape?: string;
+  weightCarats?: number;
+  notes?: string;
+}): Promise<Gemstone> {
+  return authFetch<Gemstone>("/gemstones", { method: "POST", body: JSON.stringify(input) });
+}
+
+export function fetchJewelleryItems(sampleId?: string): Promise<JewelleryItem[]> {
+  const query = sampleId ? `?sampleId=${encodeURIComponent(sampleId)}` : "";
+  return authFetch<JewelleryItem[]>(`/jewellery-items${query}`);
+}
+
+export function registerJewelleryItem(input: {
+  sampleId: string;
+  itemType?: string;
+  metalType?: string;
+  grossWeightGrams?: number;
+  description: string;
+  notes?: string;
+}): Promise<JewelleryItem> {
+  return authFetch<JewelleryItem>("/jewellery-items", { method: "POST", body: JSON.stringify(input) });
+}
+
+export function fetchCustomers(): Promise<Customer[]> {
+  return authFetch<Customer[]>("/customers");
+}
+
+export function createCustomer(input: {
+  type?: string;
+  fullName?: string;
+  companyName?: string;
+  country: string;
+  email?: string;
+  phone?: string;
+  notes?: string;
+}): Promise<Customer> {
+  return authFetch<Customer>("/customers", { method: "POST", body: JSON.stringify(input) });
+}
+
+export function fetchCertificates(): Promise<Certificate[]> {
+  return authFetch<Certificate[]>("/certificates");
+}
+
+export function createCertificateDraft(input: {
+  type: CertificateType;
+  gemstoneId?: string;
+  jewelleryItemId?: string;
+  data: Record<string, unknown>;
+}): Promise<Certificate> {
+  return authFetch<Certificate>("/certificates", {
+    method: "POST",
+    body: JSON.stringify(input),
+  });
+}
+
+export function issueCertificate(id: string): Promise<Certificate> {
+  return authFetch<Certificate>(`/certificates/${id}/issue`, { method: "POST" });
+}

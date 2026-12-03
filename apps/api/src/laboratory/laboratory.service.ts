@@ -59,4 +59,15 @@ export class LaboratoryService {
     await this.findOneOrThrow(id);
     return this.prisma.laboratory.update({ where: { id }, data: { status } });
   }
+
+  /** Public-safe profile for the laboratory's own logged-in staff (the
+   * GemlabOS app shell reads this for branding) — not permission-gated
+   * beyond being authenticated, since every employee already knows their
+   * own employer's name/logo/colors. */
+  findPublicProfile(id: string) {
+    return this.prisma.laboratory.findUniqueOrThrow({
+      where: { id },
+      select: { id: true, name: true, slug: true, logoUrl: true, primaryColor: true, country: true },
+    });
+  }
 }
