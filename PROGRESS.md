@@ -90,7 +90,22 @@ suite (see below) — kept here as a record of what was verified first.
   against a disposable local Postgres cluster this session (not just
   written and assumed to work).
 
+### Research: industry gap analysis (this session)
+Researched how established gem labs (GIA, EGL, Gübelin) and the
+anti-counterfeiting/LIMS industry handle certificate issuance and
+verification, and checked it against our Phase 1 architecture. Findings,
+sources, and proposed (not yet committed) roadmap additions are in
+`docs/competitive-research.md`. Concrete hardening was folded directly
+into `docs/qr-verification.md` ("Hardening & extensions" section): token
+design, anti-enumeration rate-limit specifics, a trade/bulk verification
+tier, optional digital wallet pass, physical-inscription linkage, and
+"verify live, a photo proves nothing" messaging. `docs/module-plan.md`
+lists these as proposed additions pending an Owner decision.
+
 ### Next up
+- [ ] Owner decision: which proposed additions in
+      `docs/competitive-research.md` to commit to the roadmap, and when
+      (some fit naturally into Phase 4/5, independent of Phase 2/3).
 - [ ] Begin Phase 2: sample intake, chain of custody, gemstone/jewellery
       registration, customer management.
 

@@ -35,6 +35,21 @@ these are not all-or-nothing modules.
 | SuperAdminModule | 4 | 1 | no (platform core) |
 | AuditModule | 46 | 1 | no (cross-cutting) |
 
+## Proposed additions from industry research (not yet committed scope)
+
+See `docs/competitive-research.md` for the sourced findings behind these.
+Listed here so they're visible in the module map, but they are proposals
+pending an Owner decision, not committed phases:
+
+| Proposed addition | Would live in | Notes |
+|---|---|---|
+| Trade/bulk verification API | QrVerificationModule | mirrors GIA Report Check Plus |
+| Embeddable live verification widget | QrVerificationModule | for retailer/marketplace listings; must call the live endpoint on every render, never cache a cached "valid" |
+| Digital wallet pass (Apple/Google Wallet) | CertificateModule | optional job alongside PDF render at issuance |
+| Physical inscription linkage | GemstoneModule | optional metadata field, not an equipment integration |
+| Public methodology/standards disclosure page | QualityModule | generated from existing TestingMethodVersion history |
+| ProvenanceReferenceModule (external ledger link) | new, optional, Enterprise-tier | links out to e.g. Provenance Proof; we do not build blockchain infrastructure ourselves |
+
 Internationalization (§40) is not a separate module — it's a cross-cutting
 concern (locale, currency, timezone, date/number formatting) baked into
 `packages/shared` types and the `LaboratoryModule` config from Phase 1

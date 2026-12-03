@@ -74,6 +74,78 @@ certificate with this number exist and what's its status"; the signature
 answers "has this exact PDF file been altered since the laboratory issued
 it." Both are implemented — neither substitutes for the other (§26).
 
+## Hardening & extensions (informed by industry research — see docs/competitive-research.md)
+
+### Token design
+
+- The QR encodes the **opaque `qrCode` token**, not the human certificate
+  number: `/verify/qr/{token}`. Token = cryptographically random, ≥128 bits
+  of entropy, encoded (e.g. base32/base58 to stay loupe/scan-friendly),
+  with a trailing check digit so a single misread/mistyped character fails
+  fast with a clear "check the code" error instead of silently resolving
+  to a different certificate.
+- The human certificate number stays a separate, valid lookup path
+  (`/verify/{certificateNumber}`) for manual entry — this matches how
+  GIA/IGI operate (sequential, human-readable report numbers are an
+  accepted trade norm) — but is rate-limited more aggressively than QR
+  lookups specifically because sequential numbers are enumerable.
+
+### Anti-abuse / anti-enumeration (concrete numbers, not just "rate limit it")
+
+- Per-IP rate limit on `/public/verify/*` (both lookup paths).
+- Short-lived (30–60s) cache of lookup results — including NOT_FOUND —
+  keyed by the requested identifier, specifically to blunt rapid
+  sequential-enumeration sweeps against certificate numbers.
+- Anomaly signal (not an automatic block): flag in `VerificationEvent`
+  analytics when a single certificate/QR is scanned from many distinct
+  geographies/devices in a short window — a plausible sign of a cloned
+  physical QR on a counterfeit piece — surfaced to the Super Admin /
+  laboratory quality team, not auto-actioned against the public user.
+- A client (widget, app) must never cache a "VALID" result and redisplay
+  it without re-querying — every render of a verification badge calls the
+  live endpoint. A verification badge that doesn't re-check live is
+  exactly the "pasted static trust seal" the industry treats as
+  worthless.
+
+### Trade / bulk verification (mirrors GIA's "Report Check Plus")
+
+- A separate, authenticated endpoint tier for registered partners
+  (insurers, auction houses, registered dealers): `POST
+  /api/v1/partner/verify/batch` with a bounded batch size, higher
+  per-partner rate limit, full audit log of which partner looked up which
+  certificates and when, and optional PDF/CSV export of the public fields.
+  Partner credentials are issued per laboratory (a GRL partner cannot
+  query a different tenant's certificates — standard tenant scoping, see
+  docs/tenant-isolation.md), and `/platform/*` is unaffected.
+
+### Digital wallet pass (optional, follows GIA's 2024 pilot pattern)
+
+- At issuance, alongside the signed PDF render job, optionally enqueue a
+  wallet-pass job (Apple Wallet `.pkpass` / Google Wallet) carrying the
+  same QR token and the public-safe summary fields. Same immutability
+  rule applies: a new certificate version means a new pass, never an
+  edited one.
+
+### Physical-mark linkage (optional, for labs that laser-inscribe)
+
+- Optional `physicalInscription` record on a Gemstone/Examination:
+  location (girdle / table / under-table), method, and a reference image,
+  cross-referenced to the issuing certificate. This is a non-digital
+  control — it doesn't require GEM LABS to own inscription equipment,
+  only to record that a given stone carries one and which certificate it
+  ties to, so an examiner can cross-check a loupe/microscope read against
+  the digital record.
+
+### Loud "a photo proves nothing" messaging
+
+- The single most common real-world fraud vector reported in the trade
+  press is not a cloned QR — it's a buyer trusting a photo or PDF scan of
+  a certificate without checking the live record at all. Every surface
+  that can display a certificate as an image (the PDF itself, the public
+  verification page, confirmation emails, the customer portal) carries a
+  consistent, prominent instruction to verify live at
+  `gemlab.baza-boutique.com/verify`, not just a passive QR in the corner.
+
 ## White-labeling
 
 `QrIdentifier`/verification URLs are laboratory-brandable (custom
