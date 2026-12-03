@@ -24,12 +24,29 @@ jobs:
           --health-timeout 5s
           --health-retries 10
 
+      # S3-compatible object store for the Document module's e2e tests.
+      # Local/production dev targets real MinIO (see docker-compose.yml),
+      # but GitHub Actions `services:` can't override a container's command,
+      # and MinIO's image needs `server /data` args to run as a server. This
+      # is a verified-working S3-API-compatible mock instead, used in CI
+      # only — the StorageService code is identical either way, it only
+      # talks the S3 HTTP API, and self-provisions its bucket on startup
+      # (StorageService#onModuleInit), so no bucket needs to pre-exist here.
+      s3mock:
+        image: adobe/s3mock:latest
+        ports:
+          - 9090:9090
+
     env:
       DATABASE_URL: postgresql://gemlab:gemlab@localhost:5432/gemlab_dev
       JWT_ACCESS_SECRET: ci-access-secret
       JWT_REFRESH_SECRET: ci-refresh-secret
       JWT_PLATFORM_ACCESS_SECRET: ci-platform-access-secret
       JWT_PLATFORM_REFRESH_SECRET: ci-platform-refresh-secret
+      STORAGE_ENDPOINT: http://localhost:9090
+      STORAGE_BUCKET: gemlab-test
+      STORAGE_ACCESS_KEY_ID: ci
+      STORAGE_SECRET_ACCESS_KEY: ci
 
     steps:
       - uses: actions/checkout@v4

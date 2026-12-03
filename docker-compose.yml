@@ -20,7 +20,9 @@ services:
       - "6379:6379"
 
   minio:
-    image: minio/minio:latest
+    # MinIO's images are no longer published to Docker Hub (minio/minio is
+    # gone there as of 2024) — quay.io/minio/minio is their current channel.
+    image: quay.io/minio/minio:latest
     restart: unless-stopped
     command: server /data --console-address ":9001"
     environment:

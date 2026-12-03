@@ -133,9 +133,58 @@ lists these as proposed additions pending an Owner decision.
   (13 Phase 1 + 8 Phase 2 Customer).
 - `pnpm --filter @gemlab/api build/typecheck/lint` all clean.
 
+- [x] Document storage module (S3-compatible, needed before sample/gemstone
+      photo uploads): `Document` model (migration
+      `20261203090809_phase2_document`) with a `DocumentCategory` enum, a
+      `storageKey` that is **never** echoed to clients (clients get a
+      signed URL instead), and an append-friendly previous-version link
+      (`previousVersionId`/`supersededBy`) for superseding a file while
+      keeping history. `StorageService` (new `@Global` `StorageModule`)
+      wraps an S3-compatible store via `@aws-sdk/client-s3` and
+      self-provisions its configured bucket on startup
+      (`onModuleInit`: `HeadBucketCommand` → `CreateBucketCommand`
+      fallback) so a fresh dev/CI store with no bucket pre-created still
+      works. Endpoints under `/api/v1/documents`: upload (multipart,
+      25 MB limit, memory storage), list (tenant-scoped, optional
+      `?category=` filter), get-by-id (returns a short-lived signed
+      download URL), all permission-guarded
+      (`document:read`/`document:create`).
+- [x] Real-infrastructure verification, not mocks: MinIO's image is no
+      longer published to Docker Hub (`minio/minio` was removed from Docker
+      Hub in 2024); `docker-compose.yml` now points at MinIO's current
+      channel, `quay.io/minio/minio`, for real local/production use. GitHub
+      Actions `services:` containers can't override a container's command,
+      and MinIO needs `server /data` args to run as a server, so CI uses a
+      different, verified-working S3-API-compatible mock instead
+      (`adobe/s3mock`) purely as a test double for the e2e suite — this
+      divergence is documented with a comment in `.github/workflows/ci.yml`
+      right at the service definition.
+
+### Test evidence
+- `apps/api/test/document.e2e-spec.ts` (9 tests, real Postgres **and** a
+  real S3-compatible store, not mocked): unauthenticated upload rejected,
+  invalid category rejected, empty file rejected, successful upload never
+  echoes `storageKey`, listing is tenant-scoped (Lab B sees an empty list
+  while Lab A's document exists), cross-tenant get-by-id returns 404 (not
+  403), a signed download URL is issued and **actually downloaded via a
+  real HTTP GET**, with the returned bytes checked byte-for-byte against
+  what was uploaded, a new upload can link to a `previousVersionId` within
+  the same tenant, and linking to another tenant's document id is rejected
+  (404).
+- Verified the bucket self-provisioning path specifically: started a
+  brand-new S3-mock container with no bucket created, pointed the API at
+  it, confirmed via the startup log (`Created storage bucket "gemlab-dev"`)
+  and a follow-up API call to the store that the bucket now exists — this
+  is exactly the situation CI's `s3mock` service container starts from on
+  every run.
+- Full e2e suite (`apps/api/test/*.e2e-spec.ts`): **30/30 passing**
+  (13 Phase 1 + 8 Phase 2 Customer + 9 Phase 2 Document).
+- `pnpm typecheck`, `pnpm --filter @gemlab/api lint`, `pnpm --filter
+  @gemlab/web lint`, `pnpm build` all clean. Migration drift check
+  (`prisma migrate diff` against a scratch shadow database, the same
+  check CI runs) reports "No difference detected".
+
 ### Next up
-- [ ] Document storage module (S3-compatible, needed before sample/gemstone
-      photo uploads).
 - [ ] Sample intake + chain of custody.
 - [ ] Gemstone & Jewellery registration.
 

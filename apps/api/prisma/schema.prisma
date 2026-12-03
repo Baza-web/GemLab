@@ -121,6 +121,7 @@ model Laboratory {
   subscription  Subscription?
   auditLogs     AuditLog[]
   customers     Customer[]
+  documents     Document[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -163,8 +164,9 @@ model User {
   isActive     Boolean    @default(true)
   mfaEnabled   Boolean    @default(false)
 
-  userRoles UserRole[]
-  auditLogs AuditLog[]
+  userRoles         UserRole[]
+  auditLogs         AuditLog[]
+  uploadedDocuments Document[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -266,6 +268,51 @@ model Customer {
 
   @@index([laboratoryId])
   @@map("customers")
+}
+
+// ---------------------------------------------------------------------------
+// Phase 2 — Document Centre (master spec §37). Tenant-scoped, cross-cutting:
+// photos, videos, instrument readings, SOPs, customer/financial documents.
+// Files live in S3-compatible object storage; this table is the metadata +
+// access-control pointer, never the file bytes (docs/security-plan.md —
+// signed, short-lived URLs only, never a public-read bucket).
+// ---------------------------------------------------------------------------
+
+enum DocumentCategory {
+  PHOTO
+  VIDEO
+  INSTRUMENT_READING
+  CERTIFICATE_PDF
+  SOP
+  CUSTOMER_DOCUMENT
+  FINANCIAL_DOCUMENT
+  OTHER
+}
+
+model Document {
+  id           String           @id @default(cuid())
+  laboratoryId String
+  laboratory   Laboratory       @relation(fields: [laboratoryId], references: [id], onDelete: Cascade)
+
+  category         DocumentCategory
+  storageKey        String           @unique
+  originalFilename  String
+  contentType       String
+  sizeBytes         Int
+
+  uploadedByUserId String?
+  uploadedByUser   User?   @relation(fields: [uploadedByUserId], references: [id], onDelete: SetNull)
+
+  // Versioning chain (§37): a new upload that replaces this one points back
+  // via previousVersionId; the old row is kept, never overwritten in place.
+  previousVersionId String?   @unique
+  previousVersion   Document? @relation("DocumentVersionChain", fields: [previousVersionId], references: [id])
+  supersededBy      Document? @relation("DocumentVersionChain")
+
+  createdAt DateTime @default(now())
+
+  @@index([laboratoryId])
+  @@map("documents")
 }
 
 // ---------------------------------------------------------------------------
