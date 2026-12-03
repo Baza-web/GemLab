@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import { Check, CircleCheck, Clock, Copy, FileCheck2, FileX2, Stamp } from "lucide-react";
 import {
   ApiError,
   createCertificateDraft,
@@ -12,6 +13,7 @@ import {
 import {
   CERTIFICATE_FIELDS_BY_TYPE,
   CERTIFICATE_TYPE_LABELS,
+  certificateBadgeClass,
   type Certificate,
   type CertificateType,
   type Gemstone,
@@ -22,16 +24,39 @@ import { QrCode } from "./QrCode";
 const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000";
 const CERTIFICATE_TYPES = Object.keys(CERTIFICATE_TYPE_LABELS) as CertificateType[];
 
-function badgeClass(status: Certificate["status"]): string {
-  if (status === "ISSUED" || status === "AMENDED") return "gl-badge gl-badge-issued";
-  if (status === "REVOKED" || status === "SUPERSEDED" || status === "CANCELLED") return "gl-badge gl-badge-revoked";
-  return "gl-badge gl-badge-draft";
+function StatusIcon({ status }: { status: Certificate["status"] }) {
+  if (status === "ISSUED" || status === "AMENDED") return <CircleCheck size={13} />;
+  if (status === "REVOKED" || status === "SUPERSEDED" || status === "CANCELLED") return <FileX2 size={13} />;
+  return <Clock size={13} />;
+}
+
+function CopyLinkButton({ url }: { url: string }) {
+  const [copied, setCopied] = useState(false);
+
+  async function handleCopy() {
+    try {
+      await navigator.clipboard.writeText(url);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1800);
+    } catch {
+      // Clipboard access can be denied (e.g. insecure context); the link
+      // text itself is still visible and selectable.
+    }
+  }
+
+  return (
+    <button type="button" className="gl-button-secondary gl-button-sm" onClick={handleCopy}>
+      {copied ? <Check /> : <Copy />}
+      {copied ? "Copied" : "Copy link"}
+    </button>
+  );
 }
 
 export default function CertificatesPage() {
   const [certificates, setCertificates] = useState<Certificate[]>([]);
   const [gemstones, setGemstones] = useState<Gemstone[]>([]);
   const [jewelleryItems, setJewelleryItems] = useState<JewelleryItem[]>([]);
+  const [loading, setLoading] = useState(true);
 
   const [type, setType] = useState<CertificateType>("GEMSTONE_IDENTIFICATION");
   const [subjectKind, setSubjectKind] = useState<"gemstone" | "jewellery">("gemstone");
@@ -56,7 +81,9 @@ export default function CertificatesPage() {
   }
 
   useEffect(() => {
-    refresh().catch((err) => setError(err instanceof ApiError ? err.message : "Failed to load certificates"));
+    refresh()
+      .catch((err) => setError(err instanceof ApiError ? err.message : "Failed to load certificates"))
+      .finally(() => setLoading(false));
   }, []);
 
   function handleTypeChange(next: CertificateType) {
@@ -117,116 +144,158 @@ export default function CertificatesPage() {
   const allowBothSubjectKinds = type !== "JEWELLERY_APPRAISAL";
 
   return (
-    <div style={{ display: "grid", gap: "1.5rem", gridTemplateColumns: "1fr 1.5fr" }}>
-      <form onSubmit={handleSubmit} className="gl-card">
-        <h2 style={{ marginTop: 0 }}>Issue certificate</h2>
-
-        <div className="gl-field">
-          <label htmlFor="type">Certificate type</label>
-          <select id="type" value={type} onChange={(e) => handleTypeChange(e.target.value as CertificateType)}>
-            {CERTIFICATE_TYPES.map((t) => (
-              <option key={t} value={t}>
-                {CERTIFICATE_TYPE_LABELS[t]}
-              </option>
-            ))}
-          </select>
+    <div>
+      <div className="gl-page-header">
+        <div>
+          <h1 className="gl-page-title">Issue Certificates</h1>
+          <p className="gl-page-subtitle">
+            Fill in the type-specific form, save a draft, then issue to allocate a certificate number and QR code.
+          </p>
         </div>
+      </div>
 
-        {allowBothSubjectKinds && (
+      <div className="gl-grid">
+        <form onSubmit={handleSubmit} className="gl-card">
+          <h2 className="gl-card-title">
+            <Stamp />
+            New certificate
+          </h2>
+
           <div className="gl-field">
-            <label htmlFor="subjectKind">Subject</label>
-            <select
-              id="subjectKind"
-              value={subjectKind}
-              onChange={(e) => {
-                setSubjectKind(e.target.value as "gemstone" | "jewellery");
-                setSubjectId("");
-              }}
-            >
-              <option value="gemstone">Gemstone</option>
-              <option value="jewellery">Jewellery item</option>
+            <label htmlFor="type">Certificate type</label>
+            <select id="type" value={type} onChange={(e) => handleTypeChange(e.target.value as CertificateType)}>
+              {CERTIFICATE_TYPES.map((t) => (
+                <option key={t} value={t}>
+                  {CERTIFICATE_TYPE_LABELS[t]}
+                </option>
+              ))}
             </select>
           </div>
-        )}
 
-        <div className="gl-field">
-          <label htmlFor="subjectId">{subjectKind === "gemstone" ? "Gemstone" : "Jewellery item"}</label>
-          <select id="subjectId" value={subjectId} onChange={(e) => setSubjectId(e.target.value)} required>
-            <option value="" disabled>
-              Select…
-            </option>
-            {subjectOptions.map((o) => (
-              <option key={o.id} value={o.id}>
-                {"gemstoneNumber" in o ? `${o.gemstoneNumber} — ${o.species}` : `${o.jewelleryNumber} — ${o.description}`}
+          {allowBothSubjectKinds && (
+            <div className="gl-field">
+              <label htmlFor="subjectKind">Subject</label>
+              <select
+                id="subjectKind"
+                value={subjectKind}
+                onChange={(e) => {
+                  setSubjectKind(e.target.value as "gemstone" | "jewellery");
+                  setSubjectId("");
+                }}
+              >
+                <option value="gemstone">Gemstone</option>
+                <option value="jewellery">Jewellery item</option>
+              </select>
+            </div>
+          )}
+
+          <div className="gl-field">
+            <label htmlFor="subjectId">{subjectKind === "gemstone" ? "Gemstone" : "Jewellery item"}</label>
+            <select id="subjectId" value={subjectId} onChange={(e) => setSubjectId(e.target.value)} required>
+              <option value="" disabled>
+                Select…
               </option>
-            ))}
-          </select>
-        </div>
-
-        <hr style={{ border: "none", borderTop: "1px solid var(--gl-border)", margin: "1rem 0" }} />
-
-        {fieldSpecs.map((spec) => (
-          <div className="gl-field" key={spec.key}>
-            <label htmlFor={spec.key}>
-              {spec.label}
-              {spec.required ? " *" : ""}
-            </label>
-            <input
-              id={spec.key}
-              type={spec.type === "number" ? "number" : "text"}
-              step={spec.type === "number" ? "0.01" : undefined}
-              value={fields[spec.key] ?? ""}
-              required={spec.required}
-              onChange={(e) => setFields((prev) => ({ ...prev, [spec.key]: e.target.value }))}
-            />
+              {subjectOptions.map((o) => (
+                <option key={o.id} value={o.id}>
+                  {"gemstoneNumber" in o
+                    ? `${o.gemstoneNumber} — ${o.species}`
+                    : `${o.jewelleryNumber} — ${o.description}`}
+                </option>
+              ))}
+            </select>
           </div>
-        ))}
 
-        {error && <p className="gl-error">{error}</p>}
+          <div className="gl-fieldset-label">Certificate details</div>
 
-        <button type="submit" className="gl-button" disabled={submitting}>
-          {submitting ? "Saving…" : "Save draft"}
-        </button>
-      </form>
-
-      <div className="gl-card">
-        <h2 style={{ marginTop: 0 }}>Certificates</h2>
-        <div style={{ display: "flex", flexDirection: "column", gap: "1rem" }}>
-          {certificates.map((c) => (
-            <div
-              key={c.id}
-              style={{ border: "1px solid var(--gl-border)", borderRadius: 8, padding: "0.85rem", display: "flex", gap: "1rem" }}
-            >
-              <div style={{ flex: 1 }}>
-                <div style={{ display: "flex", alignItems: "center", gap: "0.5rem" }}>
-                  <strong>{CERTIFICATE_TYPE_LABELS[c.type]}</strong>
-                  <span className={badgeClass(c.status)}>{c.status}</span>
-                </div>
-                <p style={{ margin: "0.35rem 0", color: "var(--gl-fg-muted)", fontSize: "0.9rem" }}>
-                  {c.certificateNumber ?? "Not yet issued"}
-                </p>
-                {c.status === "DRAFT" && (
-                  <button
-                    className="gl-button"
-                    onClick={() => handleIssue(c.id)}
-                    disabled={issuingId === c.id}
-                  >
-                    {issuingId === c.id ? "Issuing…" : "Issue"}
-                  </button>
-                )}
-                {c.qrIdentifier && (
-                  <p style={{ fontSize: "0.85rem", marginTop: "0.5rem" }}>
-                    Verify at:{" "}
-                    <a href={`${SITE_URL}/verify/qr/${c.qrIdentifier.qrCode}`} target="_blank" rel="noreferrer">
-                      {SITE_URL}/verify/qr/{c.qrIdentifier.qrCode}
-                    </a>
-                  </p>
-                )}
-              </div>
-              {c.qrIdentifier && <QrCode value={`${SITE_URL}/verify/qr/${c.qrIdentifier.qrCode}`} size={110} />}
+          {fieldSpecs.map((spec) => (
+            <div className="gl-field" key={spec.key}>
+              <label htmlFor={spec.key}>
+                {spec.label}
+                {spec.required ? " *" : ""}
+              </label>
+              <input
+                id={spec.key}
+                type={spec.type === "number" ? "number" : "text"}
+                step={spec.type === "number" ? "0.01" : undefined}
+                value={fields[spec.key] ?? ""}
+                required={spec.required}
+                onChange={(e) => setFields((prev) => ({ ...prev, [spec.key]: e.target.value }))}
+              />
             </div>
           ))}
-          {certificates.length === 0 && <p style={{ color: "var(--gl-fg-muted)" }}>No certificates yet.</p>}
+
+          {error && <p className="gl-error">{error}</p>}
+
+          <button type="submit" className="gl-button" disabled={submitting}>
+            {submitting ? "Saving…" : "Save draft"}
+          </button>
+        </form>
+
+        <div className="gl-card">
+          <h2 className="gl-card-title">
+            <FileCheck2 />
+            Certificates
+          </h2>
+
+          {loading ? (
+            <div className="gl-skeleton" style={{ height: 220 }} />
+          ) : certificates.length === 0 ? (
+            <div className="gl-empty">
+              <FileCheck2 />
+              <p className="gl-empty-title">No certificates yet</p>
+              <p className="gl-empty-sub">Fill in the form on the left to create your first draft.</p>
+            </div>
+          ) : (
+            <div style={{ display: "flex", flexDirection: "column", gap: "0.85rem" }}>
+              {certificates.map((c) => {
+                const verifyUrl = c.qrIdentifier ? `${SITE_URL}/verify/qr/${c.qrIdentifier.qrCode}` : null;
+                return (
+                  <div key={c.id} className="gl-cert-card">
+                    <div style={{ flex: 1, minWidth: 0 }}>
+                      <div style={{ display: "flex", alignItems: "center", gap: "0.55rem", flexWrap: "wrap" }}>
+                        <strong>{CERTIFICATE_TYPE_LABELS[c.type]}</strong>
+                        <span className={certificateBadgeClass(c.status)}>
+                          <StatusIcon status={c.status} />
+                          {c.status}
+                        </span>
+                      </div>
+                      <p style={{ margin: "0.4rem 0", color: "var(--gl-fg-muted)", fontSize: "0.88rem" }}>
+                        {c.certificateNumber ?? "Not yet issued"}
+                      </p>
+
+                      {c.status === "DRAFT" && (
+                        <button
+                          className="gl-button gl-button-sm"
+                          onClick={() => handleIssue(c.id)}
+                          disabled={issuingId === c.id}
+                        >
+                          {issuingId === c.id ? "Issuing…" : "Issue certificate"}
+                        </button>
+                      )}
+
+                      {verifyUrl && (
+                        <div style={{ marginTop: "0.6rem" }}>
+                          <div className="gl-verify-link">
+                            <a href={verifyUrl} target="_blank" rel="noreferrer">
+                              {verifyUrl}
+                            </a>
+                          </div>
+                          <div style={{ marginTop: "0.5rem" }}>
+                            <CopyLinkButton url={verifyUrl} />
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                    {verifyUrl && (
+                      <div className="gl-cert-qr-wrap">
+                        <QrCode value={verifyUrl} size={104} />
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          )}
         </div>
       </div>
     </div>

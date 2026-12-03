@@ -1,18 +1,36 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
+import {
+  FileCheck2,
+  Gem,
+  LayoutDashboard,
+  LogOut,
+  PackageSearch,
+  Sparkles,
+  Users,
+} from "lucide-react";
 import { clearToken, fetchMyLaboratory, getToken } from "../../lib/api";
 import type { Laboratory } from "../../lib/types";
 
-const TABS: Array<{ href: string; label: string }> = [
-  { href: "/dashboard/samples", label: "Samples" },
-  { href: "/dashboard/gemstones", label: "Gemstones" },
-  { href: "/dashboard/jewellery", label: "Jewellery" },
-  { href: "/dashboard/customers", label: "Customers" },
-  { href: "/dashboard/certificates", label: "Issue Certificates" },
-];
+const NAV_ITEMS = [
+  { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard, exact: true },
+  { href: "/dashboard/samples", label: "Samples", icon: PackageSearch, exact: false },
+  { href: "/dashboard/gemstones", label: "Gemstones", icon: Gem, exact: false },
+  { href: "/dashboard/jewellery", label: "Jewellery", icon: Sparkles, exact: false },
+  { href: "/dashboard/customers", label: "Customers", icon: Users, exact: false },
+  { href: "/dashboard/certificates", label: "Issue Certificates", icon: FileCheck2, exact: false },
+] as const;
+
+function initials(name: string): string {
+  const parts = name.trim().split(/\s+/);
+  return parts
+    .slice(0, 2)
+    .map((p) => p[0]?.toUpperCase() ?? "")
+    .join("");
+}
 
 export default function DashboardLayout({ children }: { children: React.ReactNode }) {
   const router = useRouter();
@@ -36,37 +54,81 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
       });
   }, [router]);
 
+  const activeItem = useMemo(
+    () =>
+      NAV_ITEMS.find((item) => (item.exact ? pathname === item.href : pathname?.startsWith(item.href))) ??
+      NAV_ITEMS[0],
+    [pathname],
+  );
+
   function handleSignOut() {
     clearToken();
     router.replace("/login");
   }
 
   if (!ready) {
-    return null;
+    return (
+      <div className="gl-shell">
+        <div style={{ width: "100%", display: "flex", alignItems: "center", justifyContent: "center" }}>
+          <div className="gl-skeleton" style={{ width: 160, height: 36 }} />
+        </div>
+      </div>
+    );
   }
 
   return (
-    <div style={laboratory?.primaryColor ? ({ "--gl-accent": laboratory.primaryColor } as React.CSSProperties) : undefined}>
-      <header className="gl-shell-header">
-        <div className="gl-brand">
-          {laboratory?.logoUrl && (
+    <div
+      className="gl-shell"
+      style={
+        laboratory?.primaryColor ? ({ "--gl-accent": laboratory.primaryColor } as React.CSSProperties) : undefined
+      }
+    >
+      <aside className="gl-sidebar">
+        <div className="gl-sidebar-brand">
+          {laboratory?.logoUrl ? (
             // eslint-disable-next-line @next/next/no-img-element -- arbitrary S3 URL, no next/image remote-pattern config for it
             <img src={laboratory.logoUrl} alt={`${laboratory.name} logo`} />
+          ) : (
+            <div className="gl-sidebar-brand-fallback">{laboratory ? initials(laboratory.name) : "GL"}</div>
           )}
-          <span>{laboratory?.name ?? "GemlabOS"}</span>
+          <div className="gl-sidebar-brand-text">
+            <div className="gl-sidebar-brand-name">{laboratory?.name ?? "GemlabOS"}</div>
+            <div className="gl-sidebar-brand-sub">GemlabOS</div>
+          </div>
         </div>
-        <button className="gl-button-secondary" onClick={handleSignOut}>
-          Sign out
-        </button>
-      </header>
-      <nav className="gl-nav">
-        {TABS.map((tab) => (
-          <Link key={tab.href} href={tab.href} className={pathname?.startsWith(tab.href) ? "active" : ""}>
-            {tab.label}
-          </Link>
-        ))}
-      </nav>
-      <main className="gl-main">{children}</main>
+
+        <nav className="gl-sidebar-nav">
+          <div className="gl-nav-section-label">Operations</div>
+          {NAV_ITEMS.map((item) => {
+            const Icon = item.icon;
+            const isActive = item.href === activeItem.href;
+            return (
+              <Link key={item.href} href={item.href} className={`gl-nav-item${isActive ? " active" : ""}`}>
+                <Icon />
+                {item.label}
+              </Link>
+            );
+          })}
+        </nav>
+
+        <div className="gl-sidebar-footer">
+          <button className="gl-signout" onClick={handleSignOut}>
+            <LogOut />
+            Sign out
+          </button>
+        </div>
+      </aside>
+
+      <div className="gl-content">
+        <header className="gl-topbar">
+          <div>
+            <div className="gl-topbar-title">{activeItem.label}</div>
+            <div className="gl-topbar-sub">{laboratory?.name ?? "GemlabOS"}</div>
+          </div>
+          <div className="gl-badge gl-badge-neutral">{laboratory?.country ?? ""}</div>
+        </header>
+        <main className="gl-main">{children}</main>
+      </div>
     </div>
   );
 }

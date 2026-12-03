@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import { Gem, LogIn, QrCode as QrCodeIcon, ShieldCheck, Sparkles } from "lucide-react";
 import { ApiError, login } from "../../lib/api";
 
 export default function LoginPage() {
@@ -27,52 +28,88 @@ export default function LoginPage() {
   }
 
   return (
-    <main style={{ display: "flex", minHeight: "100vh", alignItems: "center", justifyContent: "center" }}>
-      <form onSubmit={handleSubmit} className="gl-card" style={{ width: 360 }}>
-        <h1 style={{ marginTop: 0, fontSize: "1.3rem" }}>GemlabOS</h1>
-        <p style={{ color: "var(--gl-fg-muted)", fontSize: "0.85rem", marginTop: "-0.5rem" }}>
-          Internal operations console
+    <div className="gl-login-shell">
+      <aside className="gl-login-aside">
+        <div className="gl-login-logo">
+          <Gem size={22} />
+        </div>
+        <h2>Run your laboratory from one console.</h2>
+        <p>
+          GemlabOS is the internal operations home for GEM LABS staff — intake, registration, and certificate
+          issuance, all in one place.
         </p>
 
-        <div className="gl-field">
-          <label htmlFor="laboratorySlug">Laboratory</label>
-          <input
-            id="laboratorySlug"
-            value={laboratorySlug}
-            onChange={(e) => setLaboratorySlug(e.target.value)}
-            placeholder="e.g. grl-ceylon"
-            required
-          />
+        <div className="gl-login-feature">
+          <Sparkles />
+          <div className="gl-login-feature-text">
+            <strong>Register in seconds</strong>
+            Samples, gemstones and jewellery items with auto-generated passport numbers.
+          </div>
         </div>
-
-        <div className="gl-field">
-          <label htmlFor="email">Email</label>
-          <input
-            id="email"
-            type="email"
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            required
-          />
+        <div className="gl-login-feature">
+          <QrCodeIcon />
+          <div className="gl-login-feature-text">
+            <strong>Issue certificates with a live QR code</strong>
+            Every issued certificate gets an instantly verifiable, tamper-evident QR link.
+          </div>
         </div>
-
-        <div className="gl-field">
-          <label htmlFor="password">Password</label>
-          <input
-            id="password"
-            type="password"
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            required
-          />
+        <div className="gl-login-feature">
+          <ShieldCheck />
+          <div className="gl-login-feature-text">
+            <strong>Built for trust</strong>
+            Every verification re-checks the live record — never a cached result.
+          </div>
         </div>
+      </aside>
 
-        {error && <p className="gl-error">{error}</p>}
+      <div className="gl-login-form-side">
+        <form onSubmit={handleSubmit} className="gl-login-card">
+          <h1 style={{ marginTop: 0, marginBottom: "0.2rem", fontSize: "1.35rem" }}>Welcome back</h1>
+          <p style={{ color: "var(--gl-fg-muted)", fontSize: "0.85rem", marginTop: 0, marginBottom: "1.75rem" }}>
+            Sign in to GemlabOS with your laboratory credentials.
+          </p>
 
-        <button type="submit" className="gl-button" disabled={submitting} style={{ width: "100%" }}>
-          {submitting ? "Signing in…" : "Sign in"}
-        </button>
-      </form>
-    </main>
+          <div className="gl-field">
+            <label htmlFor="laboratorySlug">Laboratory</label>
+            <input
+              id="laboratorySlug"
+              value={laboratorySlug}
+              onChange={(e) => setLaboratorySlug(e.target.value)}
+              placeholder="e.g. gem-research-lab-ceylon"
+              required
+            />
+          </div>
+
+          <div className="gl-field">
+            <label htmlFor="email">Email</label>
+            <input id="email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} required />
+          </div>
+
+          <div className="gl-field">
+            <label htmlFor="password">Password</label>
+            <input
+              id="password"
+              type="password"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              required
+            />
+          </div>
+
+          {error && <p className="gl-error">{error}</p>}
+
+          <button type="submit" className="gl-button" disabled={submitting} style={{ width: "100%" }}>
+            {submitting ? (
+              "Signing in…"
+            ) : (
+              <>
+                <LogIn />
+                Sign in
+              </>
+            )}
+          </button>
+        </form>
+      </div>
+    </div>
   );
 }

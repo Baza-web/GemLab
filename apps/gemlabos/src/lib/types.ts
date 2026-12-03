@@ -115,6 +115,9 @@ export interface Customer {
   id: string;
   fullName?: string | null;
   companyName?: string | null;
+  email?: string | null;
+  country?: string;
+  type?: string;
 }
 
 export interface QrIdentifier {
@@ -134,6 +137,12 @@ export interface Certificate {
   issuedAt: string | null;
   qrIdentifier: QrIdentifier | null;
   createdAt: string;
+}
+
+export function certificateBadgeClass(status: CertificateStatus): string {
+  if (status === "ISSUED" || status === "AMENDED") return "gl-badge gl-badge-issued";
+  if (status === "REVOKED" || status === "SUPERSEDED" || status === "CANCELLED") return "gl-badge gl-badge-revoked";
+  return "gl-badge gl-badge-draft";
 }
 
 export interface Laboratory {
