@@ -1,0 +1,166 @@
+import { PrismaClient, PlanTier, LaboratoryStatus } from "@prisma/client";
+import * as argon2 from "argon2";
+import { BUILT_IN_ROLE_KEYS } from "@gemlab/shared";
+
+const prisma = new PrismaClient();
+
+/** Phase 1 permission catalogue. Later phases add module-specific keys
+ * (e.g. certificate:issue, gemstone:examine) as those modules are built —
+ * see docs/permission-matrix.md and docs/module-plan.md. */
+const PHASE_1_PERMISSIONS: Array<{ key: string; module: string; action: string; description: string }> = [
+  { key: "laboratory:read", module: "laboratory", action: "read", description: "View laboratory profile and branches" },
+  { key: "laboratory:update", module: "laboratory", action: "update", description: "Update laboratory profile/branding" },
+  { key: "user:read", module: "user", action: "read", description: "View employees" },
+  { key: "user:create", module: "user", action: "create", description: "Add employees" },
+  { key: "user:update", module: "user", action: "update", description: "Edit employees" },
+  { key: "role:read", module: "role", action: "read", description: "View roles and permissions" },
+  { key: "role:update", module: "role", action: "update", description: "Edit role permission assignments" },
+  { key: "audit:read", module: "audit", action: "read", description: "View audit log" },
+];
+
+/** Minimal starting permission grants per built-in role for Phase 1.
+ * Full grants (per docs/permission-matrix.md) are filled in as each module
+ * ships; Phase 1 only needs enough to exercise onboarding + user/role admin. */
+const ROLE_PERMISSION_GRANTS: Record<string, string[]> = {
+  LABORATORY_OWNER: PHASE_1_PERMISSIONS.map((p) => p.key),
+  LABORATORY_ADMIN: PHASE_1_PERMISSIONS.map((p) => p.key),
+  LABORATORY_MANAGER: ["laboratory:read", "user:read", "role:read", "audit:read"],
+  READ_ONLY_USER: ["laboratory:read", "user:read", "role:read"],
+};
+
+async function main() {
+  // --- Plans (master spec §42 — Super Admin configures prices/limits/features) ---
+  const planDefs: Array<{ tier: PlanTier; name: string; priceMonthly: string; maxUsers: number | null; maxBranches: number | null }> = [
+    { tier: PlanTier.STARTER, name: "Starter", priceMonthly: "0.00", maxUsers: 5, maxBranches: 1 },
+    { tier: PlanTier.PROFESSIONAL, name: "Professional", priceMonthly: "199.00", maxUsers: 20, maxBranches: 3 },
+    { tier: PlanTier.BUSINESS, name: "Business", priceMonthly: "499.00", maxUsers: 100, maxBranches: 10 },
+    { tier: PlanTier.ENTERPRISE, name: "Enterprise", priceMonthly: "0.00", maxUsers: null, maxBranches: null },
+  ];
+
+  for (const planDef of planDefs) {
+    await prisma.plan.upsert({
+      where: { tier: planDef.tier },
+      update: {},
+      create: {
+        tier: planDef.tier,
+        name: planDef.name,
+        priceMonthly: planDef.priceMonthly,
+        maxUsers: planDef.maxUsers,
+        maxBranches: planDef.maxBranches,
+      },
+    });
+  }
+
+  // --- Permission catalogue ---
+  for (const permission of PHASE_1_PERMISSIONS) {
+    await prisma.permission.upsert({
+      where: { key: permission.key },
+      update: {},
+      create: permission,
+    });
+  }
+
+  // --- Platform Super Admin (Baza Group) ---
+  const platformEmail = process.env.SEED_PLATFORM_ADMIN_EMAIL ?? "admin@baza-boutique.com";
+  const platformPassword = process.env.SEED_PLATFORM_ADMIN_PASSWORD ?? "ChangeMe123!";
+  await prisma.platformUser.upsert({
+    where: { email: platformEmail },
+    update: {},
+    create: {
+      email: platformEmail,
+      fullName: "Baza Group Platform Admin",
+      passwordHash: await argon2.hash(platformPassword),
+    },
+  });
+
+  // --- First tenant: Gem Research Lab Ceylon (master spec §51) ---
+  const grl = await prisma.laboratory.upsert({
+    where: { slug: "gem-research-lab-ceylon" },
+    update: {},
+    create: {
+      name: "Gem Research Lab Ceylon",
+      slug: "gem-research-lab-ceylon",
+      legalName: "Gem Research Lab Ceylon (Pvt) Ltd",
+      country: "LK",
+      timezone: "Asia/Colombo",
+      status: LaboratoryStatus.ACTIVE,
+      certificateNumberPrefix: "GRL",
+      branches: {
+        create: { name: "Head Office", code: "HQ", country: "LK", isHeadOffice: true },
+      },
+    },
+  });
+
+  await prisma.subscription.upsert({
+    where: { laboratoryId: grl.id },
+    update: {},
+    create: {
+      laboratoryId: grl.id,
+      planId: (await prisma.plan.findUniqueOrThrow({ where: { tier: PlanTier.ENTERPRISE } })).id,
+    },
+  });
+
+  // Seed built-in roles for GRL and grant Phase 1 permissions.
+  const roleByKey = new Map<string, string>();
+  for (const roleKey of BUILT_IN_ROLE_KEYS) {
+    const role = await prisma.role.upsert({
+      where: { laboratoryId_key: { laboratoryId: grl.id, key: roleKey } },
+      update: {},
+      create: {
+        laboratoryId: grl.id,
+        key: roleKey,
+        name: roleKey.replace(/_/g, " "),
+        isBuiltIn: true,
+      },
+    });
+    roleByKey.set(roleKey, role.id);
+
+    const grants = ROLE_PERMISSION_GRANTS[roleKey] ?? [];
+    for (const permissionKey of grants) {
+      const permission = await prisma.permission.findUniqueOrThrow({ where: { key: permissionKey } });
+      await prisma.rolePermission.upsert({
+        where: { roleId_permissionId: { roleId: role.id, permissionId: permission.id } },
+        update: {},
+        create: { roleId: role.id, permissionId: permission.id },
+      });
+    }
+  }
+
+  // First GRL Owner user.
+  const ownerEmail = process.env.SEED_GRL_OWNER_EMAIL ?? "owner@grl.lk";
+  const ownerPassword = process.env.SEED_GRL_OWNER_PASSWORD ?? "ChangeMe123!";
+  const owner = await prisma.user.upsert({
+    where: { laboratoryId_email: { laboratoryId: grl.id, email: ownerEmail } },
+    update: {},
+    create: {
+      laboratoryId: grl.id,
+      email: ownerEmail,
+      fullName: "Gem Research Lab Ceylon - Owner",
+      passwordHash: await argon2.hash(ownerPassword),
+    },
+  });
+
+  const ownerRoleId = roleByKey.get("LABORATORY_OWNER")!;
+  await prisma.userRole.upsert({
+    where: { userId_roleId: { userId: owner.id, roleId: ownerRoleId } },
+    update: {},
+    create: { userId: owner.id, roleId: ownerRoleId },
+  });
+
+  // eslint-disable-next-line no-console
+  console.log("Seed complete.");
+  // eslint-disable-next-line no-console
+  console.log(`Platform admin: ${platformEmail} / ${platformPassword}`);
+  // eslint-disable-next-line no-console
+  console.log(`GRL owner: ${ownerEmail} / ${ownerPassword}`);
+}
+
+main()
+  .catch((error) => {
+    // eslint-disable-next-line no-console
+    console.error(error);
+    process.exit(1);
+  })
+  .finally(async () => {
+    await prisma.$disconnect();
+  });

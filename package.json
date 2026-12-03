@@ -1,0 +1,18 @@
+{
+  "name": "gem-labs",
+  "private": true,
+  "version": "0.1.0",
+  "description": "GEM LABS - International Gemstone & Jewellery Laboratory Operating System (Baza Group)",
+  "engines": {
+    "node": ">=20"
+  },
+  "packageManager": "pnpm@9.0.0",
+  "scripts": {
+    "dev:api": "pnpm --filter @gemlab/api dev",
+    "dev:web": "pnpm --filter @gemlab/web dev",
+    "build": "pnpm -r build",
+    "lint": "pnpm -r lint",
+    "test": "pnpm -r test",
+    "typecheck": "pnpm -r typecheck"
+  }
+}

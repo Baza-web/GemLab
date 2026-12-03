@@ -1,0 +1,254 @@
+// GEM LABS — Phase 1 (Foundation) schema.
+// Scope: tenancy, identity/RBAC, subscription config, audit log.
+// See docs/database-design.md for the full entity map across all phases —
+// later phases add their own models/migrations module by module.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ---------------------------------------------------------------------------
+// Platform (Super Admin / Baza Group) — never tenant-scoped.
+// ---------------------------------------------------------------------------
+
+model PlatformUser {
+  id           String   @id @default(cuid())
+  email        String   @unique
+  passwordHash String
+  fullName     String
+  isActive     Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  @@map("platform_users")
+}
+
+enum LaboratoryStatus {
+  PENDING
+  ACTIVE
+  SUSPENDED
+}
+
+enum PlanTier {
+  STARTER
+  PROFESSIONAL
+  BUSINESS
+  ENTERPRISE
+}
+
+/// Subscription plan definitions. Prices/limits/features are configured data
+/// controlled by the Super Admin — never hard-coded in application logic
+/// (master spec §42).
+model Plan {
+  id            String         @id @default(cuid())
+  tier          PlanTier       @unique
+  name          String
+  priceMonthly  Decimal        @db.Decimal(12, 2)
+  currency      String         @default("USD")
+  maxUsers      Int?
+  maxBranches   Int?
+  maxTemplates  Int            @default(10)
+  features      PlanFeature[]
+  subscriptions Subscription[]
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
+
+  @@map("plans")
+}
+
+model PlanFeature {
+  id      String @id @default(cuid())
+  planId  String
+  plan    Plan   @relation(fields: [planId], references: [id], onDelete: Cascade)
+  key     String // e.g. "quality_management", "customer_portal", "api_access"
+  enabled Boolean @default(true)
+
+  @@unique([planId, key])
+  @@map("plan_features")
+}
+
+model Subscription {
+  id           String             @id @default(cuid())
+  laboratoryId String             @unique
+  laboratory   Laboratory         @relation(fields: [laboratoryId], references: [id], onDelete: Cascade)
+  planId       String
+  plan         Plan               @relation(fields: [planId], references: [id])
+  status       SubscriptionStatus @default(ACTIVE)
+  startedAt    DateTime           @default(now())
+  renewsAt     DateTime?
+  cancelledAt  DateTime?
+  createdAt    DateTime           @default(now())
+  updatedAt    DateTime           @updatedAt
+
+  @@map("subscriptions")
+}
+
+enum SubscriptionStatus {
+  ACTIVE
+  PAST_DUE
+  CANCELLED
+}
+
+// ---------------------------------------------------------------------------
+// Tenancy — Laboratory is the tenant boundary. Every tenant-owned model
+// below carries a required, indexed laboratoryId (docs/tenant-isolation.md).
+// ---------------------------------------------------------------------------
+
+model Laboratory {
+  id        String            @id @default(cuid())
+  name      String
+  slug      String            @unique
+  legalName String?
+  country   String
+  timezone  String            @default("UTC")
+  status    LaboratoryStatus  @default(PENDING)
+
+  // Branding (certificate engine reads this for default template assets).
+  logoUrl       String?
+  primaryColor  String?
+
+  // Certificate numbering configuration (docs/qr-verification.md, §23).
+  certificateNumberPrefix String? // e.g. "GRL"
+
+  branches      Branch[]
+  users         User[]
+  roles         Role[]
+  subscription  Subscription?
+  auditLogs     AuditLog[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@map("laboratories")
+}
+
+model Branch {
+  id           String     @id @default(cuid())
+  laboratoryId String
+  laboratory   Laboratory @relation(fields: [laboratoryId], references: [id], onDelete: Cascade)
+  name         String
+  code         String // short code used in certificate numbering, unique per laboratory
+  country      String?
+  isHeadOffice Boolean    @default(false)
+  users        User[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([laboratoryId, code])
+  @@index([laboratoryId])
+  @@map("branches")
+}
+
+// ---------------------------------------------------------------------------
+// Identity & RBAC (tenant-scoped). See docs/permission-matrix.md.
+// ---------------------------------------------------------------------------
+
+model User {
+  id           String     @id @default(cuid())
+  laboratoryId String
+  laboratory   Laboratory @relation(fields: [laboratoryId], references: [id], onDelete: Cascade)
+  branchId     String?
+  branch       Branch?    @relation(fields: [branchId], references: [id])
+
+  email        String
+  passwordHash String
+  fullName     String
+  isActive     Boolean    @default(true)
+  mfaEnabled   Boolean    @default(false)
+
+  userRoles UserRole[]
+  auditLogs AuditLog[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([laboratoryId, email])
+  @@index([laboratoryId])
+  @@map("users")
+}
+
+model Role {
+  id           String     @id @default(cuid())
+  laboratoryId String
+  laboratory   Laboratory @relation(fields: [laboratoryId], references: [id], onDelete: Cascade)
+  key          String // e.g. "LABORATORY_OWNER" — see packages/shared BUILT_IN_ROLE_KEYS
+  name         String
+  isBuiltIn    Boolean    @default(false)
+
+  rolePermissions RolePermission[]
+  userRoles       UserRole[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([laboratoryId, key])
+  @@index([laboratoryId])
+  @@map("roles")
+}
+
+/// Permission catalogue is platform-defined (not tenant-owned) — the set of
+/// possible `module:action` strings is the same across tenants; what differs
+/// per tenant is which permissions each Role grants.
+model Permission {
+  id          String  @id @default(cuid())
+  key         String  @unique // "module:action", e.g. "certificate:issue"
+  module      String
+  action      String
+  description String?
+
+  rolePermissions RolePermission[]
+
+  @@map("permissions")
+}
+
+model RolePermission {
+  id           String     @id @default(cuid())
+  roleId       String
+  role         Role       @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  permissionId String
+  permission   Permission @relation(fields: [permissionId], references: [id], onDelete: Cascade)
+
+  @@unique([roleId, permissionId])
+  @@map("role_permissions")
+}
+
+model UserRole {
+  id     String @id @default(cuid())
+  userId String
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  roleId String
+  role   Role   @relation(fields: [roleId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, roleId])
+  @@map("user_roles")
+}
+
+// ---------------------------------------------------------------------------
+// Audit (cross-cutting, append-only — docs/security-plan.md).
+// ---------------------------------------------------------------------------
+
+model AuditLog {
+  id           String      @id @default(cuid())
+  laboratoryId String?
+  laboratory   Laboratory? @relation(fields: [laboratoryId], references: [id], onDelete: SetNull)
+  actorUserId  String?
+  actorUser    User?       @relation(fields: [actorUserId], references: [id], onDelete: SetNull)
+  action       String // e.g. "certificate.issue", "user.create"
+  entityType   String
+  entityId     String
+  beforeData   Json?
+  afterData    Json?
+  ipAddress    String?
+  userAgent    String?
+  createdAt    DateTime    @default(now())
+
+  @@index([laboratoryId])
+  @@index([entityType, entityId])
+  @@map("audit_logs")
+}

@@ -1,0 +1,56 @@
+# GEM LABS
+
+The Global Operating System for Gemstone & Jewellery Testing Laboratories.
+
+Platform Owner: **Baza Group**. First laboratory: **Gem Research Lab Ceylon (GRL)**.
+Primary domain: `gemlab.baza-boutique.com`.
+
+GEM LABS is an independent, multi-tenant SaaS product — a separate repository,
+database, backend, frontend, auth and deployment from Baza ERP (see
+`docs/architecture.md` §1).
+
+## Status
+
+Phase 1 (Foundation) is in progress. See `PROGRESS.md` for the live status
+and `docs/roadmap.md` for the full phase plan.
+
+## Repository layout
+
+```
+apps/
+  api/        NestJS backend (modular monolith) — see docs/architecture.md
+  web/        Next.js frontend — tenant app, Super Admin console, public
+              verification site (verification site lands in Phase 5)
+packages/
+  shared/     Shared TypeScript types/DTOs used by both apps
+docs/         Architecture, database design, security, roadmap, etc.
+```
+
+## Local development
+
+Requires Node 20+, pnpm, and Docker (for Postgres/Redis/MinIO).
+
+```bash
+cp .env.example .env            # fill in local values
+docker compose up -d            # Postgres, Redis, MinIO
+pnpm install
+pnpm --filter @gemlab/api prisma:migrate:dev
+pnpm --filter @gemlab/api prisma:seed
+pnpm dev:api                    # http://localhost:4000/api/v1/health
+pnpm dev:web                    # http://localhost:3000
+```
+
+The seed script creates:
+- a Baza Group platform (Super Admin) user
+- the Gem Research Lab Ceylon tenant, its Head Office branch, built-in roles,
+  and an initial Owner user
+
+Credentials are printed to the console after seeding — change them
+immediately outside of local development.
+
+## Documentation
+
+Start with `docs/architecture.md`, then `docs/roadmap.md` for phase
+sequencing. Each major subsystem has its own design doc under `docs/`
+(tenant isolation, database design, permission matrix, API architecture,
+certificate engine, QR/verification, security plan, module plan).
