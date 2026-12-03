@@ -59,3 +59,14 @@ the matrix above is the target shape they are built against.
   Laboratory Owner/Admin/Manager, Reception Officer, and Customer Service;
   read-only for the Read-Only role. See `apps/api/prisma/seed.ts` for the
   exact grants, which are the source of truth alongside this doc.
+- `document:read`, `document:create` — granted broadly across testing and
+  front-of-house roles; every role that can touch a sample or customer file
+  can at least view and upload documents.
+- `sample:read`, `sample:create`, `custody:create` — `sample:create` and
+  `custody:create` (register a sample / record a receive-transfer-dispatch-
+  return event) are granted only to Reception Officer and Laboratory
+  Assistant, matching this table's "sample intake, chain of custody" and
+  "customer + intake create" rows. `sample:read` is granted broadly — every
+  testing specialist role, Customer Service, Laboratory Manager, and
+  Read-Only — since knowing a sample's status and custody history is
+  read-only information many roles legitimately need.

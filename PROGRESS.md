@@ -184,12 +184,49 @@ lists these as proposed additions pending an Owner decision.
   (`prisma migrate diff` against a scratch shadow database, the same
   check CI runs) reports "No difference detected".
 
+- [x] Sample intake + chain of custody (master spec §8-9): `Sample` model
+      (`sampleNumber`, e.g. `GRL-S-2026-000001` — a deliberately separate
+      identifier space from the certificate QR number minted in Phase 4/5)
+      and an append-only `ChainOfCustodyEvent` model (migration
+      `20261203091942_phase2_sample_custody`). Sample numbers are
+      allocated via an atomic per-laboratory counter
+      (`Laboratory.sampleSequence`, incremented with a single
+      `UPDATE ... SET sampleSequence = sampleSequence + 1`, which Postgres
+      row-locks — concurrent registrations can never collide on the same
+      number). Endpoints under `/api/v1/samples`: register
+      (`sample:create`), list/get (`sample:read`, tenant-scoped, 404 not
+      403 cross-tenant), and `POST /samples/:id/custody-events`
+      (`custody:create`) to record a RECEIVED/TRANSFERRED/DISPATCHED/
+      RETURNED event — `SampleService` exposes no update or delete path
+      for custody events at all, so the history can only ever grow.
+      `Sample.status` is a denormalized convenience mirror of the latest
+      event for cheap filtering; the authoritative record is the
+      `custodyEvents` list itself.
+
+### Test evidence
+- `apps/api/test/sample.e2e-spec.ts` (10 tests, real Postgres): unauth
+  rejection, required-field validation, registration issues a correctly
+  formatted laboratory-scoped sample number, **5 concurrent registrations
+  allocate 5 distinct sample numbers with no collision** (proves the
+  atomic-counter approach actually holds up under concurrency, not just in
+  theory), cross-tenant `customerId` linkage rejected (404), tenant-scoped
+  listing, cross-tenant get and cross-tenant custody-event recording both
+  return 404 (not 403), invalid event type rejected (400), and an
+  **append-only chain-of-custody check**: after recording a RECEIVED then
+  a TRANSFERRED event, both events are still present and in order (the
+  first was never overwritten), and `Sample.status` reflects the latest
+  one.
+- Full e2e suite (`apps/api/test/*.e2e-spec.ts`): **40/40 passing**
+  (13 Phase 1 + 8 Phase 2 Customer + 9 Phase 2 Document + 10 Phase 2
+  Sample/Custody).
+- `pnpm typecheck`, `pnpm --filter @gemlab/api lint`, `pnpm build` all
+  clean. Migration drift check reports "No difference detected".
+
 ### Next up
-- [ ] Sample intake + chain of custody.
 - [ ] Gemstone & Jewellery registration.
 
 ### Not started
-Phases 2–10 per `docs/roadmap.md`.
+Phases 3–10 per `docs/roadmap.md`.
 
 ## Environments
 

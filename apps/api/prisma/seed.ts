@@ -25,6 +25,9 @@ const PHASE_2_PERMISSIONS: Array<{ key: string; module: string; action: string; 
   { key: "customer:update", module: "customer", action: "update", description: "Edit customers" },
   { key: "document:read", module: "document", action: "read", description: "View/download documents" },
   { key: "document:create", module: "document", action: "create", description: "Upload documents" },
+  { key: "sample:read", module: "sample", action: "read", description: "View samples and their chain-of-custody history" },
+  { key: "sample:create", module: "sample", action: "create", description: "Register samples" },
+  { key: "custody:create", module: "custody", action: "create", description: "Record a chain-of-custody event (receive/transfer/dispatch/return)" },
 ];
 
 const ALL_PERMISSIONS = [...PHASE_1_PERMISSIONS, ...PHASE_2_PERMISSIONS];
@@ -42,16 +45,32 @@ const ROLE_PERMISSION_GRANTS: Record<string, string[]> = {
     "customer:read",
     "customer:create",
     "customer:update",
+    "sample:read",
   ],
-  RECEPTION_OFFICER: ["customer:read", "customer:create", "customer:update", "document:read", "document:create"],
-  CUSTOMER_SERVICE: ["customer:read", "customer:create", "customer:update", "document:read"],
-  SENIOR_GEMOLOGIST: ["document:read", "document:create"],
-  GEMOLOGIST: ["document:read", "document:create"],
-  DIAMOND_SPECIALIST: ["document:read", "document:create"],
-  JEWELLERY_TESTING_SPECIALIST: ["document:read", "document:create"],
-  PRECIOUS_METAL_ANALYST: ["document:read", "document:create"],
-  LABORATORY_ASSISTANT: ["document:read", "document:create"],
-  READ_ONLY_USER: ["laboratory:read", "user:read", "role:read", "customer:read", "document:read"],
+  RECEPTION_OFFICER: [
+    "customer:read",
+    "customer:create",
+    "customer:update",
+    "document:read",
+    "document:create",
+    "sample:read",
+    "sample:create",
+    "custody:create",
+  ],
+  CUSTOMER_SERVICE: ["customer:read", "customer:create", "customer:update", "document:read", "sample:read"],
+  SENIOR_GEMOLOGIST: ["document:read", "document:create", "sample:read"],
+  GEMOLOGIST: ["document:read", "document:create", "sample:read"],
+  DIAMOND_SPECIALIST: ["document:read", "document:create", "sample:read"],
+  JEWELLERY_TESTING_SPECIALIST: ["document:read", "document:create", "sample:read"],
+  PRECIOUS_METAL_ANALYST: ["document:read", "document:create", "sample:read"],
+  LABORATORY_ASSISTANT: [
+    "document:read",
+    "document:create",
+    "sample:read",
+    "sample:create",
+    "custody:create",
+  ],
+  READ_ONLY_USER: ["laboratory:read", "user:read", "role:read", "customer:read", "document:read", "sample:read"],
 };
 
 async function main() {

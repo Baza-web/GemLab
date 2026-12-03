@@ -115,6 +115,11 @@ model Laboratory {
   // Certificate numbering configuration (docs/qr-verification.md, §23).
   certificateNumberPrefix String? // e.g. "GRL"
 
+  // Atomic counter for sample number generation (SampleService.register) —
+  // a deliberately separate identifier space from certificate QR numbering
+  // (docs/qr-verification.md §8 rule, docs/database-design.md).
+  sampleSequence Int @default(0)
+
   branches      Branch[]
   users         User[]
   roles         Role[]
@@ -122,6 +127,8 @@ model Laboratory {
   auditLogs     AuditLog[]
   customers     Customer[]
   documents     Document[]
+  samples       Sample[]
+  custodyEvents ChainOfCustodyEvent[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -167,6 +174,7 @@ model User {
   userRoles         UserRole[]
   auditLogs         AuditLog[]
   uploadedDocuments Document[]
+  custodyEvents     ChainOfCustodyEvent[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -263,11 +271,80 @@ model Customer {
   notes        String?
   isActive     Boolean      @default(true)
 
+  samples Sample[]
+
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
   @@index([laboratoryId])
   @@map("customers")
+}
+
+// ---------------------------------------------------------------------------
+// Phase 2 — Sample intake & chain of custody (master spec §8-9). Tenant-scoped.
+// `Sample.sampleNumber` is a deliberately separate identifier space from the
+// certificate QR number minted later in Phase 4/5 (docs/qr-verification.md,
+// docs/database-design.md) — a sample can exist, move around the lab, and
+// even be returned to the customer long before any certificate is issued.
+// `ChainOfCustodyEvent` is append-only: the service layer never updates or
+// deletes a row here, only inserts (docs/database-design.md §9).
+// ---------------------------------------------------------------------------
+
+enum SampleStatus {
+  REGISTERED
+  RECEIVED
+  TRANSFERRED
+  DISPATCHED
+  RETURNED
+}
+
+model Sample {
+  id           String     @id @default(cuid())
+  laboratoryId String
+  laboratory   Laboratory @relation(fields: [laboratoryId], references: [id], onDelete: Cascade)
+
+  sampleNumber String // e.g. "GRL-S-2026-000001" — unique per laboratory, see SampleService
+  customerId   String?
+  customer     Customer?    @relation(fields: [customerId], references: [id], onDelete: SetNull)
+  description  String
+  status       SampleStatus @default(REGISTERED)
+
+  custodyEvents ChainOfCustodyEvent[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([laboratoryId, sampleNumber])
+  @@index([laboratoryId])
+  @@map("samples")
+}
+
+enum ChainOfCustodyEventType {
+  RECEIVED
+  TRANSFERRED
+  DISPATCHED
+  RETURNED
+}
+
+model ChainOfCustodyEvent {
+  id           String     @id @default(cuid())
+  laboratoryId String
+  laboratory   Laboratory @relation(fields: [laboratoryId], references: [id], onDelete: Cascade)
+  sampleId     String
+  sample       Sample     @relation(fields: [sampleId], references: [id], onDelete: Cascade)
+
+  eventType ChainOfCustodyEventType
+  note      String?
+
+  performedByUserId String?
+  performedByUser    User?  @relation(fields: [performedByUserId], references: [id], onDelete: SetNull)
+
+  occurredAt DateTime @default(now())
+  createdAt  DateTime @default(now())
+
+  @@index([laboratoryId])
+  @@index([sampleId])
+  @@map("chain_of_custody_events")
 }
 
 // ---------------------------------------------------------------------------

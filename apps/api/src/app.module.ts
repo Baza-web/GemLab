@@ -6,6 +6,7 @@ import { AuthModule } from "./auth/auth.module";
 import { LaboratoryModule } from "./laboratory/laboratory.module";
 import { CustomerModule } from "./customer/customer.module";
 import { DocumentModule } from "./document/document.module";
+import { SampleModule } from "./sample/sample.module";
 import { HealthController } from "./health/health.controller";
 
 @Module({
@@ -17,6 +18,7 @@ import { HealthController } from "./health/health.controller";
     LaboratoryModule,
     CustomerModule,
     DocumentModule,
+    SampleModule,
   ],
   controllers: [HealthController],
 })
