@@ -17,6 +17,14 @@ export class PublicVerifyController {
     return this.publicVerifyService.verifyByQrCode(qrCode, req.ip ?? "unknown", req.headers["user-agent"]);
   }
 
+  @Get(":certificateNumber/photos/:documentId")
+  getPhotoUrl(
+    @Param("certificateNumber") certificateNumber: string,
+    @Param("documentId") documentId: string,
+  ) {
+    return this.publicVerifyService.getPublicPhotoUrl(certificateNumber, documentId);
+  }
+
   @Get(":certificateNumber")
   verifyByCertificateNumber(@Param("certificateNumber") certificateNumber: string, @Req() req: Request) {
     return this.publicVerifyService.verifyByCertificateNumber(

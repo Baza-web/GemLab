@@ -11,6 +11,9 @@ export default function HomePage() {
       <p>
         Phase 1 (Foundation) is in progress — see <code>PROGRESS.md</code> in the repository.
       </p>
+      <p>
+        Have a certificate to check? <a href="/verify">Verify it here</a>.
+      </p>
     </main>
   );
 }

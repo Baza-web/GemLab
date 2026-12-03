@@ -1,7 +1,8 @@
-import { Injectable } from "@nestjs/common";
+import { Injectable, NotFoundException } from "@nestjs/common";
 import { createHash } from "crypto";
 import { CertificateStatus, Prisma } from "@prisma/client";
 import { PrismaService } from "../prisma/prisma.service";
+import { StorageService } from "../storage/storage.service";
 import { DOCUMENT_PUBLIC_SELECT } from "../document/document-public-select";
 import { isValidQrTokenFormat } from "../certificate/qr-token";
 import { redactCertificateData } from "./redact-certificate-data";
@@ -56,7 +57,10 @@ export interface PublicVerificationResult {
  */
 @Injectable()
 export class PublicVerifyService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly storage: StorageService,
+  ) {}
 
   async verifyByCertificateNumber(
     certificateNumber: string,
@@ -139,6 +143,37 @@ export class PublicVerifyService {
       };
     }
     return {};
+  }
+
+  /** A separate, narrow lookup (never via the general Document endpoint,
+   * which requires a tenant token) — only serves a document that is
+   * actually attached as a photo on the subject of a certificate whose
+   * verification status is not NOT_FOUND, i.e. exactly the photo ids
+   * `buildPhotos` would have listed for that same certificate. */
+  async getPublicPhotoUrl(certificateNumber: string, documentId: string): Promise<{ url: string }> {
+    const certificate = await this.prisma.certificate.findUnique({
+      where: { certificateNumber },
+      include: {
+        gemstone: { include: { photos: { select: { id: true } } } },
+        jewelleryItem: { include: { photos: { select: { id: true } } } },
+      },
+    });
+
+    const resultStatus = certificate ? RESULT_STATUS_BY_CERTIFICATE_STATUS[certificate.status] : "NOT_FOUND";
+    if (!certificate || resultStatus === "NOT_FOUND") {
+      throw new NotFoundException("Certificate not found");
+    }
+
+    const photoIds = new Set([
+      ...(certificate.gemstone?.photos.map((photo) => photo.id) ?? []),
+      ...(certificate.jewelleryItem?.photos.map((photo) => photo.id) ?? []),
+    ]);
+    if (!photoIds.has(documentId)) {
+      throw new NotFoundException("Photo not found on this certificate");
+    }
+
+    const document = await this.prisma.document.findUniqueOrThrow({ where: { id: documentId } });
+    return { url: await this.storage.getSignedDownloadUrl(document.storageKey) };
   }
 
   private buildPhotos(certificate: CertificateWithRelations) {

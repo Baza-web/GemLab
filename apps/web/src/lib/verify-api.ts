@@ -1,0 +1,48 @@
+const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://localhost:4000/api/v1";
+
+export type VerificationResultStatus =
+  | "VALID"
+  | "AMENDED"
+  | "SUPERSEDED"
+  | "REVOKED"
+  | "CANCELLED"
+  | "NOT_FOUND";
+
+export interface VerificationResult {
+  status: VerificationResultStatus;
+  certificateNumber?: string;
+  type?: string;
+  issuedAt?: string;
+  laboratory?: { name: string; logoUrl: string | null; primaryColor: string | null; country: string };
+  subject?: Record<string, unknown>;
+  data?: Record<string, unknown>;
+  photos?: Array<{ id: string; originalFilename: string }>;
+}
+
+/** Every call uses `cache: "no-store"` — the verification contract
+ * (docs/qr-verification.md) requires re-querying the live record on every
+ * render; a cached "VALID" is exactly the "pasted static trust seal" the
+ * industry treats as worthless. */
+export async function verifyByCertificateNumber(certificateNumber: string): Promise<VerificationResult> {
+  const res = await fetch(`${API_BASE_URL}/public/verify/${encodeURIComponent(certificateNumber)}`, {
+    cache: "no-store",
+  });
+  return res.json() as Promise<VerificationResult>;
+}
+
+export async function verifyByQrToken(token: string): Promise<VerificationResult> {
+  const res = await fetch(`${API_BASE_URL}/public/verify/qr/${encodeURIComponent(token)}`, {
+    cache: "no-store",
+  });
+  return res.json() as Promise<VerificationResult>;
+}
+
+export async function fetchPhotoUrl(certificateNumber: string, documentId: string): Promise<string | null> {
+  const res = await fetch(
+    `${API_BASE_URL}/public/verify/${encodeURIComponent(certificateNumber)}/photos/${encodeURIComponent(documentId)}`,
+    { cache: "no-store" },
+  );
+  if (!res.ok) return null;
+  const body = (await res.json()) as { url: string };
+  return body.url;
+}

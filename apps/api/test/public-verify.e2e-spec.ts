@@ -25,6 +25,7 @@ describe("Public verify (e2e)", () => {
   let issuedCertificateNumber: string;
   let issuedQrCode: string;
   let revokedCertificateNumber: string;
+  let attachedPhotoId: string;
 
   beforeAll(async () => {
     const moduleRef = await Test.createTestingModule({ imports: [AppModule] }).compile();
@@ -91,6 +92,20 @@ describe("Public verify (e2e)", () => {
     issuedCertificateNumber = issued.body.certificateNumber;
     issuedQrCode = issued.body.qrIdentifier.qrCode;
 
+    const photo = await prisma.document.create({
+      data: {
+        laboratoryId,
+        category: "PHOTO",
+        storageKey: `${laboratoryId}/gemstone_photo/fixture.jpg`,
+        originalFilename: "fixture.jpg",
+        contentType: "image/jpeg",
+        sizeBytes: 1024,
+        uploadedByUserId: user.id,
+        attachedToJewelleryItemId: jewelleryItem.id,
+      },
+    });
+    attachedPhotoId = photo.id;
+
     // A second certificate, directly set to REVOKED via Prisma (no revoke
     // endpoint exists yet in the MVP) to prove revoked certificates still
     // verify with status REVOKED, never NOT_FOUND.
@@ -126,6 +141,30 @@ describe("Public verify (e2e)", () => {
     expect(res.body.data.metalType).toBe("18K Yellow Gold");
     expect(res.body.data.estimatedValue).toBeUndefined();
     expect(res.body.data.currency).toBeUndefined();
+    expect(res.body.photos).toEqual([{ id: attachedPhotoId, originalFilename: "fixture.jpg" }]);
+  });
+
+  it("serves a signed photo URL for a photo attached to the certificate's subject", async () => {
+    const res = await request(app.getHttpServer()).get(
+      `/api/v1/public/verify/${issuedCertificateNumber}/photos/${attachedPhotoId}`,
+    );
+    expect(res.status).toBe(200);
+    expect(typeof res.body.url).toBe("string");
+    expect(res.body.url).toContain("http");
+  });
+
+  it("404s a photo id that isn't attached to that certificate's subject", async () => {
+    const res = await request(app.getHttpServer()).get(
+      `/api/v1/public/verify/${issuedCertificateNumber}/photos/00000000-0000-0000-0000-000000000000`,
+    );
+    expect(res.status).toBe(404);
+  });
+
+  it("404s any photo lookup against a certificate number that doesn't exist", async () => {
+    const res = await request(app.getHttpServer()).get(
+      `/api/v1/public/verify/NOPE-9999-000000/photos/${attachedPhotoId}`,
+    );
+    expect(res.status).toBe(404);
   });
 
   it("verifies the same certificate by its QR token as VALID", async () => {
