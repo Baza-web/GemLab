@@ -115,10 +115,13 @@ model Laboratory {
   // Certificate numbering configuration (docs/qr-verification.md, §23).
   certificateNumberPrefix String? // e.g. "GRL"
 
-  // Atomic counter for sample number generation (SampleService.register) —
-  // a deliberately separate identifier space from certificate QR numbering
+  // Atomic counters for business-identifier generation (SampleService,
+  // GemstoneService, JewelleryService) — each a deliberately separate
+  // identifier space from certificate QR numbering
   // (docs/qr-verification.md §8 rule, docs/database-design.md).
-  sampleSequence Int @default(0)
+  sampleSequence    Int @default(0)
+  gemstoneSequence  Int @default(0)
+  jewellerySequence Int @default(0)
 
   branches      Branch[]
   users         User[]
@@ -129,6 +132,8 @@ model Laboratory {
   documents     Document[]
   samples       Sample[]
   custodyEvents ChainOfCustodyEvent[]
+  gemstones     Gemstone[]
+  jewelleryItems JewelleryItem[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -309,7 +314,9 @@ model Sample {
   description  String
   status       SampleStatus @default(REGISTERED)
 
-  custodyEvents ChainOfCustodyEvent[]
+  custodyEvents  ChainOfCustodyEvent[]
+  gemstones      Gemstone[]
+  jewelleryItems JewelleryItem[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -345,6 +352,83 @@ model ChainOfCustodyEvent {
   @@index([laboratoryId])
   @@index([sampleId])
   @@map("chain_of_custody_events")
+}
+
+// ---------------------------------------------------------------------------
+// Phase 2 — Gemstone & Jewellery registration (master spec §10, §16, §20).
+// Tenant-scoped, each linked to a Sample — one sample can register several
+// items (a parcel of loose stones, a matched pair, a jewellery piece plus
+// its individually-registered mounted stones). This is registration only:
+// full examination/measurement data (Phase 3) will FK onto these roots once
+// the Testing Engine ships, but these ids — especially `gemstoneNumber`,
+// the digital passport identifier (§20) — persist unchanged from here on.
+// ---------------------------------------------------------------------------
+
+model Gemstone {
+  id           String     @id @default(cuid())
+  laboratoryId String
+  laboratory   Laboratory @relation(fields: [laboratoryId], references: [id], onDelete: Cascade)
+  sampleId     String
+  sample       Sample     @relation(fields: [sampleId], references: [id], onDelete: Cascade)
+
+  gemstoneNumber String // e.g. "GRL-G-2026-000001" — the digital passport identifier (§20); persists across every future examination/certificate
+
+  species      String // e.g. "Sapphire", "Ruby", "Emerald" — a descriptive intake field, not a verified identification (Phase 3 Examination does that)
+  variety      String?
+  color        String?
+  shape        String?
+  weightCarats Decimal? @db.Decimal(10, 3)
+  dimensionsMm String?
+  quantity     Int      @default(1) // >1 for a parcel of stones registered as a single item
+  isMatchedSet Boolean  @default(false)
+  notes        String?
+
+  photos Document[] @relation("GemstonePhotos")
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([laboratoryId, gemstoneNumber])
+  @@index([laboratoryId])
+  @@index([sampleId])
+  @@map("gemstones")
+}
+
+enum JewelleryItemType {
+  RING
+  NECKLACE
+  BRACELET
+  EARRINGS
+  PENDANT
+  BROOCH
+  OTHER
+}
+
+model JewelleryItem {
+  id           String     @id @default(cuid())
+  laboratoryId String
+  laboratory   Laboratory @relation(fields: [laboratoryId], references: [id], onDelete: Cascade)
+  sampleId     String
+  sample       Sample     @relation(fields: [sampleId], references: [id], onDelete: Cascade)
+
+  jewelleryNumber String // e.g. "GRL-J-2026-000001"
+
+  itemType         JewelleryItemType @default(OTHER)
+  metalType        String? // descriptive intake field — Phase 3 PreciousMetalModule verifies this
+  grossWeightGrams Decimal?          @db.Decimal(10, 3)
+  gemstoneCount    Int? // descriptive count of mounted stones, not yet individually registered
+  description      String
+  notes            String?
+
+  photos Document[] @relation("JewelleryItemPhotos")
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([laboratoryId, jewelleryNumber])
+  @@index([laboratoryId])
+  @@index([sampleId])
+  @@map("jewellery_items")
 }
 
 // ---------------------------------------------------------------------------
@@ -386,9 +470,19 @@ model Document {
   previousVersion   Document? @relation("DocumentVersionChain", fields: [previousVersionId], references: [id])
   supersededBy      Document? @relation("DocumentVersionChain")
 
+  // Optional photo-attachment pointers (Phase 2 Gemstone/Jewellery
+  // registration) — a Document is uploaded first via the Document module,
+  // then linked to the item it illustrates.
+  attachedToGemstoneId String?
+  attachedToGemstone   Gemstone?      @relation("GemstonePhotos", fields: [attachedToGemstoneId], references: [id], onDelete: SetNull)
+  attachedToJewelleryItemId String?
+  attachedToJewelleryItem   JewelleryItem? @relation("JewelleryItemPhotos", fields: [attachedToJewelleryItemId], references: [id], onDelete: SetNull)
+
   createdAt DateTime @default(now())
 
   @@index([laboratoryId])
+  @@index([attachedToGemstoneId])
+  @@index([attachedToJewelleryItemId])
   @@map("documents")
 }
 

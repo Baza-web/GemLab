@@ -7,6 +7,8 @@ import { LaboratoryModule } from "./laboratory/laboratory.module";
 import { CustomerModule } from "./customer/customer.module";
 import { DocumentModule } from "./document/document.module";
 import { SampleModule } from "./sample/sample.module";
+import { GemstoneModule } from "./gemstone/gemstone.module";
+import { JewelleryModule } from "./jewellery/jewellery.module";
 import { HealthController } from "./health/health.controller";
 
 @Module({
@@ -19,6 +21,8 @@ import { HealthController } from "./health/health.controller";
     CustomerModule,
     DocumentModule,
     SampleModule,
+    GemstoneModule,
+    JewelleryModule,
   ],
   controllers: [HealthController],
 })

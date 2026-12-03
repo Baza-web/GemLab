@@ -3,6 +3,7 @@ import { randomUUID } from "crypto";
 import { DocumentCategory } from "@prisma/client";
 import { PrismaService } from "../prisma/prisma.service";
 import { StorageService } from "../storage/storage.service";
+import { DOCUMENT_PUBLIC_SELECT } from "./document-public-select";
 
 export interface UploadedFileLike {
   buffer: Buffer;
@@ -68,7 +69,7 @@ export class DocumentService {
     return this.prisma.document.findMany({
       where: { laboratoryId, ...(category ? { category } : {}) },
       orderBy: { createdAt: "desc" },
-      select: this.publicSelect,
+      select: DOCUMENT_PUBLIC_SELECT,
     });
   }
 
@@ -94,18 +95,4 @@ export class DocumentService {
     void storageKey;
     return rest;
   }
-
-  /** Excludes storageKey from list responses — clients fetch a fresh signed
-   * URL per document via getWithSignedUrl rather than learning bucket layout. */
-  private readonly publicSelect = {
-    id: true,
-    laboratoryId: true,
-    category: true,
-    originalFilename: true,
-    contentType: true,
-    sizeBytes: true,
-    uploadedByUserId: true,
-    previousVersionId: true,
-    createdAt: true,
-  } as const;
 }

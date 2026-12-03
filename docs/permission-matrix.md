@@ -70,3 +70,11 @@ the matrix above is the target shape they are built against.
   testing specialist role, Customer Service, Laboratory Manager, and
   Read-Only — since knowing a sample's status and custody history is
   read-only information many roles legitimately need.
+- `gemstone:read`/`gemstone:create`, `jewellery:read`/`jewellery:create` —
+  registration-only actions (no examination/testing permissions exist yet;
+  those ship with the Phase 3 Testing Engine as `gemstone:examine` etc.).
+  `*:create` (register an item, attach a photo) follows the same pattern as
+  `sample:create`: Reception Officer and Laboratory Assistant only, since
+  intake is a front-of-house/assistant task in this table. `*:read` is
+  granted broadly, including every testing specialist role, since they need
+  to see what has been registered before they can examine it.

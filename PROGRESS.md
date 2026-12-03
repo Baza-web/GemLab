@@ -107,7 +107,7 @@ lists these as proposed additions pending an Owner decision.
       `docs/competitive-research.md` to commit to the roadmap, and when
       (some fit naturally into Phase 4/5, independent of Phase 2/3).
 
-## Status: Phase 2 — Core Laboratory (in progress)
+## Status: Phase 2 — Core Laboratory (complete)
 
 ### Done
 - [x] Customer module (CRM, master spec §32): `Customer` model (Phase 2
@@ -222,8 +222,50 @@ lists these as proposed additions pending an Owner decision.
 - `pnpm typecheck`, `pnpm --filter @gemlab/api lint`, `pnpm build` all
   clean. Migration drift check reports "No difference detected".
 
+- [x] Gemstone & Jewellery registration (master spec §10, §16, §20):
+      `Gemstone` (the digital passport root, `gemstoneNumber`, e.g.
+      `GRL-G-2026-000001`) and `JewelleryItem` (`jewelleryNumber`) models,
+      each linked to a `Sample` — one sample can register several items
+      (a parcel of loose stones via `quantity > 1`, a matched set via
+      `isMatchedSet`, a jewellery piece and its separately-registered
+      mounted stones) (migration `20261203092503_phase2_gemstone_jewellery`).
+      Both numbers use the same atomic-counter pattern as
+      `sampleNumber` (`Laboratory.gemstoneSequence` /
+      `jewellerySequence`), each its own separate identifier space. This
+      is registration only — full examination/measurement data FKs onto
+      these roots once the Phase 3 Testing Engine ships, but the
+      identifiers allocated here never change.
+- [x] Photo attachment via the Document module (no new upload path): a
+      photo is uploaded through the existing `/api/v1/documents` endpoint,
+      then linked with `POST /gemstones/:id/photos` or
+      `POST /jewellery-items/:id/photos` (`{ documentId }`), which
+      validates the document belongs to the same tenant before setting the
+      FK. Extracted a shared `DOCUMENT_PUBLIC_SELECT` constant (previously
+      a private field on `DocumentService`) so the `photos` relation
+      returned by Gemstone/JewelleryItem lookups excludes `storageKey` the
+      same way `DocumentService` itself does.
+
+### Test evidence
+- `apps/api/test/gemstone.e2e-spec.ts` and `test/jewellery.e2e-spec.ts`
+  (9 tests each, real Postgres): unauth rejection, required-field
+  validation, cross-tenant `sampleId` linkage rejected (404), successful
+  registration returns a correctly formatted passport number, a parcel/
+  matched-set registration (`quantity`/`isMatchedSet`) and a default
+  `itemType` of `OTHER`, tenant-scoped listing, cross-tenant get returns
+  404, photo attachment links an existing Document and never echoes
+  `storageKey`, and attaching a document from another tenant is rejected
+  (404).
+- Full e2e suite (`apps/api/test/*.e2e-spec.ts`): **58/58 passing**
+  (13 Phase 1 + 8 Customer + 9 Document + 10 Sample/Custody + 9 Gemstone +
+  9 Jewellery).
+- `pnpm typecheck`, `pnpm --filter @gemlab/api lint`, `pnpm build` all
+  clean. Migration drift check reports "No difference detected".
+
 ### Next up
-- [ ] Gemstone & Jewellery registration.
+- [ ] Owner decision on Phase 2 scope: all four Phase 2 modules in
+      `docs/roadmap.md` (Sample intake, Gemstone/Jewellery registration,
+      Customer management) are now built — Phase 3 (Testing Engine) is
+      next per roadmap order.
 
 ### Not started
 Phases 3–10 per `docs/roadmap.md`.
