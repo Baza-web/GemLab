@@ -1,0 +1,77 @@
+name: CI
+
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest
+
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: gemlab
+          POSTGRES_PASSWORD: gemlab
+          POSTGRES_DB: gemlab_dev
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U gemlab"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    env:
+      DATABASE_URL: postgresql://gemlab:gemlab@localhost:5432/gemlab_dev
+      JWT_ACCESS_SECRET: ci-access-secret
+      JWT_REFRESH_SECRET: ci-refresh-secret
+      JWT_PLATFORM_ACCESS_SECRET: ci-platform-access-secret
+      JWT_PLATFORM_REFRESH_SECRET: ci-platform-refresh-secret
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Lint
+        run: pnpm --filter @gemlab/api lint && pnpm --filter @gemlab/web lint
+
+      - name: Typecheck
+        run: pnpm typecheck
+
+      - name: Build
+        run: pnpm build
+
+      - name: Check committed migrations match schema.prisma (dry-run, scratch DB)
+        working-directory: apps/api
+        run: |
+          psql "$DATABASE_URL" -c "CREATE DATABASE gemlab_ci_shadow;"
+          pnpm exec prisma migrate diff \
+            --from-migrations ./prisma/migrations \
+            --to-schema-datamodel ./prisma/schema.prisma \
+            --shadow-database-url "postgresql://gemlab:gemlab@localhost:5432/gemlab_ci_shadow" \
+            --exit-code \
+            || (echo "::error::schema.prisma has drifted from committed migrations — run 'prisma migrate dev' locally and commit the new migration" && exit 1)
+
+      - name: Apply migrations to the test database
+        working-directory: apps/api
+        run: pnpm exec prisma migrate deploy
+
+      - name: Unit tests (api)
+        run: pnpm --filter @gemlab/api test
+
+      - name: E2E tests (api)
+        run: pnpm --filter @gemlab/api test:e2e

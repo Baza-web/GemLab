@@ -51,15 +51,46 @@ tested, not what is planned (planning lives in `docs/roadmap.md`).
 - `pnpm --filter @gemlab/api build/typecheck`, `pnpm --filter @gemlab/web
   build`, `pnpm --filter @gemlab/shared typecheck` all pass cleanly.
 
-Automated test suites (Jest) are not yet written — the above was a manual
-smoke test to validate the foundation before building on it. Writing
-automated tests for auth + tenancy + Super Admin endpoints is the
-immediate next step, ahead of starting Phase 2.
+The manual smoke test above has since been superseded by an automated
+suite (see below) — kept here as a record of what was verified first.
+
+### Automated test suite (this session)
+- Unit: `apps/api/src/auth/guards/permission.guard.spec.ts` — 5 tests,
+  covers the `PermissionGuard` allow/deny paths and the metadata key
+  contract with `@RequirePermission`.
+- E2E (`apps/api/test/app.e2e-spec.ts`, run against real PostgreSQL 16,
+  not mocked): 13 tests — health check; platform login success/failure;
+  laboratory create/duplicate-conflict/validation-rejection/activate/
+  suspend; and a dedicated **cross-tenant isolation** block (acceptance
+  scenario #18) that creates two laboratories with a user sharing the
+  *same email* in each, and proves: each logs in correctly scoped to its
+  own laboratory via `laboratorySlug`, Lab A's password never
+  authenticates Lab B's account and vice versa, and a tenant-scoped
+  access token is rejected on the Super-Admin-only platform route.
+- Run commands: `pnpm --filter @gemlab/api test` (unit),
+  `pnpm --filter @gemlab/api test:e2e` (e2e, needs `DATABASE_URL`
+  reachable). All 18 tests pass. Verified against both an existing
+  migrated database and a completely fresh one (`prisma migrate deploy`
+  from zero).
+- Fixed a real latent bug found while writing these tests: tenant login
+  originally looked up a user by email alone (`findFirst`), which would
+  have silently resolved to whichever laboratory happened to match first
+  if two tenants ever shared a user email — a tenant-isolation risk, not
+  just a UX one. Login now requires an explicit `laboratorySlug` and
+  looks the user up by `(laboratoryId, email)`.
+
+### CI
+- `.github/workflows/ci.yml`: installs deps, lints (`@gemlab/api` via
+  ESLint, `@gemlab/web` via `next lint`), typechecks, builds, checks that
+  `schema.prisma` matches the committed migrations (`prisma migrate diff`
+  against a scratch shadow database — fails the build on drift instead of
+  silently deploying an out-of-date migration), applies migrations to a
+  real Postgres 16 service container, then runs the unit and e2e suites.
+  The drift-check + migrate-deploy + e2e sequence was manually dry-run
+  against a disposable local Postgres cluster this session (not just
+  written and assumed to work).
 
 ### Next up
-- [ ] Automated test suite for Phase 1 (auth, tenancy guard, Super Admin
-      laboratory endpoints, cross-tenant isolation scenario #18).
-- [ ] CI workflow (lint, typecheck, test, migration dry-run).
 - [ ] Begin Phase 2: sample intake, chain of custody, gemstone/jewellery
       registration, customer management.
 
@@ -71,6 +102,7 @@ Phases 2–10 per `docs/roadmap.md`.
 | Environment | Status |
 |---|---|
 | development (local Docker Compose) | compose file written; verified working against a local PostgreSQL 16 instance this session |
+| CI | GitHub Actions workflow added (`.github/workflows/ci.yml`); runs lint/typecheck/build/migration-drift-check/unit/e2e on every push |
 | staging | not provisioned |
 | production | not provisioned — **no production deploy without Owner approval (master spec §51)** |
 

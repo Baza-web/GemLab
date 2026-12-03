@@ -11,14 +11,21 @@ export class AuthService {
     private readonly jwt: JwtService,
   ) {}
 
-  async login(email: string, password: string) {
-    // Email is unique per laboratory, not globally — a user must be looked up
-    // together with their laboratory. Login does not accept a laboratoryId
-    // from the client; if an email exists in multiple laboratories, the
-    // customer-facing login flow (added with the customer portal) will
-    // disambiguate by laboratory slug/subdomain, not by trusting client input.
-    const user = await this.prisma.user.findFirst({
-      where: { email, isActive: true },
+  async login(laboratorySlug: string, email: string, password: string) {
+    // Email is unique only within a laboratory (docs/tenant-isolation.md),
+    // so the laboratory must be resolved first — by slug here, standing in
+    // for the subdomain/branding the real customer-facing app will use.
+    // Never resolve the laboratory from anything else the client sends.
+    const laboratory = await this.prisma.laboratory.findUnique({
+      where: { slug: laboratorySlug },
+    });
+
+    if (!laboratory) {
+      throw new UnauthorizedException("Invalid credentials");
+    }
+
+    const user = await this.prisma.user.findUnique({
+      where: { laboratoryId_email: { laboratoryId: laboratory.id, email } },
       include: {
         userRoles: {
           include: { role: { include: { rolePermissions: { include: { permission: true } } } } },
@@ -26,7 +33,7 @@ export class AuthService {
       },
     });
 
-    if (!user) {
+    if (!user || !user.isActive) {
       throw new UnauthorizedException("Invalid credentials");
     }
 

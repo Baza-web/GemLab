@@ -6,15 +6,26 @@
     "dev": "nest start --watch",
     "build": "nest build",
     "start": "node dist/main.js",
-    "lint": "eslint \"src/**/*.ts\"",
+    "lint": "eslint \"src/**/*.ts\" \"test/**/*.ts\"",
     "typecheck": "tsc --noEmit",
     "test": "jest",
+    "test:e2e": "jest --config ./test/jest-e2e.json --runInBand",
     "prisma:generate": "prisma generate",
     "prisma:migrate:dev": "prisma migrate dev",
     "prisma:seed": "ts-node prisma/seed.ts"
   },
   "prisma": {
     "seed": "ts-node prisma/seed.ts"
+  },
+  "jest": {
+    "rootDir": "src",
+    "testRegex": ".*\\.spec\\.ts$",
+    "transform": {
+      "^.+\\.(t|j)s$": "ts-jest"
+    },
+    "moduleFileExtensions": ["js", "json", "ts"],
+    "collectCoverageFrom": ["**/*.(t|j)s"],
+    "coverageDirectory": "../coverage"
   },
   "dependencies": {
     "@gemlab/shared": "workspace:*",
@@ -37,10 +48,16 @@
     "@nestjs/cli": "10.4.5",
     "@nestjs/schematics": "10.2.3",
     "@nestjs/testing": "10.4.6",
+    "@typescript-eslint/eslint-plugin": "8.8.1",
+    "@typescript-eslint/parser": "8.8.1",
+    "eslint": "8.57.1",
     "@types/jest": "29.5.13",
     "@types/node": "22.7.5",
     "@types/passport-jwt": "4.0.1",
+    "@types/supertest": "6.0.2",
+    "dotenv": "16.4.5",
     "jest": "29.7.0",
+    "supertest": "7.0.0",
     "prisma": "5.20.0",
     "source-map-support": "0.5.21",
     "ts-jest": "29.2.5",
