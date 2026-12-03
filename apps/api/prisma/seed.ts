@@ -18,14 +18,32 @@ const PHASE_1_PERMISSIONS: Array<{ key: string; module: string; action: string; 
   { key: "audit:read", module: "audit", action: "read", description: "View audit log" },
 ];
 
-/** Minimal starting permission grants per built-in role for Phase 1.
- * Full grants (per docs/permission-matrix.md) are filled in as each module
- * ships; Phase 1 only needs enough to exercise onboarding + user/role admin. */
+/** Phase 2 (Core Laboratory) permission catalogue additions. */
+const PHASE_2_PERMISSIONS: Array<{ key: string; module: string; action: string; description: string }> = [
+  { key: "customer:read", module: "customer", action: "read", description: "View customers" },
+  { key: "customer:create", module: "customer", action: "create", description: "Add customers" },
+  { key: "customer:update", module: "customer", action: "update", description: "Edit customers" },
+];
+
+const ALL_PERMISSIONS = [...PHASE_1_PERMISSIONS, ...PHASE_2_PERMISSIONS];
+
+/** Minimal starting permission grants per built-in role. Full grants (per
+ * docs/permission-matrix.md) are filled in as each module ships. */
 const ROLE_PERMISSION_GRANTS: Record<string, string[]> = {
-  LABORATORY_OWNER: PHASE_1_PERMISSIONS.map((p) => p.key),
-  LABORATORY_ADMIN: PHASE_1_PERMISSIONS.map((p) => p.key),
-  LABORATORY_MANAGER: ["laboratory:read", "user:read", "role:read", "audit:read"],
-  READ_ONLY_USER: ["laboratory:read", "user:read", "role:read"],
+  LABORATORY_OWNER: ALL_PERMISSIONS.map((p) => p.key),
+  LABORATORY_ADMIN: ALL_PERMISSIONS.map((p) => p.key),
+  LABORATORY_MANAGER: [
+    "laboratory:read",
+    "user:read",
+    "role:read",
+    "audit:read",
+    "customer:read",
+    "customer:create",
+    "customer:update",
+  ],
+  RECEPTION_OFFICER: ["customer:read", "customer:create", "customer:update"],
+  CUSTOMER_SERVICE: ["customer:read", "customer:create", "customer:update"],
+  READ_ONLY_USER: ["laboratory:read", "user:read", "role:read", "customer:read"],
 };
 
 async function main() {
@@ -52,7 +70,7 @@ async function main() {
   }
 
   // --- Permission catalogue ---
-  for (const permission of PHASE_1_PERMISSIONS) {
+  for (const permission of ALL_PERMISSIONS) {
     await prisma.permission.upsert({
       where: { key: permission.key },
       update: {},

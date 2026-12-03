@@ -106,8 +106,38 @@ lists these as proposed additions pending an Owner decision.
 - [ ] Owner decision: which proposed additions in
       `docs/competitive-research.md` to commit to the roadmap, and when
       (some fit naturally into Phase 4/5, independent of Phase 2/3).
-- [ ] Begin Phase 2: sample intake, chain of custody, gemstone/jewellery
-      registration, customer management.
+
+## Status: Phase 2 — Core Laboratory (in progress)
+
+### Done
+- [x] Customer module (CRM, master spec §32): `Customer` model (Phase 2
+      addition to `apps/api/prisma/schema.prisma`, migration
+      `20261203090237_phase2_customer`), tenant-scoped CRUD endpoints under
+      `/api/v1/customers`, permission-guarded (`customer:read/create/update`,
+      granted to Owner/Admin/Manager/Reception/Customer Service per
+      `docs/permission-matrix.md`).
+- [x] This is the first tenant-scoped *business* module (Phase 1 only had
+      auth + Super Admin platform routes), so it establishes the pattern
+      every later Phase 2/3 module follows: every service method takes
+      `laboratoryId` explicitly from the authenticated JWT (never a
+      client-supplied param), and a cross-tenant lookup-by-id returns 404,
+      never 403 — confirmed by `apps/api/test/customer.e2e-spec.ts`.
+
+### Test evidence
+- `apps/api/test/customer.e2e-spec.ts` (8 tests, real Postgres): unauth
+  rejection, required-field validation (fullName or companyName), create,
+  list-is-tenant-scoped (Lab B sees an empty list while Lab A's customer
+  exists), cross-tenant get/update both return 404, and same-tenant
+  get/update succeed.
+- Full e2e suite (`apps/api/test/*.e2e-spec.ts`): **21/21 passing**
+  (13 Phase 1 + 8 Phase 2 Customer).
+- `pnpm --filter @gemlab/api build/typecheck/lint` all clean.
+
+### Next up
+- [ ] Document storage module (S3-compatible, needed before sample/gemstone
+      photo uploads).
+- [ ] Sample intake + chain of custody.
+- [ ] Gemstone & Jewellery registration.
 
 ### Not started
 Phases 2–10 per `docs/roadmap.md`.

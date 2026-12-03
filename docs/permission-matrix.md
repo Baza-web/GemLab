@@ -52,3 +52,10 @@ and the seed roles above for the GRL tenant. Per-record/branch-level
 restriction and the separation-of-duties enforcement are wired in as the
 owning modules (Testing, Certificate, Approval) are built in later phases —
 the matrix above is the target shape they are built against.
+
+## Phase 2 additions
+
+- `customer:read`, `customer:create`, `customer:update` — granted to
+  Laboratory Owner/Admin/Manager, Reception Officer, and Customer Service;
+  read-only for the Read-Only role. See `apps/api/prisma/seed.ts` for the
+  exact grants, which are the source of truth alongside this doc.

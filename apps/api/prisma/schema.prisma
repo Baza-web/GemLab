@@ -120,6 +120,7 @@ model Laboratory {
   roles         Role[]
   subscription  Subscription?
   auditLogs     AuditLog[]
+  customers     Customer[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -227,6 +228,44 @@ model UserRole {
 
   @@unique([userId, roleId])
   @@map("user_roles")
+}
+
+// ---------------------------------------------------------------------------
+// Phase 2 — Core Laboratory: Customer (master spec §32). Tenant-scoped.
+// ---------------------------------------------------------------------------
+
+enum CustomerType {
+  INDIVIDUAL
+  DEALER
+  JEWELLERY_BUSINESS
+  MANUFACTURER
+  RETAILER
+  CORPORATE
+}
+
+model Customer {
+  id           String       @id @default(cuid())
+  laboratoryId String
+  laboratory   Laboratory   @relation(fields: [laboratoryId], references: [id], onDelete: Cascade)
+
+  type         CustomerType @default(INDIVIDUAL)
+  fullName     String?
+  companyName  String?
+  country      String
+  addressLine1 String?
+  addressLine2 String?
+  city         String?
+  postalCode   String?
+  email        String?
+  phone        String?
+  notes        String?
+  isActive     Boolean      @default(true)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([laboratoryId])
+  @@map("customers")
 }
 
 // ---------------------------------------------------------------------------
