@@ -116,6 +116,13 @@ describe("Partner credential module (e2e)", () => {
     expect(res.status).toBe(400);
   });
 
+  const ALL_SCOPES = [
+    "partner:ping",
+    "partner:certificates:read",
+    "partner:submissions:write",
+    "partner:submissions:read",
+  ];
+
   let credentialAId: string;
   let rawKeyA: string;
 
@@ -127,7 +134,8 @@ describe("Partner credential module (e2e)", () => {
 
     expect(res.status).toBe(201);
     expect(res.body.name).toBe("BazaWeb — Baza Boutique");
-    expect(res.body.scopes).toEqual(["partner:ping"]);
+    // No `scopes` in the body -> every scope (docs/partner-api.md "Scopes").
+    expect(res.body.scopes).toEqual(ALL_SCOPES);
     expect(res.body.revokedAt).toBeNull();
     expect(res.body.hashedKey).toBeUndefined();
 
@@ -211,5 +219,47 @@ describe("Partner credential module (e2e)", () => {
       .delete("/api/v1/partner-credentials/does-not-exist-at-all")
       .set("Authorization", `Bearer ${tokenA}`);
     expect(res.status).toBe(404);
+  });
+
+  describe("scopes at issue", () => {
+    function issue(body: Record<string, unknown>) {
+      return request(app.getHttpServer())
+        .post("/api/v1/partner-credentials")
+        .set("Authorization", `Bearer ${tokenA}`)
+        .send(body);
+    }
+
+    it("stores exactly the scopes chosen, in catalogue order whatever order they were sent in", async () => {
+      const res = await issue({
+        name: "Read-only lookup key",
+        scopes: ["partner:certificates:read", "partner:ping"],
+      });
+      expect(res.status).toBe(201);
+      expect(res.body.scopes).toEqual(["partner:ping", "partner:certificates:read"]);
+
+      const stored = await prisma.partnerCredential.findUniqueOrThrow({ where: { id: res.body.id } });
+      expect(stored.scopes).toEqual(["partner:ping", "partner:certificates:read"]);
+    });
+
+    it("records the granted scopes in the audit log", async () => {
+      const res = await issue({ name: "Audited scopes", scopes: ["partner:submissions:read"] });
+      const audit = await prisma.auditLog.findFirst({
+        where: { entityType: "PartnerCredential", entityId: res.body.id, action: "partnerCredential.create" },
+      });
+      expect((audit!.afterData as { scopes: string[] }).scopes).toEqual(["partner:submissions:read"]);
+    });
+
+    it("rejects a scope that is not in the catalogue (400, nothing created)", async () => {
+      const before = await prisma.partnerCredential.count({ where: { laboratoryId: labAId } });
+      const res = await issue({ name: "Typo scope", scopes: ["partner:ping", "partner:everything"] });
+      expect(res.status).toBe(400);
+      expect(await prisma.partnerCredential.count({ where: { laboratoryId: labAId } })).toBe(before);
+    });
+
+    it("rejects an empty scopes list, a duplicate scope and a non-array (400)", async () => {
+      expect((await issue({ name: "No scopes", scopes: [] })).status).toBe(400);
+      expect((await issue({ name: "Duplicate", scopes: ["partner:ping", "partner:ping"] })).status).toBe(400);
+      expect((await issue({ name: "Not an array", scopes: "partner:ping" })).status).toBe(400);
+    });
   });
 });

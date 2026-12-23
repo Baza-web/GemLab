@@ -4,13 +4,7 @@ import { PrismaService } from "../prisma/prisma.service";
 import { CreatePartnerCredentialDto } from "./dto/create-partner-credential.dto";
 import { PARTNER_CREDENTIAL_PUBLIC_SELECT } from "./partner-credential-public-select";
 import { derivePartnerKeyPrefix, generatePartnerRawKey } from "./partner-key";
-
-/** Phase 0 fixed scope set (docs/architecture.md §6). Not yet client-
- * suppliable — `CreatePartnerCredentialDto` has no `scopes` field — but the
- * schema (`PartnerCredential.scopes` is a `String[]`, not a single enum)
- * is deliberately shaped so a later phase (e.g. `partner:sample:create`)
- * is an additive data change, not a migration. */
-export const PHASE_0_PARTNER_SCOPES = ["partner:ping"] as const;
+import { DEFAULT_PARTNER_SCOPES, PARTNER_SCOPES } from "./partner-scopes";
 
 /**
  * Same tenant-scoping convention as every business module
@@ -33,6 +27,11 @@ export class PartnerCredentialService {
    * tenant loses the raw key, the only remedy is revoking this credential
    * and issuing a new one. */
   async create(laboratoryId: string, createdByUserId: string, dto: CreatePartnerCredentialDto) {
+    // Stored in the catalogue's own order whatever order the issuer sent,
+    // so two keys with the same grants always list identically.
+    const requested = new Set<string>(dto.scopes ?? DEFAULT_PARTNER_SCOPES);
+    const scopes = PARTNER_SCOPES.filter((scope) => requested.has(scope));
+
     const rawKey = generatePartnerRawKey();
     const keyPrefix = derivePartnerKeyPrefix(rawKey);
     const hashedKey = await argon2.hash(rawKey);
@@ -43,7 +42,7 @@ export class PartnerCredentialService {
         name: dto.name,
         keyPrefix,
         hashedKey,
-        scopes: [...PHASE_0_PARTNER_SCOPES],
+        scopes,
         createdByUserId,
       },
       select: PARTNER_CREDENTIAL_PUBLIC_SELECT,
@@ -138,12 +137,10 @@ export class PartnerCredentialService {
     return null;
   }
 
-  /** Explicit scope check, mirroring `ExaminationService.assertHasPermission`
-   * (docs/permission-matrix.md "Phase 3 additions" pattern) rather than a
-   * static decorator — Phase 0 has exactly one scope, but this keeps the
-   * check pattern consistent with how this repo already does per-request,
-   * per-subject authorization decisions that a single `@RequirePermission`
-   * can't express. */
+  /** The one place a partner scope is actually compared. Routes declare
+   * what they need with `@RequirePartnerScope(...)` and `PartnerScopeGuard`
+   * calls this; it stays public for the rare check a decorator can't
+   * express. A scope grants only itself — nothing is implied by another. */
   assertHasScope(scopes: string[], requiredScope: string) {
     if (!scopes.includes(requiredScope)) {
       throw new ForbiddenException(`Missing required scope: ${requiredScope}`);

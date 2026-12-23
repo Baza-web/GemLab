@@ -141,7 +141,14 @@ describe("Partner API authentication (e2e)", () => {
         .set("Authorization", `ApiKey ${rawKeyA}`);
       expect(res.status).toBe(200);
       expect(res.body.laboratoryId).toBe(labAId);
-      expect(res.body.scopes).toEqual(["partner:ping"]);
+      // Issued without choosing scopes -> every scope (docs/partner-api.md).
+      expect(res.body.scopes).toEqual([
+        "partner:ping",
+        "partner:certificates:read",
+        "partner:submissions:write",
+        "partner:submissions:read",
+      ]);
+      expect(res.body.laboratoryName).toBe(`e2e-partner-auth-a-${runId}`);
       expect(res.body.credentialName).toBe("BazaWeb — Lab A integration");
     });
 
