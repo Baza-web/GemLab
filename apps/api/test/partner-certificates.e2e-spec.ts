@@ -20,8 +20,8 @@ import {
  * Partner API v1 — certificate lookup + batch status (docs/partner-api.md
  * "Certificate object"). Certificates are created and issued through the
  * real staff endpoints; statuses the staff API cannot produce yet
- * (REVOKED, CANCELLED, PENDING_APPROVAL, AMENDED, SUPERSEDED — there is no
- * revoke/amend endpoint in this codebase) are set directly on the row.
+ * (CANCELLED, PENDING_APPROVAL, AMENDED, SUPERSEDED — there is no amend
+ * endpoint in this codebase) are set directly on the row.
  */
 describe("Partner API v1 — certificates (e2e)", () => {
   let app: INestApplication;
@@ -516,7 +516,12 @@ describe("Partner API v1 — certificates (e2e)", () => {
       expect(before.body.status).toBe("ISSUED");
 
       await new Promise((resolve) => setTimeout(resolve, 15));
-      await prisma.certificate.update({ where: { id: issued.id }, data: { status: "REVOKED" } });
+      // The lab's real "withdraw" action, so this covers the whole path the ERP depends on.
+      const revoke = await request(app.getHttpServer())
+        .post(`/api/v1/certificates/${issued.id}/revoke`)
+        .set("Authorization", `Bearer ${labA.ownerToken}`)
+        .send({ reasonCategory: "ISSUED_IN_ERROR", reason: "private withdrawal reason" });
+      expect(revoke.status).toBe(201);
 
       const single = await partnerClient(app, keyA).get(`/certificates/${issued.certificateNumber}`);
       expect(single.status).toBe(200);

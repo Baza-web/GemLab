@@ -1,6 +1,6 @@
 # Subscription plans and the monthly certificate allowance
 
-GemLab OS is sold by how many certificates a laboratory may newly issue in a
+GemLog OS is sold by how many certificates a laboratory may newly issue in a
 month. Prices, allowances and limits are rows in the `plans` table, edited by
 the platform admin. No number is written in code.
 

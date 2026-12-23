@@ -1,5 +1,9 @@
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://localhost:4000/api/v1";
 
+/** fetchPlans runs on this server, which may not be able to reach the API's
+ * public address. Same setting as the certificate check (verify-api). */
+const SERVER_API_BASE_URL = process.env.API_INTERNAL_BASE_URL ?? API_BASE_URL;
+
 export interface PublicPlan {
   tier: "STARTER" | "PROFESSIONAL" | "BUSINESS" | "ENTERPRISE";
   name: string;
@@ -16,7 +20,7 @@ export interface PublicPlan {
  * read, so the page can say so instead of showing old or invented prices. */
 export async function fetchPlans(): Promise<PublicPlan[] | null> {
   try {
-    const res = await fetch(`${API_BASE_URL}/public/plans`, { cache: "no-store" });
+    const res = await fetch(`${SERVER_API_BASE_URL}/public/plans`, { cache: "no-store" });
     return res.ok ? ((await res.json()) as PublicPlan[]) : null;
   } catch {
     return null;

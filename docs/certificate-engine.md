@@ -154,6 +154,26 @@ Render final PDF -> store in object storage (immutable) -> archive
 - See `docs/database-design.md` and `docs/qr-verification.md` for the
   transactional numbering + QR issuance contract. Numbering format is
   configurable per laboratory/branch/year (e.g. `GRL-2026-000001`).
+- **Manual number (optional).** `POST /certificates/:id/issue` accepts an
+  optional `certificateNumber`. Absent or blank keeps the automatic
+  sequence above, unchanged. When supplied it is trimmed, upper-cased and
+  must match `^[A-Z0-9][A-Z0-9-]{2,31}$` (it is printed, typed by hand and
+  used as a URL path segment in `/verify/{certificateNumber}`, so nothing
+  that needs URL-encoding) — otherwise `400` with a plain-language
+  message. A number already used by any certificate of any laboratory is
+  refused with `409` (the number is globally unique because the public
+  verify URL carries no tenant); the database unique constraint decides a
+  race, and a manual number is never retried with a different value. A
+  manual number does **not** consume `Laboratory.certificateSequence`, and
+  if one happens to equal the sequence's next value the automatic path
+  simply steps past it. The number cannot be changed after issue (the
+  write is conditional on the row still being `DRAFT`). It needs the same
+  `certificate:issue` permission as issuing — no separate permission —
+  and every issue writes a `certificate.issue` `AuditLog` row recording
+  the number and whether it was `MANUAL` or `AUTO`. The `QrIdentifier` is
+  still minted only by the server at the `ISSUED` transition
+  (`docs/qr-verification.md` hard rule #1); a manual number never carries
+  a caller-supplied QR token.
 
 ## Amendment / revocation
 

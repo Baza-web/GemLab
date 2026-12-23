@@ -1,0 +1,4 @@
+#!/bin/sh
+# First-run / maintenance command - see DEPLOY.md ("Create the first accounts").
+#   docker compose -f docker-compose.prod.yml exec api gemlab-bootstrap
+exec node /app/dist-prisma/bootstrap.js "$@"

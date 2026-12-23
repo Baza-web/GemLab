@@ -4,13 +4,14 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { AlertTriangle, CircleCheck, Clock, FileX2, Printer, Search } from "lucide-react";
-import { ApiError, fetchCertificate, searchCertificates } from "../../../../lib/api";
+import { ApiError, fetchCertificate, hasPermission, searchCertificates } from "../../../../lib/api";
 import {
   CERTIFICATE_TYPE_LABELS,
   certificateBadgeClass,
   type Certificate,
   type CertificateSearchResult,
 } from "../../../../lib/types";
+import { RevokeCertificateDialog } from "../RevokeCertificateDialog";
 
 type SearchState =
   | { kind: "empty" }
@@ -210,13 +211,29 @@ export default function FindAndReprintPage() {
         </div>
       )}
 
-      {state.kind === "exact" && <ResultDetail certificate={state.certificate} />}
+      {state.kind === "exact" && (
+        <ResultDetail
+          certificate={state.certificate}
+          onUpdated={(updated) => setState({ kind: "exact", certificate: updated })}
+        />
+      )}
     </div>
   );
 }
 
-function ResultDetail({ certificate }: { certificate: Certificate }) {
-  const isRevoked = certificate.status === "REVOKED" || certificate.status === "SUPERSEDED";
+function ResultDetail({
+  certificate,
+  onUpdated,
+}: {
+  certificate: Certificate;
+  onUpdated: (updated: Certificate) => void;
+}) {
+  const [revoking, setRevoking] = useState(false);
+  const isRevoked = certificate.status === "REVOKED";
+  const isSuperseded = certificate.status === "SUPERSEDED";
+  const canReprint = certificate.status === "ISSUED" || certificate.status === "AMENDED" || isRevoked;
+  const canRevoke =
+    (certificate.status === "ISSUED" || certificate.status === "AMENDED") && hasPermission("certificate:revoke");
   const subjectLabel =
     (certificate.data.variety as string | undefined) ||
     (certificate.data.species as string | undefined) ||
@@ -244,7 +261,7 @@ function ResultDetail({ certificate }: { certificate: Certificate }) {
         <dd style={{ margin: 0 }}>{certificate.issuedByUser?.fullName ?? "—"}</dd>
       </dl>
 
-      {isRevoked ? (
+      {(isRevoked || isSuperseded) && (
         <div
           style={{
             marginTop: "1rem",
@@ -256,27 +273,56 @@ function ResultDetail({ certificate }: { certificate: Certificate }) {
         >
           <p style={{ margin: 0, display: "flex", alignItems: "center", gap: "0.4rem", fontWeight: 600 }}>
             <AlertTriangle size={16} />
-            This certificate has been {certificate.status === "REVOKED" ? "revoked" : "superseded"} and can no
-            longer be printed as-is.
+            This certificate has been {isRevoked ? "revoked" : "superseded"} and is no longer valid.
           </p>
           <p style={{ margin: "0.35rem 0 0", fontSize: "0.85rem" }}>
-            Contact the lab to issue a corrected certificate if one hasn&rsquo;t already been created.
+            {isRevoked
+              ? "It can still be previewed or printed for your own records, but every copy carries a \"REVOKED\" watermark."
+              : "Contact the lab to issue a corrected certificate if one hasn\u2019t already been created."}
           </p>
         </div>
-      ) : certificate.status === "ISSUED" || certificate.status === "AMENDED" ? (
+      )}
+
+      {canReprint ? (
         <Link
           href={`/dashboard/certificates/preview/${certificate.id}`}
           className="gl-button"
           style={{ marginTop: "1rem", display: "inline-flex" }}
         >
           <Printer />
-          Preview &amp; reprint
+          {isRevoked ? "Preview (revoked, watermarked)" : "Preview & reprint"}
         </Link>
-      ) : (
+      ) : !isSuperseded ? (
         <p className="gl-empty-sub" style={{ marginTop: "1rem" }}>
           This certificate has not been issued yet — it has no certificate number to reprint.
         </p>
-      )}
+      ) : null}
+
+      {canRevoke &&
+        (revoking ? (
+          <RevokeCertificateDialog
+            certificate={certificate}
+            onRevoked={(updated) => {
+              onUpdated(updated);
+              setRevoking(false);
+            }}
+            onCancel={() => setRevoking(false)}
+          />
+        ) : (
+          <button
+            type="button"
+            className="gl-button-secondary gl-button-sm"
+            style={{
+              marginTop: "0.75rem",
+              marginLeft: canReprint ? "0.6rem" : 0,
+              color: "var(--gl-danger, #c0392b)",
+              borderColor: "var(--gl-danger, #c0392b)",
+            }}
+            onClick={() => setRevoking(true)}
+          >
+            Revoke
+          </button>
+        ))}
     </div>
   );
 }

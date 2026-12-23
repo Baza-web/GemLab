@@ -7,7 +7,9 @@ import { PermissionGuard } from "../auth/guards/permission.guard";
 import { TenantJwtPayload } from "../auth/types";
 import { CertificateService } from "./certificate.service";
 import { CreateCertificateDto } from "./dto/create-certificate.dto";
+import { IssueCertificateDto } from "./dto/issue-certificate.dto";
 import { RecordPrintEventDto } from "./dto/record-print-event.dto";
+import { RevokeCertificateDto } from "./dto/revoke-certificate.dto";
 
 @UseGuards(JwtTenantAuthGuard, PermissionGuard)
 @Controller("certificates")
@@ -59,10 +61,13 @@ export class CertificateController {
     return this.certificateService.getPreview(user.laboratoryId, id);
   }
 
+  /** `certificateNumber` in the body is optional — absent/blank keeps the
+   * automatic numbering. Supplying one is part of issuing, so it sits
+   * behind the same `certificate:issue` permission, not a new one. */
   @Post(":id/issue")
   @RequirePermission("certificate:issue")
-  issue(@CurrentUser() user: TenantJwtPayload, @Param("id") id: string) {
-    return this.certificateService.issue(user.laboratoryId, id, user.sub);
+  issue(@CurrentUser() user: TenantJwtPayload, @Param("id") id: string, @Body() dto: IssueCertificateDto) {
+    return this.certificateService.issue(user.laboratoryId, id, user.sub, dto);
   }
 
   /** Logged by the Preview screen right before it opens the print dialog
@@ -89,5 +94,13 @@ export class CertificateController {
   @RequirePermission("certificate:read")
   printHistory(@CurrentUser() user: TenantJwtPayload, @Param("id") id: string) {
     return this.certificateService.getPrintHistory(user.laboratoryId, id);
+  }
+
+  /** Owner/Admin only (see prisma/seed.ts's CERTIFICATE_REVOCATION_PERMISSIONS
+   * comment) — final and irreversible, see CertificateService.revoke. */
+  @Post(":id/revoke")
+  @RequirePermission("certificate:revoke")
+  revoke(@CurrentUser() user: TenantJwtPayload, @Param("id") id: string, @Body() dto: RevokeCertificateDto) {
+    return this.certificateService.revoke(user.laboratoryId, id, user.sub, dto.reasonCategory, dto.reason);
   }
 }

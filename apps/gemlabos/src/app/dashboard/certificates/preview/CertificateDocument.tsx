@@ -1,3 +1,5 @@
+"use client";
+
 import { useState } from "react";
 import {
   CERTIFICATE_FIELDS_BY_TYPE,
@@ -12,6 +14,7 @@ import { QrCode } from "../QrCode";
 import { AdvancedReportSheet, SapphireReportSheet, TermsSheet } from "./GrlReportSheets";
 import { GRL_PAPER_LAYOUTS } from "./layouts";
 import { PvcCard } from "./PvcCard";
+import { RevokedWatermark } from "./RevokedWatermark";
 
 const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000";
 
@@ -234,6 +237,7 @@ export function CertificateDocument({
   const data = certificate.data as Record<string, unknown>;
   const verifyUrl = certificate.qrIdentifier ? `${SITE_URL}/verify/qr/${certificate.qrIdentifier.qrCode}` : null;
   const heroPhoto = subject?.photos?.[0];
+  const revoked = certificate.status === "REVOKED";
 
   if (certificate.type === "GEMSTONE_IDENTIFICATION") {
     const reportNumber = certificate.certificateNumber ?? "Allocated upon issuance";
@@ -266,8 +270,10 @@ export function CertificateDocument({
                         reportNumber={reportNumber}
                         date={date}
                         reference={reference}
+                        signatureUrl={certificate.qrIdentifier ? signatureUrl : undefined}
                         onPhotoStatusChange={onPhotoStatusChange}
                         photoRetryToken={photoRetryToken}
+                        revoked={revoked}
                       />
                     ) : (
                       <AdvancedReportSheet
@@ -277,8 +283,10 @@ export function CertificateDocument({
                         heroPhoto={heroPhoto}
                         verifyUrl={verifyUrl}
                         date={date}
+                        signatureUrl={certificate.qrIdentifier ? signatureUrl : undefined}
                         onPhotoStatusChange={onPhotoStatusChange}
                         photoRetryToken={photoRetryToken}
+                        revoked={revoked}
                       />
                     )}
                   </div>
@@ -288,7 +296,7 @@ export function CertificateDocument({
                 <div className="grl-sheet-group">
                   <div className="grl-sheet-heading">Terms &amp; Limitation — A4 landscape</div>
                   <div className="grl-sheet-wrap grl-sheet-wrap-terms">
-                    <TermsSheet laboratory={laboratory} />
+                    <TermsSheet laboratory={laboratory} revoked={revoked} />
                   </div>
                 </div>
               )}
@@ -310,6 +318,7 @@ export function CertificateDocument({
               onOverflowingFields={onCardFieldsOverflowing}
               onPhotoStatusChange={onPhotoStatusChange}
               photoRetryToken={photoRetryToken}
+              revoked={revoked}
             />
           </div>
         )}
@@ -339,6 +348,7 @@ export function CertificateDocument({
   return (
     <div className="cert-doc">
       <div className="cert-doc-frame">
+        {certificate.status === "REVOKED" && <RevokedWatermark size="generic" />}
         <CertificateHeader laboratory={laboratory} certificate={certificate} />
         <MetaRow certificate={certificate} subject={subject} />
         {body}

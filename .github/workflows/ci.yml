@@ -24,36 +24,22 @@ jobs:
           --health-timeout 5s
           --health-retries 10
 
-      # S3-compatible object store for the Document module's e2e tests.
-      # Local/production dev targets real MinIO (see docker-compose.yml),
-      # but GitHub Actions `services:` can't override a container's command,
-      # and MinIO's image needs `server /data` args to run as a server. This
-      # is a verified-working S3-API-compatible mock instead, used in CI
-      # only — the StorageService code is identical either way, it only
-      # talks the S3 HTTP API, and self-provisions its bucket on startup
-      # (StorageService#onModuleInit), so no bucket needs to pre-exist here.
-      s3mock:
-        image: adobe/s3mock:latest
-        ports:
-          - 9090:9090
-
     env:
       DATABASE_URL: postgresql://gemlab:gemlab@localhost:5432/gemlab_dev
       JWT_ACCESS_SECRET: ci-access-secret
       JWT_REFRESH_SECRET: ci-refresh-secret
       JWT_PLATFORM_ACCESS_SECRET: ci-platform-access-secret
       JWT_PLATFORM_REFRESH_SECRET: ci-platform-refresh-secret
-      STORAGE_ENDPOINT: http://localhost:9090
+      STORAGE_ENDPOINT: http://localhost:7070
       STORAGE_BUCKET: gemlab-test
-      STORAGE_ACCESS_KEY_ID: ci
-      STORAGE_SECRET_ACCESS_KEY: ci
+      STORAGE_ACCESS_KEY_ID: ci-storage
+      STORAGE_SECRET_ACCESS_KEY: ci-storage-secret
 
     steps:
       - uses: actions/checkout@v4
 
+      # The pnpm version comes from package.json's "packageManager".
       - uses: pnpm/action-setup@v4
-        with:
-          version: 9
 
       - uses: actions/setup-node@v4
         with:
@@ -62,6 +48,10 @@ jobs:
 
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
+
+      # The API's types come from the generated Prisma client.
+      - name: Generate the Prisma client
+        run: pnpm --filter @gemlab/api prisma:generate
 
       - name: Lint
         run: pnpm --filter @gemlab/api lint && pnpm --filter @gemlab/web lint && pnpm --filter @gemlab/gemlabos lint
@@ -87,8 +77,419 @@ jobs:
         working-directory: apps/api
         run: pnpm exec prisma migrate deploy
 
+      # The file store production runs (same image and settings as
+      # docker-compose.prod.yml), so signed links are checked for real. A step,
+      # because `services:` cannot set a container's command.
+      - name: Start the file store
+        run: |
+          image="$(sed -n 's/.*STORAGE_IMAGE:-\(.*\)}.*/\1/p' docker-compose.prod.yml)"
+          docker run -d --name storage -p 7070:7070 \
+            -e ROOT_ACCESS_KEY="$STORAGE_ACCESS_KEY_ID" -e ROOT_SECRET_KEY="$STORAGE_SECRET_ACCESS_KEY" \
+            --entrypoint /bin/sh "$image" \
+            -c 'mkdir -p /data/buckets /data/meta && exec /usr/local/bin/versitygw --port :7070 --health /health --quiet posix --sidecar /data/meta /data/buckets'
+          for i in $(seq 1 30); do curl -fsS http://localhost:7070/health >/dev/null 2>&1 && exit 0; sleep 1; done
+          docker logs storage; exit 1
+
       - name: Unit tests (api)
         run: pnpm --filter @gemlab/api test
 
       - name: E2E tests (api)
         run: pnpm --filter @gemlab/api test:e2e
+
+  # Builds the three production images with docker-compose.prod.yml, runs the
+  # whole stack the way DEPLOY.md installs it (next to a stand-in for the Baza
+  # ERP's nginx + certbot), and exercises it from outside: certificate
+  # issuance, first accounts, issuing and publicly verifying a certificate,
+  # backup -> wipe -> restore, update -> rollback, then the own-server mode.
+  production-stack:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+
+    env:
+      COMPOSE_ANSI: never
+      BUILDKIT_PROGRESS: plain
+      # Certificates come from a local test ACME server (Pebble), never from
+      # the real Let's Encrypt.
+      CERTBOT_EXTRA_ARGS: --server https://pebble:14000/dir --no-verify-ssl
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Shell scripts pass shellcheck
+        run: shellcheck -x scripts/*.sh deploy/ci/*.sh deploy/api/docker-entrypoint.sh deploy/api/gemlab-bootstrap deploy/api/gemlab-pdf-check
+
+      - name: Configuration - secrets are required, nothing but the proxy is published
+        run: |
+          set -euo pipefail
+          cp .env.production.example .env
+          # The example file has no secrets in it: compose must refuse it.
+          if docker compose -f docker-compose.prod.yml config -q 2> "$RUNNER_TEMP/config-error.txt"; then
+            echo "::error::docker-compose.prod.yml accepted a configuration without secrets"; exit 1
+          fi
+          grep -q "is missing a value" "$RUNNER_TEMP/config-error.txt"
+
+          sed -i -e 's/^WEB_HOST=.*/WEB_HOST=gemlab.test/' \
+                 -e 's/^GEMLABOS_HOST=.*/GEMLABOS_HOST=gemlabos.test/' \
+                 -e 's/^API_HOST=.*/API_HOST=api.gemlab.test/' .env
+          ./scripts/generate-secrets.sh --write .env
+          # A second run must not change anything (secrets are never regenerated).
+          cp .env "$RUNNER_TEMP/env.before" && ./scripts/generate-secrets.sh --write .env && cmp .env "$RUNNER_TEMP/env.before"
+
+          docker compose -f docker-compose.prod.yml config -q
+          docker compose -f docker-compose.prod.yml --profile proxy config -q
+          # Shared-server mode: no service publishes a port on the host.
+          test "$(docker compose -f docker-compose.prod.yml config --format json | jq '[.services[] | select((.ports // []) | length > 0)] | length')" = 0
+          # Own-server mode: only the proxy does.
+          test "$(docker compose -f docker-compose.prod.yml --profile proxy config --format json | jq -r '[.services | to_entries[] | select((.value.ports // []) | length > 0) | .key] | join(",")')" = proxy
+
+          echo "127.0.0.1 gemlab.test gemlabos.test api.gemlab.test erp.test" | sudo tee -a /etc/hosts
+          echo "ERP_DIR=$RUNNER_TEMP/bazaweb" >> "$GITHUB_ENV"
+          echo "ERP_CERT=$RUNNER_TEMP/erp-cert/fullchain.pem" >> "$GITHUB_ENV"
+          echo "GEMLAB_BACKUP_DIR=$RUNNER_TEMP/gemlab-backups" >> "$GITHUB_ENV"
+          echo "SMOKE_STATE_FILE=$RUNNER_TEMP/smoke-state.json" >> "$GITHUB_ENV"
+
+      - name: Start the ERP stand-in (nginx 1.27 on 80/443 + certbot, as the ERP runs them)
+        run: |
+          set -euo pipefail
+          # Some runner images come with a web server already listening: show it and stop it.
+          for port in 80 443; do
+            if sudo ss -Hltnp "sport = :$port" | grep -q .; then
+              echo "port $port is already in use on this runner:"; sudo ss -Hltnp "sport = :$port"
+              sudo systemctl stop apache2 nginx caddy haproxy 2>/dev/null || true
+              sudo fuser -k -n tcp "$port" 2>/dev/null || true
+              sleep 2
+            fi
+            if sudo ss -Hltnp "sport = :$port" | grep -q .; then echo "::error::port $port is still in use on the runner"; exit 1; fi
+          done
+          mkdir -p "$ERP_DIR" "$RUNNER_TEMP/erp-cert"
+          cp -r deploy/ci/erp-standin/. "$ERP_DIR/"
+          mkdir -p "$ERP_DIR/nginx/conf.d" && mv "$ERP_DIR/nginx/app.conf" "$ERP_DIR/nginx/conf.d/app.conf"
+          # The ERP's own, pre-existing certificate (must survive everything below untouched).
+          openssl req -x509 -newkey rsa:2048 -nodes -days 2 -subj "/CN=erp.test" \
+            -addext "subjectAltName=DNS:erp.test" \
+            -keyout "$RUNNER_TEMP/erp-cert/privkey.pem" -out "$RUNNER_TEMP/erp-cert/fullchain.pem" 2>/dev/null
+          chmod 644 "$RUNNER_TEMP/erp-cert/privkey.pem"
+          cd "$ERP_DIR"
+          docker compose run --rm --no-deps -T -v "$RUNNER_TEMP/erp-cert:/src:ro" --entrypoint sh certbot \
+            -c 'mkdir -p /etc/letsencrypt/live/erp.test && cp /src/fullchain.pem /src/privkey.pem /etc/letsencrypt/live/erp.test/'
+          docker compose up -d
+          for i in $(seq 1 30); do curl -fsS --cacert "$ERP_CERT" https://erp.test/ >/dev/null 2>&1 && break; sleep 1; done
+          "$GITHUB_WORKSPACE/deploy/ci/erp-check.sh" "$ERP_DIR" "$ERP_CERT" "before GEM LABS"
+
+      - name: "Shared server: headroom check, then connect the ERP's nginx (twice - must be repeatable)"
+        run: |
+          set -euo pipefail
+          ./scripts/shared-server.sh check
+          nginx_before="$(cd "$ERP_DIR" && docker inspect -f '{{.Id}} {{.State.StartedAt}}' "$(docker compose ps -q nginx)")"
+          ./scripts/shared-server.sh connect-nginx
+          deploy/ci/erp-check.sh "$ERP_DIR" "$ERP_CERT" "after connect-nginx"
+          # Attached live: the ERP's nginx is the same container and was never restarted.
+          test "$nginx_before" = "$(cd "$ERP_DIR" && docker inspect -f '{{.Id}} {{.State.StartedAt}}' "$(docker compose ps -q nginx)")"
+          ./scripts/shared-server.sh connect-nginx | tee "$RUNNER_TEMP/connect-again.txt"
+          grep -q "nothing to do" "$RUNNER_TEMP/connect-again.txt"
+          # The ERP's tracked compose file was not edited.
+          cmp deploy/ci/erp-standin/docker-compose.yml "$ERP_DIR/docker-compose.yml"
+          ./scripts/shared-server.sh status
+
+      - name: Third-party images can be pulled (database, Redis, file storage)
+        run: |
+          if ! docker compose -f docker-compose.prod.yml pull -q postgres redis storage; then
+            echo "::error::a pinned third-party image could not be pulled"
+            exit 1
+          fi
+
+      - name: Build the three images and start GEM LABS (scripts/deploy.sh, as on the server)
+        run: ./scripts/deploy.sh
+
+      - name: Images - non-root, Chromium and fonts present, no secrets inside, nothing published
+        run: |
+          set -euo pipefail
+          dc() { docker compose -f docker-compose.prod.yml "$@"; }
+          for service in api gemlabos web; do
+            uid="$(dc exec -T "$service" id -u)"
+            [ "$uid" != "0" ] || { echo "::error::$service runs as root"; exit 1; }
+            echo "$service runs as uid $uid"
+          done
+          dc exec -T api sh -c '"$CHROMIUM_PATH" --version'
+          dc exec -T api sh -c 'fc-list | grep -qi "Liberation" && fc-list | grep -qi "Noto" && echo "Liberation and Noto fonts are installed"'
+          dc exec -T api sh -c 'test "$RENDER_BASE_URL" = "http://gemlabos:3001" && node -e "fetch(process.env.RENDER_BASE_URL + \"/login\").then(r => { if (r.status !== 200) process.exit(1); console.log(\"the API container reaches the staff app at RENDER_BASE_URL\") })"'
+          # Headless Chromium really starts inside the hardened API container
+          # and renders a page of the staff app (what PDF rendering will do).
+          dc exec -T api sh -c '"$CHROMIUM_PATH" --headless=new --no-sandbox --disable-gpu --disable-dev-shm-usage --dump-dom "$RENDER_BASE_URL/login" 2>/dev/null | grep -q "laboratorySlug" && echo "headless Chromium rendered the staff login page"'
+
+          # No secret value from .env may appear in any image layer or image config.
+          for image in gemlab-api gemlab-gemlabos gemlab-web; do
+            docker history --no-trunc --format '{{.CreatedBy}}' "$image:latest" > "$RUNNER_TEMP/history.txt"
+            docker image inspect "$image:latest" >> "$RUNNER_TEMP/history.txt"
+            while IFS='=' read -r key value; do
+              case "$key" in
+                *PASSWORD|*SECRET*|*ENCRYPTION_KEY)
+                  [ -n "$value" ] || continue
+                  if grep -qF -- "$value" "$RUNNER_TEMP/history.txt"; then echo "::error::$key is baked into $image"; exit 1; fi ;;
+              esac
+            done < .env
+            echo "$image: no secret from .env in its layers or config"
+          done
+
+          # Nothing of GEM LABS is published on the host.
+          published="$(docker ps --filter label=com.docker.compose.project=gemlab --format '{{.Names}} {{.Ports}}' | grep -E '0\.0\.0\.0|\[::\]|->' || true)"
+          [ -z "$published" ] || { echo "::error::published ports: $published"; exit 1; }
+          echo "no GEM LABS container publishes a port"
+          for port in 3000 3001 4000 5432 6379 7070; do
+            if curl -s --max-time 2 -o /dev/null "http://127.0.0.1:$port/"; then echo "::error::port $port answers on the host"; exit 1; fi
+          done
+          echo "app, database, Redis and storage ports do not answer on the host"
+          deploy/ci/erp-check.sh "$ERP_DIR" "$ERP_CERT" "after GEM LABS started"
+
+      - name: "Shared server: add the three hostnames over http"
+        run: |
+          set -euo pipefail
+          ./scripts/shared-server.sh nginx-http
+          deploy/ci/erp-check.sh "$ERP_DIR" "$ERP_CERT" "after nginx-http"
+          # Before the certificate exists, https must be refused cleanly, not installed half-way.
+          if ./scripts/shared-server.sh nginx-https > "$RUNNER_TEMP/https-early.txt" 2>&1; then
+            echo "::error::nginx-https succeeded without a certificate"; exit 1
+          fi
+          grep -q "No certificate" "$RUNNER_TEMP/https-early.txt"
+          deploy/ci/erp-check.sh "$ERP_DIR" "$ERP_CERT" "after refused nginx-https"
+
+      - name: "Shared server: a broken GEM LABS config is rejected and rolled back (ERP untouched)"
+        run: |
+          set -euo pipefail
+          cp deploy/nginx/gemlab.http-only.conf "$RUNNER_TEMP/good.conf"
+          echo "this is not nginx syntax {" >> deploy/nginx/gemlab.http-only.conf
+          before="$(sha256sum "$ERP_DIR/nginx/conf.d/gemlab.conf" | cut -d' ' -f1)"
+          if ./scripts/shared-server.sh nginx-http > "$RUNNER_TEMP/broken.txt" 2>&1; then
+            echo "::error::a broken config was accepted"; exit 1
+          fi
+          grep -q "previous configuration was put back" "$RUNNER_TEMP/broken.txt"
+          test "$before" = "$(sha256sum "$ERP_DIR/nginx/conf.d/gemlab.conf" | cut -d' ' -f1)"
+          cp "$RUNNER_TEMP/good.conf" deploy/nginx/gemlab.http-only.conf
+          deploy/ci/erp-check.sh "$ERP_DIR" "$ERP_CERT" "after rejected broken config"
+
+      - name: "Shared server: issue the certificate through the ERP's certbot (local test ACME server)"
+        run: |
+          set -euo pipefail
+          docker pull -q ghcr.io/letsencrypt/pebble:latest
+          id="$(docker create ghcr.io/letsencrypt/pebble:latest)"
+          docker cp "$id:/test/config/pebble-config.json" "$RUNNER_TEMP/pebble-base.json"
+          docker cp "$id:/test/certs/pebble.minica.pem" "$RUNNER_TEMP/pebble-minica.pem"
+          docker rm "$id" >/dev/null
+          # Validate over the standard ports, like the real Let's Encrypt does.
+          jq '.pebble.httpPort = 80 | .pebble.tlsPort = 443' "$RUNNER_TEMP/pebble-base.json" > "$RUNNER_TEMP/pebble-config.json"
+          # On gemlab_edge the test ACME server finds the three hostnames (they are
+          # aliases of the ERP's nginx there); on the ERP's network certbot finds it.
+          docker run -d --name pebble --network gemlab_edge \
+            -e PEBBLE_VA_NOSLEEP=1 -e PEBBLE_WFE_NONCEREJECT=0 \
+            -p 127.0.0.1:15000:15000 \
+            -v "$RUNNER_TEMP/pebble-config.json:/pebble-config.json:ro" \
+            ghcr.io/letsencrypt/pebble:latest -config /pebble-config.json
+          docker network connect --alias pebble bazaweb_default pebble
+          for i in $(seq 1 30); do curl -fsS --cacert "$RUNNER_TEMP/pebble-minica.pem" https://localhost:15000/roots/0 -o "$RUNNER_TEMP/acme-root.pem" 2>/dev/null && break; sleep 1; done
+          test -s "$RUNNER_TEMP/acme-root.pem"
+          echo "GEMLAB_CURL_CA=$RUNNER_TEMP/acme-root.pem" >> "$GITHUB_ENV"
+
+          ./scripts/shared-server.sh issue-cert ci@example.com --dry-run
+          ./scripts/shared-server.sh issue-cert ci@example.com
+          deploy/ci/erp-check.sh "$ERP_DIR" "$ERP_CERT" "after issue-cert"
+          # The renewal the ERP's own certbot container performs must work for the new
+          # certificate too (forced here; it renews against the server it was issued by).
+          serial() { (cd "$ERP_DIR" && docker compose exec -T nginx cat /etc/letsencrypt/live/gemlab/fullchain.pem) | openssl x509 -noout -serial; }
+          before="$(serial)"
+          (cd "$ERP_DIR" && docker compose exec -T certbot certbot renew --cert-name gemlab --force-renewal --no-verify-ssl)
+          test "$before" != "$(serial)"
+          deploy/ci/erp-check.sh "$ERP_DIR" "$ERP_CERT" "after renewing the GEM LABS certificate"
+
+      - name: "Shared server: switch the three hostnames to https"
+        run: |
+          set -euo pipefail
+          ./scripts/shared-server.sh nginx-https
+          ./scripts/shared-server.sh status
+          deploy/ci/erp-check.sh "$ERP_DIR" "$ERP_CERT" "after nginx-https"
+          echo "SMOKE_CURL_OPTS=--cacert $GEMLAB_CURL_CA" >> "$GITHUB_ENV"
+
+      - name: First accounts (gemlab-bootstrap) - no defaults, repeatable, nothing echoed
+        run: |
+          set -euo pipefail
+          dc() { docker compose -f docker-compose.prod.yml "$@"; }
+          admin_password="ci-Admin-$(openssl rand -hex 12)"; owner_password="ci-Owner-$(openssl rand -hex 12)"
+          echo "::add-mask::$admin_password"; echo "::add-mask::$owner_password"
+          {
+            echo "SMOKE_ADMIN_EMAIL=platform.admin@example.com"; echo "SMOKE_ADMIN_PASSWORD=$admin_password"
+            echo "SMOKE_OWNER_EMAIL=owner@example.com"; echo "SMOKE_OWNER_PASSWORD=$owner_password"
+          } >> "$GITHUB_ENV"
+
+          dc exec -T api gemlab-bootstrap status
+          # Without a terminal and without credentials it must refuse, not invent a password.
+          if dc exec -T api gemlab-bootstrap init; then echo "::error::bootstrap created accounts without credentials"; exit 1; fi
+          # A known default password must be refused.
+          if dc exec -T -e BOOTSTRAP_PLATFORM_ADMIN_EMAIL=platform.admin@example.com -e BOOTSTRAP_PLATFORM_ADMIN_PASSWORD='ChangeMe123!' \
+               -e BOOTSTRAP_GRL_OWNER_EMAIL=owner@example.com -e BOOTSTRAP_GRL_OWNER_PASSWORD="$owner_password" api gemlab-bootstrap init; then
+            echo "::error::bootstrap accepted a default password"; exit 1
+          fi
+          run_init() {
+            dc exec -T -e BOOTSTRAP_PLATFORM_ADMIN_EMAIL=platform.admin@example.com -e BOOTSTRAP_PLATFORM_ADMIN_PASSWORD="$admin_password" \
+              -e BOOTSTRAP_GRL_OWNER_EMAIL=owner@example.com -e BOOTSTRAP_GRL_OWNER_PASSWORD="$owner_password" api gemlab-bootstrap init
+          }
+          run_init | tee "$RUNNER_TEMP/bootstrap.txt"
+          grep -q 'certificate prefix "GRL"' "$RUNNER_TEMP/bootstrap.txt"
+          if grep -qF -e "$admin_password" -e "$owner_password" "$RUNNER_TEMP/bootstrap.txt"; then echo "::error::bootstrap printed a password"; exit 1; fi
+          # Second run: nothing new is created.
+          run_init | tee "$RUNNER_TEMP/bootstrap2.txt"
+          if grep -q "^Created" "$RUNNER_TEMP/bootstrap2.txt"; then echo "::error::bootstrap is not idempotent"; exit 1; fi
+          # And nothing of it reached the API's log.
+          if dc logs api | grep -qF -e "$admin_password" -e "$owner_password"; then echo "::error::a password reached the API log"; exit 1; fi
+
+      - name: Smoke test through the ERP's nginx - sign in, issue a certificate, verify it publicly
+        env:
+          SMOKE_ALLOW_WRITES: "yes"
+        run: ./scripts/smoke-test.sh full
+
+      - name: "Drive backup: the certificate's PDFs are made inside the hardened API container"
+        run: |
+          set -euo pipefail
+          number="$(jq -r .certificateNumber "$SMOKE_STATE_FILE")"
+          docker compose -f docker-compose.prod.yml exec -T api gemlab-pdf-check "$number" | tee "$RUNNER_TEMP/pdf-check.txt"
+          # Sapphire Report, Advanced Report, PVC card and GRL's Terms.
+          test "$(grep -c '^  OK ' "$RUNNER_TEMP/pdf-check.txt")" = 4
+
+      - name: "Isolation: with GEM LABS stopped, the ERP's nginx still tests, reloads and restarts"
+        run: |
+          set -euo pipefail
+          dc() { docker compose -f docker-compose.prod.yml "$@"; }
+          dc stop api gemlabos web storage
+          (cd "$ERP_DIR" && docker compose exec -T nginx nginx -t && docker compose exec -T nginx nginx -s reload)
+          # The hard case: nginx starting from cold while every GEM LABS upstream is gone.
+          (cd "$ERP_DIR" && docker compose restart nginx)
+          for i in $(seq 1 30); do curl -fsS --cacert "$ERP_CERT" https://erp.test/ >/dev/null 2>&1 && break; sleep 1; done
+          deploy/ci/erp-check.sh "$ERP_DIR" "$ERP_CERT" "GEM LABS stopped, nginx restarted"
+          for url in https://api.gemlab.test/api/v1/health https://gemlab.test/ https://gemlabos.test/login; do
+            code="$(curl -sS --max-time 20 -o /dev/null -w '%{http_code}' --cacert "$GEMLAB_CURL_CA" "$url")"
+            [ "$code" = "502" ] || { echo "::error::$url answered $code while GEM LABS is stopped (expected 502)"; exit 1; }
+            echo "$url -> 502 while GEM LABS is stopped"
+          done
+          dc up -d --no-build
+          for i in $(seq 1 60); do ./scripts/smoke-test.sh health >/dev/null 2>&1 && break; sleep 3; done
+          ./scripts/smoke-test.sh health
+          # What a later ERP update does: compose re-creates nginx. The override
+          # file must bring it back attached to GEM LABS, with the ERP intact.
+          (cd "$ERP_DIR" && docker compose up -d --force-recreate nginx)
+          for i in $(seq 1 30); do curl -fsS --cacert "$ERP_CERT" https://erp.test/ >/dev/null 2>&1 && break; sleep 1; done
+          deploy/ci/erp-check.sh "$ERP_DIR" "$ERP_CERT" "nginx re-created by compose with the override"
+          ./scripts/smoke-test.sh health
+
+      - name: "Backups: back up, destroy every volume, restore, and the certificate still verifies"
+        run: |
+          set -euo pipefail
+          dc() { docker compose -f docker-compose.prod.yml "$@"; }
+          ./scripts/backup.sh
+          dump="$(ls "$GEMLAB_BACKUP_DIR"/db/gemlab-db-*.dump | tail -n 1)"
+          files="$GEMLAB_BACKUP_DIR/files/snapshots/$(date +%F)"
+          test -s "$dump" && test -d "$files" && test -s "$GEMLAB_BACKUP_DIR/config/gemlab.env"
+          test "$(find "$files/buckets" -type f -not -path '*/.vgwlocks/*' | wc -l)" -ge 1
+          # The stored photo is an ordinary file in the backup, byte for byte.
+          photo_sha="$(jq -r .photoSha256 "$SMOKE_STATE_FILE")"
+          find "$files/buckets" -type f -not -path '*/.vgwlocks/*' -exec sha256sum {} + | grep -q "^$photo_sha "
+          test "$(stat -c %a "$dump")" = 600
+
+          # The disaster: containers AND volumes gone.
+          dc down -v
+          if docker volume ls -q | grep -q '^gemlab_'; then echo "::error::volumes survived down -v"; exit 1; fi
+          ./scripts/deploy.sh --no-backup
+          # A brand-new, empty install: the certificate must be unknown now ...
+          if ./scripts/smoke-test.sh verify "$SMOKE_STATE_FILE" > "$RUNNER_TEMP/verify-empty.txt" 2>&1; then
+            echo "::error::the certificate verified on an empty database - the wipe did not happen"; exit 1
+          fi
+          # ... and known again after the restore, photo included.
+          ./scripts/restore.sh "$dump" "$files" --yes
+          ./scripts/smoke-test.sh verify "$SMOKE_STATE_FILE"
+          code="$(curl -sS -o /dev/null -w '%{http_code}' --cacert "$GEMLAB_CURL_CA" -X POST -H 'Content-Type: application/json' \
+            --data "$(jq -nc --arg e "$SMOKE_OWNER_EMAIL" --arg p "$SMOKE_OWNER_PASSWORD" '{laboratorySlug:"gem-research-lab-ceylon",email:$e,password:$p}')" \
+            https://api.gemlab.test/api/v1/auth/login)"
+          [ "$code" = "201" ] || { echo "::error::owner login after restore answered $code"; exit 1; }
+          echo "owner login works on the restored data"
+          # A file that is not a dump must be refused before anything is touched.
+          echo "not a dump" > "$RUNNER_TEMP/bogus.dump"
+          if ./scripts/restore.sh "$RUNNER_TEMP/bogus.dump" --yes; then echo "::error::restore accepted a bogus file"; exit 1; fi
+          ./scripts/smoke-test.sh verify "$SMOKE_STATE_FILE"
+
+      - name: "Update, then roll back (scripts/deploy.sh + scripts/rollback.sh)"
+        run: |
+          set -euo pipefail
+          before="$(docker image inspect -f '{{.Id}}' gemlab-api:latest)"
+          # A harmless source change in each app stands in for "a new version".
+          echo "// ci: simulated update" >> apps/api/src/main.ts
+          echo "// ci: simulated update" >> apps/web/src/app/page.tsx
+          echo "// ci: simulated update" >> apps/gemlabos/src/app/page.tsx
+          # "A coming version adds a permission": make this database look older by
+          # removing one (its grants go with it), and remember the owner's password hash.
+          psql() { docker compose -f docker-compose.prod.yml exec -T postgres psql -U gemlab -d gemlab -At "$@"; }
+          counts() { psql -c "select (select count(*) from permissions) || ' permissions, ' || (select count(*) from role_permissions) || ' grants'"; }
+          accounts() { psql -c "select md5(coalesce(string_agg(email || \"passwordHash\", ',' order by email), '')) from users" -c "select md5(coalesce(string_agg(email || \"passwordHash\", ',' order by email), '')) from platform_users"; }
+          counts_full="$(counts)"; accounts_before="$(accounts)"
+          psql -c "delete from permissions where key = 'audit:read'"
+          test "$(counts)" != "$counts_full"
+
+          ./scripts/deploy.sh
+          test "$before" != "$(docker image inspect -f '{{.Id}}' gemlab-api:latest)"
+          test "$before" = "$(docker image inspect -f '{{.Id}}' gemlab-api:previous)"
+          # Every deploy re-applies the built-in permissions and role grants ...
+          echo "before: $counts_full / after deploy: $(counts)"
+          test "$(counts)" = "$counts_full"
+          # ... without touching any account or password.
+          test "$(accounts)" = "$accounts_before"
+          # Deploying again with nothing changed must keep the rollback point.
+          ./scripts/deploy.sh --no-backup
+          test "$before" = "$(docker image inspect -f '{{.Id}}' gemlab-api:previous)"
+          ls "$GEMLAB_BACKUP_DIR"/db/ | tee "$RUNNER_TEMP/dumps.txt"
+          test "$(grep -c '^gemlab-db-' "$RUNNER_TEMP/dumps.txt")" -ge 2   # deploy.sh backed up first
+          ./scripts/smoke-test.sh verify "$SMOKE_STATE_FILE"
+          ./scripts/rollback.sh
+          test "$before" = "$(docker image inspect -f '{{.Id}}' gemlab-api:latest)"
+          running="$(docker inspect -f '{{.Image}}' "$(docker compose -f docker-compose.prod.yml ps -q api)")"
+          test "$running" = "$before"
+          ./scripts/smoke-test.sh health
+          ./scripts/smoke-test.sh verify "$SMOKE_STATE_FILE"
+          git checkout -- apps/api/src/main.ts apps/web/src/app/page.tsx apps/gemlabos/src/app/page.tsx
+
+      - name: "Shared server: disconnect puts the ERP back exactly as it was"
+        run: |
+          set -euo pipefail
+          nginx_before="$(cd "$ERP_DIR" && docker inspect -f '{{.Id}} {{.State.StartedAt}}' "$(docker compose ps -q nginx)")"
+          ./scripts/shared-server.sh disconnect
+          test "$nginx_before" = "$(cd "$ERP_DIR" && docker inspect -f '{{.Id}} {{.State.StartedAt}}' "$(docker compose ps -q nginx)")"
+          test ! -e "$ERP_DIR/docker-compose.override.yml"
+          test ! -e "$ERP_DIR/nginx/conf.d/gemlab.conf"
+          for i in $(seq 1 30); do curl -fsS --cacert "$ERP_CERT" https://erp.test/ >/dev/null 2>&1 && break; sleep 1; done
+          deploy/ci/erp-check.sh "$ERP_DIR" "$ERP_CERT" "after disconnect"
+          docker rm -f pebble >/dev/null
+          (cd "$ERP_DIR" && docker compose down -v)
+
+      - name: "Own-server mode: the bundled proxy (Caddy) serves the same stack on 80/443"
+        run: |
+          set -euo pipefail
+          dc() { docker compose -f docker-compose.prod.yml "$@"; }
+          sed -i 's/^COMPOSE_PROFILES=.*/COMPOSE_PROFILES=proxy/' .env
+          # CI has no public DNS: let the proxy sign with its own local authority
+          # instead of asking Let's Encrypt. (Real servers leave this unset.)
+          echo "CADDY_GLOBAL_OPTIONS=local_certs" >> .env
+          ./scripts/deploy.sh --no-backup
+          dc ps
+          for i in $(seq 1 30); do dc exec -T proxy test -s /data/caddy/pki/authorities/local/root.crt 2>/dev/null && break; sleep 2; done
+          dc cp proxy:/data/caddy/pki/authorities/local/root.crt "$RUNNER_TEMP/caddy-root.crt"
+          export SMOKE_CURL_OPTS="--cacert $RUNNER_TEMP/caddy-root.crt"
+          for i in $(seq 1 40); do ./scripts/smoke-test.sh health >/dev/null 2>&1 && break; sleep 3; done
+          ./scripts/smoke-test.sh health
+          ./scripts/smoke-test.sh verify "$SMOKE_STATE_FILE"
+          published="$(docker ps --filter label=com.docker.compose.project=gemlab --format '{{.Names}} {{.Ports}}' | grep -E '0\.0\.0\.0|\[::\]' | grep -v -- '-proxy-' || true)"
+          [ -z "$published" ] || { echo "::error::published besides the proxy: $published"; exit 1; }
+          echo "only the proxy publishes ports"
+
+      - name: Diagnostics (only when something failed)
+        if: failure()
+        run: |
+          docker ps -a --format 'table {{.Names}}\t{{.Status}}\t{{.Ports}}' || true
+          docker compose -f docker-compose.prod.yml logs --no-color --tail 150 || true
+          if [ -d "${ERP_DIR:-/nonexistent}" ]; then (cd "$ERP_DIR" && docker compose logs --no-color --tail 80) || true; ls -la "$ERP_DIR" "$ERP_DIR/nginx/conf.d" || true; fi
+          docker logs --tail 80 pebble 2>&1 || true
+          free -m || true; df -h / || true

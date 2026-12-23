@@ -1,4 +1,10 @@
-const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://localhost:4000/api/v1";
+// Every caller is a Server Component, so these requests leave the web
+// server, not the visitor's browser. API_INTERNAL_BASE_URL (read at
+// runtime, production only — see DEPLOY.md) lets them go straight to the
+// API over the private network instead of out through the public hostname
+// and back in. Unset: the public URL, as before.
+const API_BASE_URL =
+  process.env.API_INTERNAL_BASE_URL ?? process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://localhost:4000/api/v1";
 
 export type VerificationResultStatus =
   | "VALID"
@@ -17,6 +23,10 @@ export interface VerificationResult {
   subject?: Record<string, unknown>;
   data?: Record<string, unknown>;
   photos?: Array<{ id: string; originalFilename: string }>;
+  /** REVOKED only — when the laboratory withdrew it. Never a reason or
+   * who revoked it: the public page shows only that it was withdrawn,
+   * and when. See PublicVerifyService.recordAndBuild's REVOKED branch. */
+  revokedAt?: string;
 }
 
 /** Every call uses `cache: "no-store"` — the verification contract

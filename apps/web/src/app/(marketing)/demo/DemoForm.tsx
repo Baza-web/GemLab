@@ -66,8 +66,15 @@ export function DemoForm() {
     }
   }
 
-  /** On leaving a field: clear its error once fixed, or show one if something
-   * was typed that will not do. An untouched field is left alone. */
+  /** Clears a field's error as soon as it is fixed. Waiting until the person
+   * leaves the field would move the button just as they press it, and the
+   * press would be lost. */
+  function clearIfFixed(name: Field) {
+    if (errors[name] && !check(read())[name]) setErrors((current) => ({ ...current, [name]: undefined }));
+  }
+
+  /** On leaving a field: show an error if something was typed that will not
+   * do. An untouched field is left alone. */
   function recheck(name: Field) {
     const input = read();
     const message = check(input)[name];
@@ -96,6 +103,7 @@ export function DemoForm() {
     name,
     "aria-invalid": errors[name] ? true : undefined,
     "aria-describedby": errors[name] ? `${name}-error` : undefined,
+    onChange: () => clearIfFixed(name),
     onBlur: () => recheck(name),
   });
   const error = (name: Field) =>

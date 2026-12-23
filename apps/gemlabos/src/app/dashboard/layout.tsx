@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
+  CloudUpload,
   FileCheck2,
   Gem,
   Inbox,
@@ -11,16 +12,17 @@ import {
   LayoutDashboard,
   LogOut,
   Menu,
+  PackageCheck,
   PackageSearch,
   QrCode,
   Search,
+  Settings,
   Sparkles,
   Users,
   X,
 } from "lucide-react";
 import { clearToken, fetchMyLaboratory, getToken } from "../../lib/api";
 import type { Laboratory } from "../../lib/types";
-import "./shell-responsive.css";
 
 const NAV_ITEMS = [
   { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard, exact: true },
@@ -33,10 +35,13 @@ const NAV_ITEMS = [
   // more specific path (/dashboard/certificates/find) must come first or
   // the broader /dashboard/certificates entry would always win the match.
   { href: "/dashboard/certificates/find", label: "Find & Reprint", icon: Search, exact: false },
+  { href: "/dashboard/certificates/issued", label: "Issued Certificates", icon: PackageCheck, exact: false },
   { href: "/dashboard/certificates", label: "Issue Certificates", icon: FileCheck2, exact: false },
   { href: "/dashboard/qr-management", label: "QR Management", icon: QrCode, exact: false },
+  { href: "/dashboard/backups", label: "Backups", icon: CloudUpload, exact: false },
   { href: "/dashboard/partner-requests", label: "Partner requests", icon: Inbox, exact: false },
   { href: "/dashboard/partner-access", label: "Partner access", icon: KeyRound, exact: false },
+  { href: "/dashboard/settings", label: "Settings", icon: Settings, exact: false },
 ] as const;
 
 function initials(name: string): string {
@@ -118,8 +123,8 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
             <div className="gl-sidebar-brand-fallback">{laboratory ? initials(laboratory.name) : "GL"}</div>
           )}
           <div className="gl-sidebar-brand-text">
-            <div className="gl-sidebar-brand-name">{laboratory?.name ?? "GemlabOS"}</div>
-            <div className="gl-sidebar-brand-sub">GemlabOS</div>
+            <div className="gl-sidebar-brand-name">{laboratory?.name ?? "GemLog OS"}</div>
+            <div className="gl-sidebar-brand-sub">GemLog OS</div>
           </div>
         </div>
 
@@ -159,7 +164,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
             </button>
             <div>
               <div className="gl-topbar-title">{activeItem.label}</div>
-              <div className="gl-topbar-sub">{laboratory?.name ?? "GemlabOS"}</div>
+              <div className="gl-topbar-sub">{laboratory?.name ?? "GemLog OS"}</div>
             </div>
           </div>
           <div className="gl-badge gl-badge-neutral">{laboratory?.country ?? ""}</div>

@@ -14,6 +14,21 @@ export type CertificateStatus =
   | "REVOKED"
   | "CANCELLED";
 
+export type CertificateRevocationReasonCategory =
+  | "ISSUED_IN_ERROR"
+  | "DETAILS_INCORRECT"
+  | "STONE_ALTERED"
+  | "SUSPECTED_FRAUD"
+  | "OTHER";
+
+export const CERTIFICATE_REVOCATION_REASON_LABELS: Record<CertificateRevocationReasonCategory, string> = {
+  ISSUED_IN_ERROR: "Issued in error",
+  DETAILS_INCORRECT: "Details incorrect",
+  STONE_ALTERED: "Stone altered",
+  SUSPECTED_FRAUD: "Suspected fraud",
+  OTHER: "Other",
+};
+
 export const CERTIFICATE_TYPE_LABELS: Record<CertificateType, string> = {
   GEMSTONE_IDENTIFICATION: "Gemstone Identification Report",
   DIAMOND_GRADING: "Diamond Grading Report",
@@ -182,6 +197,17 @@ export interface CertificatePreviewSubject {
 export interface CertificatePreviewResponse {
   certificate: Certificate;
   subject: CertificatePreviewSubject | null;
+  /** The laboratory's own signature image, ISSUED certificates only
+   * (null for a DRAFT, or if this laboratory hasn't uploaded one yet —
+   * never another laboratory's image). */
+  signatureUrl: string | null;
+}
+
+export interface LaboratorySignature {
+  id: string;
+  url: string;
+  originalFilename: string;
+  createdAt: string;
 }
 
 /** The three selectable printed layouts for a `GEMSTONE_IDENTIFICATION`
@@ -252,6 +278,56 @@ export interface CertificatePrintHistory {
   count: number;
   lastPrintedAt: string | null;
   events: CertificatePrintEventSummary[];
+}
+
+/** The Issued Certificates list's own workflow stage — Issued and Printed
+ * are both derived server-side (from Certificate.issuedAt and
+ * CertificatePrintEvent respectively), Checked/Dispatched come from the
+ * append-only CertificateHandlingEvent log. Strictly forward-only: the
+ * backend rejects skipping or reversing a stage. */
+export type IssuedCertificateStage = "ISSUED" | "PRINTED" | "CHECKED" | "DISPATCHED";
+
+export const ISSUED_CERTIFICATE_STAGE_LABELS: Record<IssuedCertificateStage, string> = {
+  ISSUED: "Issued",
+  PRINTED: "Printed",
+  CHECKED: "Checked",
+  DISPATCHED: "Dispatched",
+};
+
+export type CertificateHandlingEventType = "CHECKED" | "DISPATCHED" | "PROBLEM_REPORTED";
+
+export interface CertificateHandlingEvent {
+  id: string;
+  type: CertificateHandlingEventType;
+  note: string | null;
+  createdAt: string;
+  user: { id: string; fullName: string } | null;
+}
+
+export interface IssuedCertificateRow {
+  id: string;
+  certificateNumber: string | null;
+  type: CertificateType;
+  status: CertificateStatus;
+  issuedAt: string | null;
+  subjectSummary: string;
+  printCount: number;
+  lastPrintedAt: string | null;
+  handlingEvents: CertificateHandlingEvent[];
+  stage: IssuedCertificateStage;
+  /** The newest PROBLEM_REPORTED event, when it's more recent than the
+   * newest CHECKED event (i.e. nobody has looked at the certificate again
+   * since) — independent of `stage`: a problem reported after DISPATCHED
+   * still shows here without the stage moving. Null once a Check closes it. */
+  openProblem: CertificateHandlingEvent | null;
+}
+
+export interface IssuedCertificateListResponse {
+  certificates: IssuedCertificateRow[];
+  /** True when the unfiltered (no search) list was capped at the newest
+   * 200 issued certificates — a search (`q`) is never capped. */
+  truncated: boolean;
+  total: number;
 }
 
 /* ---------- Partner API v1 (docs/partner-api.md) ---------- */

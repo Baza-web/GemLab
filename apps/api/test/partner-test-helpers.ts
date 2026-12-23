@@ -42,6 +42,7 @@ export const OWNER_PERMISSIONS = [
   "certificate:read",
   "certificate:create",
   "certificate:issue",
+  "certificate:revoke",
 ];
 
 export function newRunId(): string {

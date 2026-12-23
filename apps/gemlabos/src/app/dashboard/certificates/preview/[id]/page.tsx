@@ -422,6 +422,7 @@ export default function CertificatePreviewPage() {
             selectedLayouts={selectedLayouts}
             includeTerms={includeTerms}
             bleed={bleed}
+            signatureUrl={preview.signatureUrl ?? undefined}
             onCardFieldsOverflowing={setCardOverflowFields}
             onPhotoStatusChange={handlePhotoStatus}
             photoRetryToken={photoRetryToken}

@@ -35,8 +35,7 @@ export default function LoginPage() {
         </div>
         <h2>Run your laboratory from one console.</h2>
         <p>
-          GemlabOS is the internal operations home for GEM LABS staff — intake, registration, and certificate
-          issuance, all in one place.
+          GemLog OS is where laboratory staff receive stones, record their findings and issue certificates.
         </p>
 
         <div className="gl-login-feature">
@@ -66,7 +65,7 @@ export default function LoginPage() {
         <form onSubmit={handleSubmit} className="gl-login-card">
           <h1 style={{ marginTop: 0, marginBottom: "0.2rem", fontSize: "1.35rem" }}>Welcome back</h1>
           <p style={{ color: "var(--gl-fg-muted)", fontSize: "0.85rem", marginTop: 0, marginBottom: "1.75rem" }}>
-            Sign in to GemlabOS with your laboratory credentials.
+            Sign in to GemLog OS with your laboratory credentials.
           </p>
 
           <div className="gl-field">

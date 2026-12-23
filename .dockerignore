@@ -1,0 +1,45 @@
+# Build context for the three production images (docker-compose.prod.yml).
+# Everything not needed to *build* stays out: faster builds, and nothing
+# secret or host-specific can end up in an image layer.
+
+# dependencies and build output are always produced inside the image
+**/node_modules
+**/.next
+**/dist
+**/dist-prisma
+**/coverage
+**/*.tsbuildinfo
+
+# secrets and local configuration - never in an image
+.env
+.env.*
+!.env.example
+!.env.production.example
+**/.env
+**/.env.*
+
+# version control, CI, editor
+.git
+.github
+.vscode
+.idea
+**/.DS_Store
+
+# documentation, reference material, ad hoc agent output
+docs
+*.md
+.agent-screenshots
+.minio
+
+# deployment tooling that runs on the host, not in a container
+scripts
+deploy/nginx
+deploy/caddy
+deploy/erp
+deploy/ci
+docker-compose*.yml
+
+# tests are not part of a production image
+apps/api/test
+**/*.spec.ts
+**/*.e2e-spec.ts

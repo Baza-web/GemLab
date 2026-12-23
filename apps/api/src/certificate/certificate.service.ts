@@ -1,15 +1,19 @@
-import { BadRequestException, Injectable, NotFoundException } from "@nestjs/common";
+import { BadRequestException, ConflictException, Injectable, NotFoundException } from "@nestjs/common";
 import { plainToInstance } from "class-transformer";
 import { validate } from "class-validator";
-import { Certificate, CertificateStatus, Prisma } from "@prisma/client";
+import { Certificate, CertificateRevocationReasonCategory, CertificateStatus, Prisma } from "@prisma/client";
 import { PrismaService } from "../prisma/prisma.service";
 import { GemstoneService } from "../gemstone/gemstone.service";
 import { JewelleryService } from "../jewellery/jewellery.service";
 import { DocumentService } from "../document/document.service";
 import { withFreePrefix } from "../laboratory/number-prefix";
 import { SubscriptionService } from "../subscription/subscription.service";
+import { BackupQueueService } from "../drive-backup/backup-queue.service";
+import { LaboratorySignatureService } from "../laboratory/laboratory-signature.service";
 import { CERTIFICATE_DATA_DTO_BY_TYPE } from "./certificate-data-dto-map";
+import { normalizeManualCertificateNumber } from "./certificate-number";
 import { CreateCertificateDto } from "./dto/create-certificate.dto";
+import { IssueCertificateDto } from "./dto/issue-certificate.dto";
 import { generateQrToken } from "./qr-token";
 
 const MAX_ISSUE_ATTEMPTS = 5;
@@ -45,6 +49,8 @@ export class CertificateService {
     private readonly jewelleryService: JewelleryService,
     private readonly documentService: DocumentService,
     private readonly subscriptions: SubscriptionService,
+    private readonly backupQueue: BackupQueueService,
+    private readonly laboratorySignatureService: LaboratorySignatureService,
   ) {}
 
   async createDraft(laboratoryId: string, createdByUserId: string, dto: CreateCertificateDto) {
@@ -292,7 +298,19 @@ export class CertificateService {
       };
     }
 
-    return { certificate, subject };
+    // Signature only for an ISSUED certificate, never a DRAFT (a report
+    // isn't signed off until it's actually issued), and always the
+    // signature of the laboratory that owns THIS certificate (never a
+    // cross-tenant fallback) — getSignature already enforces that
+    // scoping. Named `signatureUrl` at the top level, not nested, so the
+    // parallel Drive-backup branch picks it up unchanged.
+    let signatureUrl: string | null = null;
+    if (certificate.status === CertificateStatus.ISSUED) {
+      const signature = await this.laboratorySignatureService.get(laboratoryId);
+      signatureUrl = signature?.url ?? null;
+    }
+
+    return { certificate, subject, signatureUrl };
   }
 
   /** Fresh signed URL per photo (docs/security-plan.md — never a raw
@@ -360,10 +378,45 @@ export class CertificateService {
     };
   }
 
-  async issue(laboratoryId: string, id: string, issuedByUserId: string) {
+  /**
+   * DRAFT -> ISSUED. The certificate number is either allocated from the
+   * laboratory's own sequence (the default, `dto.certificateNumber` absent
+   * or blank) or supplied by the issuing staff member ("or we put a
+   * number"). Either way the QrIdentifier is minted here, server-side, in
+   * the same transaction, and nowhere else (docs/qr-verification.md hard
+   * rule #1) — a manual number changes what the certificate is called,
+   * never how or when its QR comes to exist.
+   *
+   * A manual number:
+   *  - is normalised/validated by `normalizeManualCertificateNumber` (400);
+   *  - must not already belong to any certificate of any laboratory, since
+   *    `/verify/{certificateNumber}` resolves with no tenant context (409).
+   *    The pre-check below only exists to give the common case a friendly
+   *    answer; the `certificates.certificateNumber` unique constraint is
+   *    what actually decides a race, and a manual number is never retried
+   *    with a different value;
+   *  - does not touch `Laboratory.certificateSequence`, so the next
+   *    auto-generated number continues exactly where it would have;
+   *  - is permanent: the write is conditional on the row still being a
+   *    DRAFT, so a second (even concurrent) issue call can never replace
+   *    the number of an issued certificate.
+   */
+  async issue(laboratoryId: string, id: string, issuedByUserId: string, dto: IssueCertificateDto = {}) {
+    const manualNumber = normalizeManualCertificateNumber(dto.certificateNumber);
+
     const certificate = await this.findOneOrThrow(laboratoryId, id);
     if (certificate.status !== CertificateStatus.DRAFT) {
       throw new BadRequestException("Only a DRAFT certificate can be issued");
+    }
+
+    if (manualNumber) {
+      const existing = await this.prisma.certificate.findUnique({
+        where: { certificateNumber: manualNumber },
+        select: { id: true },
+      });
+      if (existing) {
+        throw this.certificateNumberInUse(manualNumber);
+      }
     }
 
     // Checked here so a refused request does not use up a certificate
@@ -372,14 +425,21 @@ export class CertificateService {
     await this.subscriptions.assertCanIssue(laboratoryId);
 
     for (let attempt = 1; attempt <= MAX_ISSUE_ATTEMPTS; attempt++) {
-      const certificateNumber = await this.nextCertificateNumber(laboratoryId);
+      const certificateNumber = manualNumber ?? (await this.nextCertificateNumber(laboratoryId));
       const qrCode = generateQrToken();
 
       try {
-        return await this.prisma.$transaction(async (tx) => {
+        const issued = await this.prisma.$transaction(async (tx) => {
+          // Locks the laboratory's allowance for this month first, so two
+          // people issuing at once cannot both take the last certificate.
           await this.subscriptions.reserveIssue(tx, laboratoryId);
-          await tx.certificate.update({
-            where: { id },
+
+          // Conditional on still being this laboratory's DRAFT: two issue
+          // calls racing on the same certificate cannot both allocate a
+          // number, and an issued certificate's number can never be
+          // overwritten.
+          const claimed = await tx.certificate.updateMany({
+            where: { id, laboratoryId, status: CertificateStatus.DRAFT },
             data: {
               status: CertificateStatus.ISSUED,
               certificateNumber,
@@ -387,18 +447,52 @@ export class CertificateService {
               issuedByUserId,
             },
           });
+          if (claimed.count !== 1) {
+            throw new BadRequestException("Only a DRAFT certificate can be issued");
+          }
           await tx.qrIdentifier.create({ data: { certificateId: id, qrCode } });
+          await tx.auditLog.create({
+            data: {
+              laboratoryId,
+              actorUserId: issuedByUserId,
+              action: "certificate.issue",
+              entityType: "Certificate",
+              entityId: id,
+              beforeData: { status: CertificateStatus.DRAFT, certificateNumber: null },
+              afterData: {
+                status: CertificateStatus.ISSUED,
+                certificateNumber,
+                certificateNumberSource: manualNumber ? "MANUAL" : "AUTO",
+              },
+            },
+          });
           return tx.certificate.findUniqueOrThrow({
             where: { id },
             include: { qrIdentifier: true },
           });
         });
+
+        // The transaction above has COMMITTED. Only now is the Google
+        // Drive backup queued — one outbox row, not awaited, and it cannot
+        // reject (BackupQueueService.enqueueAfterIssue swallows and logs):
+        // a Drive problem can neither fail nor slow down issuing
+        // (docs/drive-backup.md).
+        void this.backupQueue.enqueueAfterIssue(laboratoryId, id);
+
+        return issued;
       } catch (error) {
         // P2002: unique constraint violation on certificateNumber or qrCode.
-        // Astronomically unlikely (128-bit random token, lab-prefixed
-        // sequential number) but retried defensively with fresh values
-        // rather than assumed impossible.
         if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
+          if (manualNumber && !this.isQrCodeCollision(error)) {
+            // Someone else took this exact number between the pre-check
+            // and the write. Never retried with another value — the
+            // caller chose this number, so the caller chooses the next one.
+            throw this.certificateNumberInUse(manualNumber);
+          }
+          // Auto path: astronomically unlikely for the 128-bit random QR
+          // token; possible for the number only when an earlier manual
+          // number happens to equal the sequence's next value. Retried
+          // with fresh values (the sequence simply moves past it).
           continue;
         }
         throw error;
@@ -406,6 +500,18 @@ export class CertificateService {
     }
 
     throw new BadRequestException("Could not allocate a unique certificate number/QR code — please retry");
+  }
+
+  private certificateNumberInUse(certificateNumber: string): ConflictException {
+    return new ConflictException(
+      `Certificate number ${certificateNumber} is already in use. Choose another or leave blank to generate one.`,
+    );
+  }
+
+  private isQrCodeCollision(error: Prisma.PrismaClientKnownRequestError): boolean {
+    const target = error.meta?.target;
+    const fields = Array.isArray(target) ? target.map(String) : typeof target === "string" ? [target] : [];
+    return fields.some((field) => field.toLowerCase().includes("qrcode"));
   }
 
   /** Validates `rawData` against the DTO shape for `type`, stripping
@@ -457,5 +563,49 @@ export class CertificateService {
     const year = new Date().getUTCFullYear();
     const sequence = laboratory.certificateSequence.toString().padStart(6, "0");
     return `${prefix}-${year}-${sequence}`;
+  }
+
+  /**
+   * Revokes an ISSUED (or, if the amendment workflow is ever reachable,
+   * AMENDED) certificate — final and irreversible: the certificate's
+   * number and QR are never freed for reuse, the status transition to
+   * REVOKED is one-way (this method's own status guard rejects a second
+   * call, so there's no "un-revoke" path at all), and the audit record is
+   * append-only (a `CertificateRevocation` row is never updated, only
+   * created once — its `certificateId` unique constraint is the backstop
+   * against two concurrent revoke requests both succeeding, the same
+   * class of race the Issued Certificates list's dispatch-locking fixes
+   * for a different table). Every other read path — public verify, the
+   * preview/print watermark, the issued-certificates list, the Partner
+   * API — keys off `Certificate.status === REVOKED`, never this table
+   * directly, so nothing else needs to change for a revocation to take
+   * effect everywhere at once.
+   */
+  async revoke(
+    laboratoryId: string,
+    id: string,
+    revokedByUserId: string,
+    reasonCategory: CertificateRevocationReasonCategory,
+    reason: string,
+  ) {
+    const certificate = await this.findOneOrThrow(laboratoryId, id);
+    if (certificate.status !== CertificateStatus.ISSUED && certificate.status !== CertificateStatus.AMENDED) {
+      throw new BadRequestException("Only an ISSUED or AMENDED certificate can be revoked");
+    }
+
+    try {
+      return await this.prisma.$transaction(async (tx) => {
+        await tx.certificate.update({ where: { id }, data: { status: CertificateStatus.REVOKED } });
+        await tx.certificateRevocation.create({
+          data: { laboratoryId, certificateId: id, revokedByUserId, reasonCategory, reason },
+        });
+        return tx.certificate.findUniqueOrThrow({ where: { id }, include: { qrIdentifier: true } });
+      });
+    } catch (error) {
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
+        throw new BadRequestException("This certificate has already been revoked");
+      }
+      throw error;
+    }
   }
 }

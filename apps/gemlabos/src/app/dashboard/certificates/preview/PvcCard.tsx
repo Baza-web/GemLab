@@ -1,5 +1,8 @@
+"use client";
+
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { Certificate, CertificatePreviewPhoto, Laboratory } from "../../../../lib/types";
+import { RevokedWatermark } from "./RevokedWatermark";
 import { QrCode } from "../QrCode";
 import { getGemstoneComments, getGemstoneValue, getGemstoneWeight } from "./gemstoneFieldFormat";
 import { CARD_TERMS_CONDENSED, GRL_ASSETS, GRL_CONTACT, GRL_LAB_SIGNATORY, isGrlLaboratory } from "./grlBranding";
@@ -17,7 +20,7 @@ const CARD_FIELD_FONT_FLOOR_PT = 5.2;
  * and normal line-height. Wrapped text shrinks further, down to this
  * size, with a tighter line-height, specifically to make 2 lines fit in
  * that remaining space without the next row's label overlapping it. */
-const CARD_FIELD_WRAP_FONT_FLOOR_PT = 4.3;
+const CARD_FIELD_WRAP_FONT_FLOOR_PT = 3.9;
 const CARD_FIELD_WRAP_LINE_HEIGHT = 1.08;
 
 /** GRL's "PVC Card" — Version C ("Noir") of
@@ -117,8 +120,15 @@ function CardFieldCell({
         // against the label specifically, not the whole cell, since the
         // cell itself may be taller than 5mm by the time this runs (an
         // earlier field in the same row may already have grown it).
-        const labelEl = cell.querySelector("span");
-        const labelHeight = labelEl?.getBoundingClientRect().height ?? 0;
+        // clientHeight, not getBoundingClientRect() — the on-screen board
+        // is rendered inside a CSS `zoom`-scaled ancestor (.pvc-zoom),
+        // which getBoundingClientRect() reports in zoomed visual pixels
+        // but clientHeight/scrollHeight do NOT scale with; mixing the two
+        // here previously computed a near-zero "available" height (the
+        // actual root cause of every 2-line value being flagged as
+        // overflowing even when it visibly fit with room to spare).
+        const labelEl = cell.querySelector<HTMLElement>("span");
+        const labelHeight = labelEl?.clientHeight ?? 0;
         const availableHeight = cell.clientHeight - labelHeight;
 
         el.style.whiteSpace = "normal";
@@ -127,7 +137,12 @@ function CardFieldCell({
         for (; wrapSize >= CARD_FIELD_WRAP_FONT_FLOOR_PT - 0.001; wrapSize = Math.round((wrapSize - 0.1) * 10) / 10) {
           el.style.fontSize = `${wrapSize}pt`;
           el.style.lineHeight = `${CARD_FIELD_WRAP_LINE_HEIGHT}`;
-          if (el.scrollHeight <= availableHeight + 0.5) {
+          // A larger tolerance than the width check above — scrollHeight
+          // on wrapped text includes font-metric ascent/descent that can
+          // read a couple of px taller than what's visually needed even
+          // for an ordinary value with descenders (e.g. "step-cut
+          // rectangular"), which must not be flagged as overflow.
+          if (el.scrollHeight <= availableHeight + 2) {
             wrapOverflowed = false;
             break;
           }
@@ -272,6 +287,7 @@ function CardFront({
   onFieldResolved,
   onPhotoStatusChange,
   photoRetryToken,
+  revoked,
 }: {
   certificate: Certificate;
   laboratory: Laboratory | null;
@@ -284,6 +300,7 @@ function CardFront({
   onFieldResolved?: (label: string, fit: CardFieldFit) => void;
   onPhotoStatusChange?: (status: "loaded" | "error") => void;
   photoRetryToken?: number;
+  revoked?: boolean;
 }) {
   const data = certificate.data as Record<string, unknown>;
   const grl = isGrlLaboratory(laboratory);
@@ -293,6 +310,7 @@ function CardFront({
 
   return (
     <div className="pvc-side pvc-front">
+      {revoked && <RevokedWatermark size="card" />}
       <div className="pvc-bg" style={{ background: "#0e0e10" }} />
       <div className="pvc-leftpanel">
         <CardFracture />
@@ -345,8 +363,15 @@ function CardFront({
         ))}
       </div>
       {signatureUrl ? (
-        // eslint-disable-next-line @next/next/no-img-element -- signed S3 URL
-        <img className="pvc-sig" src={signatureUrl} alt="Gemmologist signature" />
+        <div
+          className="pvc-sig"
+          role="img"
+          aria-label="Gemmologist signature"
+          style={{
+            WebkitMaskImage: `url(${signatureUrl})`,
+            maskImage: `url(${signatureUrl})`,
+          }}
+        />
       ) : null}
       <div className="pvc-reverse pvc-serif">See reverse for terms and limitation.</div>
       <div className="pvc-sign">
@@ -363,10 +388,11 @@ function CardFront({
   );
 }
 
-function CardBack({ laboratory }: { laboratory: Laboratory | null }) {
+function CardBack({ laboratory, revoked }: { laboratory: Laboratory | null; revoked?: boolean }) {
   const grl = isGrlLaboratory(laboratory);
   return (
     <div className="pvc-side pvc-back">
+      {revoked && <RevokedWatermark size="card" />}
       <div className="pvc-bg" style={{ background: "#0e0e10" }} />
       <div className="pvc-redpanel">
         <CardFracture color="#d05e00" strokeWidth={1.5} opacity={1} />
@@ -413,6 +439,7 @@ export function PvcCard({
   onOverflowingFields,
   onPhotoStatusChange,
   photoRetryToken,
+  revoked,
 }: {
   certificate: Certificate;
   laboratory: Laboratory | null;
@@ -427,6 +454,7 @@ export function PvcCard({
   onOverflowingFields?: (labels: string[]) => void;
   onPhotoStatusChange?: (status: "loaded" | "error") => void;
   photoRetryToken?: number;
+  revoked?: boolean;
 }) {
   const pageW = bleed ? CARD_W_MM + 2 * BLEED_MM : CARD_W_MM;
   const pageH = bleed ? CARD_H_MM + 2 * BLEED_MM : CARD_H_MM;
@@ -480,6 +508,7 @@ export function PvcCard({
                 onFieldResolved={handleFieldResolved}
                 onPhotoStatusChange={onPhotoStatusChange}
                 photoRetryToken={photoRetryToken}
+                revoked={revoked}
               />
             </div>
           </div>
@@ -488,7 +517,7 @@ export function PvcCard({
           <div className="pvc-board-label">Back</div>
           <div className="pvc-zoom">
             <div className="pvc-side-clip">
-              <CardBack laboratory={laboratory} />
+              <CardBack laboratory={laboratory} revoked={revoked} />
             </div>
           </div>
         </div>
@@ -511,12 +540,13 @@ export function PvcCard({
               skipMeasure
               onPhotoStatusChange={onPhotoStatusChange}
               photoRetryToken={photoRetryToken}
+              revoked={revoked}
             />
           </div>
         </div>
         <div className="pvc-print-page pvc-print-page-last" style={{ width: `${pageW}mm`, height: `${pageH}mm` }}>
           <div className="pvc-print-offset" style={{ left: `${offset}mm`, top: `${offset}mm` }}>
-            <CardBack laboratory={laboratory} />
+            <CardBack laboratory={laboratory} revoked={revoked} />
           </div>
         </div>
       </div>

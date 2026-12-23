@@ -1,0 +1,507 @@
+/* Backups page (docs/drive-backup.md). Built from the existing gl-* theme
+ * tokens and components; everything here is page-scoped under .bk-page. */
+
+.bk-page :focus-visible,
+.bk-dialog :focus-visible {
+  outline: 2px solid var(--gl-accent-strong);
+  outline-offset: 2px;
+  border-radius: var(--gl-radius-sm);
+}
+
+/* Comfortable pointer/touch targets everywhere on this page. */
+.bk-page .gl-button,
+.bk-page .gl-button-secondary,
+.bk-dialog .gl-button,
+.bk-dialog .gl-button-secondary {
+  min-height: 44px;
+  touch-action: manipulation;
+}
+
+.bk-page .gl-button-secondary:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.bk-section {
+  margin-bottom: 1.5rem;
+}
+
+/* ---- notices (callback result, action feedback) ---- */
+
+.bk-notice {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.65rem;
+  padding: 0.85rem 1rem;
+  border-radius: var(--gl-radius-sm);
+  border: 1px solid var(--gl-border);
+  background: var(--gl-surface-2);
+  font-size: 0.9rem;
+  line-height: 1.5;
+  margin-bottom: 1.25rem;
+}
+
+.bk-notice svg {
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
+  margin-top: 0.12rem;
+}
+
+.bk-notice-success {
+  border-color: rgba(74, 222, 128, 0.4);
+  background: var(--gl-success-soft);
+}
+.bk-notice-success svg {
+  color: var(--gl-success);
+}
+
+.bk-notice-danger {
+  border-color: rgba(242, 122, 144, 0.45);
+  background: var(--gl-danger-soft);
+}
+.bk-notice-danger svg {
+  color: var(--gl-danger);
+}
+
+.bk-notice-warning {
+  border-color: rgba(240, 195, 94, 0.45);
+  background: var(--gl-warning-soft);
+}
+.bk-notice-warning svg {
+  color: var(--gl-warning);
+}
+
+.bk-notice p {
+  margin: 0;
+}
+
+.bk-notice-title {
+  font-weight: 700;
+}
+
+/* ---- connection card ---- */
+
+.bk-connection {
+  display: flex;
+  align-items: flex-start;
+  gap: 1rem;
+  flex-wrap: wrap;
+}
+
+.bk-connection-icon {
+  width: 44px;
+  height: 44px;
+  border-radius: var(--gl-radius-sm);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  background: var(--gl-surface-2);
+  border: 1px solid var(--gl-border);
+  color: var(--gl-fg-muted);
+}
+
+.bk-connection-icon svg {
+  width: 22px;
+  height: 22px;
+}
+
+.bk-connection-icon[data-tone="success"] {
+  background: var(--gl-success-soft);
+  border-color: rgba(74, 222, 128, 0.35);
+  color: var(--gl-success);
+}
+
+.bk-connection-icon[data-tone="warning"] {
+  background: var(--gl-warning-soft);
+  border-color: rgba(240, 195, 94, 0.4);
+  color: var(--gl-warning);
+}
+
+.bk-connection-body {
+  flex: 1 1 18rem;
+  min-width: 0;
+}
+
+.bk-connection-title {
+  font-size: 1.05rem;
+  font-weight: 700;
+  margin: 0 0 0.3rem;
+}
+
+.bk-connection-text {
+  color: var(--gl-fg-muted);
+  font-size: 0.9rem;
+  line-height: 1.55;
+  margin: 0 0 0.5rem;
+  max-width: 62ch;
+}
+
+.bk-connection-text strong {
+  color: var(--gl-fg);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.bk-connection-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+  margin-top: 0.9rem;
+}
+
+.bk-button-danger {
+  color: var(--gl-danger);
+  border-color: rgba(242, 122, 144, 0.45);
+}
+
+.bk-button-danger:hover:not(:disabled) {
+  border-color: var(--gl-danger);
+  background: var(--gl-danger-soft);
+}
+
+/* ---- summary ---- */
+
+.bk-page .gl-stat-grid {
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  margin-bottom: 1.5rem;
+}
+
+.bk-page .gl-stat-card:hover {
+  transform: none;
+  border-color: var(--gl-border);
+}
+
+.bk-stat-icon[data-tone="success"] {
+  background: var(--gl-success-soft);
+  color: var(--gl-success);
+}
+
+.bk-stat-icon[data-tone="info"] {
+  background: var(--gl-info-soft);
+  color: var(--gl-info);
+}
+
+.bk-stat-icon[data-tone="danger"] {
+  background: var(--gl-danger-soft);
+  color: var(--gl-danger);
+}
+
+.bk-stat-icon[data-tone="neutral"] {
+  background: var(--gl-surface-2);
+  color: var(--gl-fg-muted);
+}
+
+/* ---- list header + progress ---- */
+
+.bk-list-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.75rem 1rem;
+  margin-bottom: 1rem;
+}
+
+.bk-list-header .gl-card-title {
+  margin: 0;
+}
+
+.bk-list-hint {
+  color: var(--gl-fg-muted);
+  font-size: 0.85rem;
+  margin: 0.25rem 0 0;
+}
+
+.bk-progress {
+  margin-bottom: 1rem;
+}
+
+.bk-progress-label {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.88rem;
+  margin: 0 0 0.45rem;
+}
+
+.bk-progress-label svg {
+  width: 16px;
+  height: 16px;
+  color: var(--gl-info);
+}
+
+.bk-progress-track {
+  height: 8px;
+  border-radius: 999px;
+  background: var(--gl-surface-2);
+  border: 1px solid var(--gl-border);
+  overflow: hidden;
+}
+
+.bk-progress-bar {
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, var(--gl-accent), var(--gl-accent-strong));
+  transform-origin: left center;
+  transition: transform 0.4s ease;
+}
+
+.bk-spin {
+  animation: bk-spin 1s linear infinite;
+}
+
+@keyframes bk-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* ---- status pill: icon + words, never colour alone ---- */
+
+.bk-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.28rem 0.7rem;
+  border-radius: 999px;
+  font-size: 0.8rem;
+  font-weight: 700;
+  white-space: nowrap;
+  background: var(--gl-surface-2);
+  color: var(--gl-fg);
+  border: 1px solid var(--gl-border);
+}
+
+.bk-status svg {
+  width: 15px;
+  height: 15px;
+  flex-shrink: 0;
+}
+
+.bk-status[data-tone="success"] {
+  background: var(--gl-success-soft);
+  border-color: rgba(74, 222, 128, 0.35);
+  color: var(--gl-success);
+}
+
+.bk-status[data-tone="warning"] {
+  background: var(--gl-warning-soft);
+  border-color: rgba(240, 195, 94, 0.4);
+  color: var(--gl-warning);
+}
+
+.bk-status[data-tone="danger"] {
+  background: var(--gl-danger-soft);
+  border-color: rgba(242, 122, 144, 0.45);
+  color: var(--gl-danger);
+}
+
+.bk-status[data-tone="info"] {
+  background: var(--gl-info-soft);
+  border-color: rgba(111, 179, 242, 0.4);
+  color: var(--gl-info);
+}
+
+/* ---- table ---- */
+
+.bk-table th {
+  /* globals.css uses --gl-fg-faint here, which is below 4.5:1 on this
+     background; the muted tone passes. */
+  color: var(--gl-fg-muted);
+}
+
+.bk-table td {
+  vertical-align: top;
+}
+
+.bk-number {
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.bk-number a {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+}
+
+.bk-number a svg {
+  width: 13px;
+  height: 13px;
+}
+
+.bk-muted {
+  color: var(--gl-fg-muted);
+}
+
+.bk-detail {
+  font-size: 0.84rem;
+  line-height: 1.5;
+  max-width: 44ch;
+  overflow-wrap: anywhere;
+}
+
+.bk-detail-danger {
+  color: var(--gl-danger);
+}
+
+.bk-detail-warning {
+  color: var(--gl-warning);
+}
+
+.bk-row-action {
+  white-space: nowrap;
+}
+
+/* Small screens: each certificate becomes a labelled card instead of a
+   table row that has to be scrolled sideways. */
+@media (max-width: 760px) {
+  .bk-table-wrap {
+    border: none;
+    overflow: visible;
+  }
+
+  .bk-table,
+  .bk-table tbody,
+  .bk-table tr,
+  .bk-table td {
+    display: block;
+    width: 100%;
+  }
+
+  .bk-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .bk-table tr {
+    border: 1px solid var(--gl-border);
+    border-radius: var(--gl-radius-sm);
+    background: var(--gl-bg-elevated);
+    padding: 0.4rem 0;
+    margin-bottom: 0.75rem;
+  }
+
+  .bk-table tbody tr:hover {
+    background: var(--gl-bg-elevated);
+  }
+
+  .bk-table td {
+    border-bottom: none;
+    padding: 0.4rem 0.9rem;
+    display: grid;
+    grid-template-columns: 7.2rem minmax(0, 1fr);
+    gap: 0.6rem;
+    align-items: start;
+  }
+
+  .bk-table td::before {
+    content: attr(data-label);
+    color: var(--gl-fg-muted);
+    font-size: 0.76rem;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    padding-top: 0.15rem;
+  }
+
+  .bk-table td.bk-row-action {
+    display: block;
+    padding-top: 0.6rem;
+  }
+
+  .bk-table td.bk-row-action::before {
+    content: none;
+  }
+
+  .bk-table td.bk-row-action:empty {
+    display: none;
+  }
+
+  .bk-table td.bk-row-action .gl-button-secondary {
+    width: 100%;
+  }
+
+  .bk-detail {
+    max-width: none;
+  }
+
+  .bk-status {
+    white-space: normal;
+    border-radius: var(--gl-radius-sm);
+  }
+
+  .bk-list-header > .gl-button {
+    width: 100%;
+  }
+
+  .bk-connection-actions > * {
+    flex: 1 1 100%;
+  }
+}
+
+/* ---- confirm dialog (native <dialog>: focus is trapped, Esc closes) ---- */
+
+.bk-dialog {
+  border: 1px solid var(--gl-border);
+  border-radius: var(--gl-radius);
+  background: var(--gl-surface);
+  color: var(--gl-fg);
+  padding: 1.5rem;
+  width: min(30rem, calc(100vw - 2rem));
+  box-shadow: var(--gl-shadow-lg);
+}
+
+.bk-dialog::backdrop {
+  background: rgba(4, 7, 12, 0.72);
+}
+
+.bk-dialog h2 {
+  font-size: 1.1rem;
+  margin: 0 0 0.6rem;
+}
+
+.bk-dialog p {
+  color: var(--gl-fg-muted);
+  font-size: 0.92rem;
+  line-height: 1.55;
+  margin: 0 0 0.6rem;
+}
+
+.bk-dialog ul {
+  color: var(--gl-fg-muted);
+  font-size: 0.92rem;
+  line-height: 1.55;
+  margin: 0 0 0.6rem;
+  padding-left: 1.2rem;
+}
+
+.bk-dialog-actions {
+  display: flex;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+  margin-top: 1.25rem;
+}
+
+@media (max-width: 480px) {
+  .bk-dialog-actions > * {
+    flex: 1 1 100%;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bk-spin {
+    animation: none;
+  }
+  .bk-progress-bar {
+    transition: none;
+  }
+}
