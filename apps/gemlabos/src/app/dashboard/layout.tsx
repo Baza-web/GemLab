@@ -10,6 +10,7 @@ import {
   LogOut,
   PackageSearch,
   QrCode,
+  Search,
   Sparkles,
   Users,
 } from "lucide-react";
@@ -22,6 +23,11 @@ const NAV_ITEMS = [
   { href: "/dashboard/gemstones", label: "Gemstones", icon: Gem, exact: false },
   { href: "/dashboard/jewellery", label: "Jewellery", icon: Sparkles, exact: false },
   { href: "/dashboard/customers", label: "Customers", icon: Users, exact: false },
+  // Listed before "Issue Certificates" on purpose: the active-item lookup
+  // below is a `.find()` over this array using `pathname.startsWith`, so a
+  // more specific path (/dashboard/certificates/find) must come first or
+  // the broader /dashboard/certificates entry would always win the match.
+  { href: "/dashboard/certificates/find", label: "Find & Reprint", icon: Search, exact: false },
   { href: "/dashboard/certificates", label: "Issue Certificates", icon: FileCheck2, exact: false },
   { href: "/dashboard/qr-management", label: "QR Management", icon: QrCode, exact: false },
 ] as const;

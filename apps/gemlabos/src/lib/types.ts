@@ -216,3 +216,39 @@ export interface Laboratory {
   primaryColor?: string | null;
   country: string;
 }
+
+/** Backs the "Find & Reprint" screen — one row per matched certificate,
+ * deliberately lighter than `Certificate` (no photos, no raw `data`):
+ * a search result list only ever needs enough to recognise the right
+ * certificate and open it. */
+export interface CertificateSearchResult {
+  id: string;
+  certificateNumber: string | null;
+  type: CertificateType;
+  status: CertificateStatus;
+  issuedAt: string | null;
+  createdAt: string;
+  subjectSummary: string;
+}
+
+export interface CertificateSearchResponse {
+  exactMatch: CertificateSearchResult | null;
+  matches: CertificateSearchResult[];
+}
+
+/** One row of a certificate's print history ("Printed N times · last on
+ * <date> by <name>") — shown on both the Find & Reprint result and the
+ * Preview screen's header for an ISSUED certificate. */
+export interface CertificatePrintEventSummary {
+  id: string;
+  layouts: string[];
+  includedTerms: boolean;
+  createdAt: string;
+  userName: string;
+}
+
+export interface CertificatePrintHistory {
+  count: number;
+  lastPrintedAt: string | null;
+  events: CertificatePrintEventSummary[];
+}

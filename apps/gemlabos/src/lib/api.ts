@@ -9,6 +9,9 @@ import type {
   Laboratory,
   Sample,
 } from "./types";
+// Added for Find & Reprint (appended, not merged into the import block
+// above, to avoid colliding with a parallel edit to that same block).
+import type { CertificatePrintHistory, CertificateSearchResponse } from "./types";
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_GEMLABOS_API_BASE_URL ?? "http://localhost:4000/api/v1";
 const TOKEN_STORAGE_KEY = "gemlabos.accessToken";
@@ -184,4 +187,31 @@ export function fetchCertificateVerificationStats(id: string): Promise<Certifica
  * (before issuance) as well as an ISSUED one. */
 export function fetchCertificatePreview(id: string): Promise<CertificatePreviewResponse> {
   return authFetch<CertificatePreviewResponse>(`/certificates/${id}/preview`);
+}
+
+/** Backs the "Find & Reprint" screen — tenant-scoped, case-insensitive
+ * substring search over the certificate number and reference number.
+ * `q` must be at least 3 characters (enforced server-side too). */
+export function searchCertificates(q: string): Promise<CertificateSearchResponse> {
+  return authFetch<CertificateSearchResponse>(`/certificates/search?q=${encodeURIComponent(q)}`);
+}
+
+/** Logged by the Preview screen right before it opens the print dialog on
+ * an ISSUED certificate — best-effort; a failed call must not block
+ * printing (the caller catches/logs, never surfaces this to the user). */
+export function recordCertificatePrintEvent(
+  id: string,
+  input: { layouts: string[]; includedTerms: boolean },
+): Promise<void> {
+  return authFetch<void>(`/certificates/${id}/print-events`, {
+    method: "POST",
+    body: JSON.stringify(input),
+  });
+}
+
+/** "Printed N times · last on <date> by <name>" — shown on both Find &
+ * Reprint's result view and the Preview screen's header for an ISSUED
+ * certificate. */
+export function fetchCertificatePrintHistory(id: string): Promise<CertificatePrintHistory> {
+  return authFetch<CertificatePrintHistory>(`/certificates/${id}/print-events`);
 }

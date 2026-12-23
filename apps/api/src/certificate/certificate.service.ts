@@ -12,6 +12,21 @@ import { generateQrToken } from "./qr-token";
 
 const MAX_ISSUE_ATTEMPTS = 5;
 
+/** Row shape of the raw `search()` query — kept minimal (no photos, no
+ * signed URLs) since this only ever feeds a results list, never a full
+ * preview. */
+interface CertificateSearchRow {
+  id: string;
+  certificateNumber: string | null;
+  type: Certificate["type"];
+  status: CertificateStatus;
+  data: Prisma.JsonValue;
+  issuedAt: Date | null;
+  gemstoneId: string | null;
+  jewelleryItemId: string | null;
+  createdAt: Date;
+}
+
 /**
  * Same tenant-scoping convention as every business module
  * (docs/tenant-isolation.md): laboratoryId always comes from the
@@ -75,6 +90,97 @@ export class CertificateService {
       ...certificate,
       scanCount: scanCounts.get(certificate.id) ?? 0,
     }));
+  }
+
+  /**
+   * Backs the GemlabOS "Find & Reprint" screen (lost-certificate recovery):
+   * a tenant-scoped, case-insensitive substring search over
+   * `certificateNumber` and the free-text `data.referenceNumber`, capped to
+   * 20 results. Parameterised (tagged-template `$queryRaw`, never a
+   * string-built query) because Prisma's JSON-field filters don't support
+   * case-insensitive `string_contains` on Postgres. Only a certificate that
+   * has actually been issued (and so has a certificateNumber — DRAFT/
+   * PENDING_APPROVAL never do) is searchable here; REVOKED/SUPERSEDED ones
+   * still show up, just flagged specially by the frontend using `status`.
+   * Scoped to `laboratoryId` the same as every other method here, so a
+   * number belonging to another lab simply never appears in the rows —
+   * indistinguishable from a number that doesn't exist anywhere, with no
+   * separate error path that could leak which is true.
+   */
+  async search(laboratoryId: string, rawQuery: string) {
+    const q = rawQuery.trim();
+    if (q.length < 3) {
+      throw new BadRequestException("Search text must be at least 3 characters");
+    }
+    if (q.length > 40) {
+      throw new BadRequestException("Search text must be at most 40 characters");
+    }
+
+    const pattern = `%${q}%`;
+    const rows = await this.prisma.$queryRaw<CertificateSearchRow[]>`
+      SELECT id, "certificateNumber", type, status, data, "issuedAt", "gemstoneId", "jewelleryItemId", "createdAt"
+      FROM certificates
+      WHERE "laboratoryId" = ${laboratoryId}
+        AND "certificateNumber" IS NOT NULL
+        AND ("certificateNumber" ILIKE ${pattern} OR (data ->> 'referenceNumber') ILIKE ${pattern})
+      ORDER BY "createdAt" DESC
+      LIMIT 20
+    `;
+
+    const matches = await this.enrichSearchRows(laboratoryId, rows);
+    const exactMatch =
+      matches.find((row) => row.certificateNumber?.toLowerCase() === q.toLowerCase()) ?? null;
+
+    return { exactMatch, matches };
+  }
+
+  /** Attaches "<variety> · <weight>" (gemstone) or the jewellery
+   * description to each search row, batched (one extra query per subject
+   * kind, not N+1) — the same subject-summary need `getPreview` already
+   * has, just lighter (no photos, no signed URLs; a search result list
+   * doesn't show a photo). */
+  private async enrichSearchRows(laboratoryId: string, rows: CertificateSearchRow[]) {
+    const gemstoneIds = rows.map((r) => r.gemstoneId).filter((id): id is string => Boolean(id));
+    const jewelleryIds = rows.map((r) => r.jewelleryItemId).filter((id): id is string => Boolean(id));
+
+    const [gemstones, jewelleryItems] = await Promise.all([
+      gemstoneIds.length > 0
+        ? this.prisma.gemstone.findMany({
+            where: { id: { in: gemstoneIds }, laboratoryId },
+            select: { id: true, variety: true, species: true, weightCarats: true },
+          })
+        : [],
+      jewelleryIds.length > 0
+        ? this.prisma.jewelleryItem.findMany({
+            where: { id: { in: jewelleryIds }, laboratoryId },
+            select: { id: true, description: true },
+          })
+        : [],
+    ]);
+    const gemstoneById = new Map(gemstones.map((g) => [g.id, g]));
+    const jewelleryById = new Map(jewelleryItems.map((j) => [j.id, j]));
+
+    return rows.map((row) => {
+      let subjectSummary = "—";
+      if (row.gemstoneId) {
+        const gemstone = gemstoneById.get(row.gemstoneId);
+        if (gemstone) {
+          const name = gemstone.variety || gemstone.species;
+          subjectSummary = gemstone.weightCarats != null ? `${name} · ${gemstone.weightCarats} ct` : name;
+        }
+      } else if (row.jewelleryItemId) {
+        subjectSummary = jewelleryById.get(row.jewelleryItemId)?.description ?? "—";
+      }
+      return {
+        id: row.id,
+        certificateNumber: row.certificateNumber,
+        type: row.type,
+        status: row.status,
+        issuedAt: row.issuedAt,
+        createdAt: row.createdAt,
+        subjectSummary,
+      };
+    });
   }
 
   async findOneOrThrow(laboratoryId: string, id: string) {
@@ -195,6 +301,55 @@ export class CertificateService {
         return { id: photo.id, url, originalFilename: photo.originalFilename };
       }),
     );
+  }
+
+  /**
+   * Records one print event (the Preview screen's Print button, ISSUED
+   * certificates only — DRAFT prints are not logged, there's nothing to
+   * dispute yet). `findOneOrThrow` 404s a cross-tenant id before anything
+   * is written, so laboratoryId/userId here always come from the session,
+   * never the request body (the controller doesn't even accept them as
+   * body fields). A failed write must not block printing — the controller
+   * catches and swallows this, logging to console only.
+   */
+  async recordPrintEvent(
+    laboratoryId: string,
+    certificateId: string,
+    userId: string,
+    layouts: string[],
+    includedTerms: boolean,
+  ) {
+    const certificate = await this.findOneOrThrow(laboratoryId, certificateId);
+    if (certificate.status !== CertificateStatus.ISSUED) {
+      throw new BadRequestException("Only an ISSUED certificate's prints are logged");
+    }
+    return this.prisma.certificatePrintEvent.create({
+      data: { laboratoryId, certificateId, userId, layouts, includedTerms },
+    });
+  }
+
+  /** Print history for one certificate — "Printed N times · last on <date>
+   * by <name>" plus the expandable list, shown on Find & Reprint's result
+   * view and the preview page header. Tenant-scoped via `findOneOrThrow`
+   * the same as every other per-certificate read here. */
+  async getPrintHistory(laboratoryId: string, certificateId: string) {
+    await this.findOneOrThrow(laboratoryId, certificateId);
+    const events = await this.prisma.certificatePrintEvent.findMany({
+      where: { laboratoryId, certificateId },
+      orderBy: { createdAt: "desc" },
+      include: { user: { select: { id: true, fullName: true } } },
+    });
+    return {
+      count: events.length,
+      lastPrintedAt: events[0]?.createdAt ?? null,
+      events: events.map((e) => ({
+        id: e.id,
+        layouts: e.layouts,
+        includedTerms: e.includedTerms,
+        createdAt: e.createdAt,
+        userName: e.user?.fullName ?? "—",
+      })),
+    };
   }
 
   async issue(laboratoryId: string, id: string, issuedByUserId: string) {

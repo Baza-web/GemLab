@@ -7,6 +7,7 @@ import { PermissionGuard } from "../auth/guards/permission.guard";
 import { TenantJwtPayload } from "../auth/types";
 import { CertificateService } from "./certificate.service";
 import { CreateCertificateDto } from "./dto/create-certificate.dto";
+import { RecordPrintEventDto } from "./dto/record-print-event.dto";
 
 @UseGuards(JwtTenantAuthGuard, PermissionGuard)
 @Controller("certificates")
@@ -23,6 +24,15 @@ export class CertificateController {
   @RequirePermission("certificate:read")
   findAll(@CurrentUser() user: TenantJwtPayload, @Query("status") status?: CertificateStatus) {
     return this.certificateService.findAll(user.laboratoryId, status);
+  }
+
+  /** Backs the GemlabOS "Find & Reprint" screen — same `certificate:read`
+   * permission as every other read route here. Registered before `:id` so
+   * Nest's route matching doesn't treat "search" as an `:id` value. */
+  @Get("search")
+  @RequirePermission("certificate:read")
+  search(@CurrentUser() user: TenantJwtPayload, @Query("q") q?: string) {
+    return this.certificateService.search(user.laboratoryId, q ?? "");
   }
 
   @Get(":id")
@@ -53,5 +63,31 @@ export class CertificateController {
   @RequirePermission("certificate:issue")
   issue(@CurrentUser() user: TenantJwtPayload, @Param("id") id: string) {
     return this.certificateService.issue(user.laboratoryId, id, user.sub);
+  }
+
+  /** Logged by the Preview screen right before it opens the print dialog
+   * on an ISSUED certificate. laboratoryId/userId always come from the
+   * session (never the body) — the DTO below only accepts `layouts` and
+   * `includedTerms`. */
+  @Post(":id/print-events")
+  @RequirePermission("certificate:read")
+  recordPrintEvent(
+    @CurrentUser() user: TenantJwtPayload,
+    @Param("id") id: string,
+    @Body() body: RecordPrintEventDto,
+  ) {
+    return this.certificateService.recordPrintEvent(
+      user.laboratoryId,
+      id,
+      user.sub,
+      body.layouts,
+      body.includedTerms,
+    );
+  }
+
+  @Get(":id/print-events")
+  @RequirePermission("certificate:read")
+  printHistory(@CurrentUser() user: TenantJwtPayload, @Param("id") id: string) {
+    return this.certificateService.getPrintHistory(user.laboratoryId, id);
   }
 }
