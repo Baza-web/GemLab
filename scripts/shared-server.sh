@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Connects GEM LABS to the Baza ERP's nginx on a server they share
-# (DEPLOY.md, steps 2 and 6-8). The ERP's nginx already owns ports 80/443
+# (DEPLOY.md, steps 3, 5 and 7-9). The ERP's nginx already owns ports 80/443
 # and its certbot already issues certificates; GemLab adds three hostnames
 # to it and nothing else.
 #
@@ -15,6 +15,9 @@
 # Safety rules this script keeps, because the ERP is a live system:
 #   - it never edits a file the ERP's git repository tracks (it adds
 #     docker-compose.override.yml and nginx/conf.d/gemlab.conf, both untracked);
+#   - it never restarts or re-creates the ERP's nginx container: the extra
+#     network is attached to the running container, and configuration
+#     changes are applied with a reload (which drops no connection);
 #   - every nginx change is tested with `nginx -t` BEFORE nginx is told to
 #     use it, and put back automatically if the test fails - nginx keeps
 #     running on its old configuration throughout;
@@ -106,7 +109,7 @@ cmd_check() {
   elif [ $((avail + swap_free)) -ge 3000 ]; then
     ok "enough with swap (builds will be slower; that is fine)"
   elif [ "$avail" -ge 1500 ]; then
-    warn "tight: enough to RUN GemLab, not to BUILD it safely next to the ERP. Add 4 GB of swap first (DEPLOY.md, step 2), then run this check again."
+    warn "tight: enough to RUN GemLab, not to BUILD it safely next to the ERP. Add 4 GB of swap first (DEPLOY.md, step 3), then run this check again."
     soft=1
   else
     warn "not enough: less than 1.5 GB available. Enlarge the server (recommended: 8 GB RAM in total for ERP + GemLab) before installing."
@@ -190,7 +193,9 @@ cmd_connect_nginx() {
     die "$override already exists and was not written by this script. Merge the 'nginx.networks' and 'networks' sections shown in DEPLOY.md > 'If the ERP already has a compose override' into it by hand. Nothing was changed."
   fi
 
-  local tmp had_override=0
+  erp_nginx_running || die "The ERP's nginx is not running. Start the ERP first (cd $ERP_DIR && docker compose up -d), then run this again. Nothing was changed."
+  local tmp had_override=0 container_before
+  container_before="$(erp ps -q nginx | head -n 1)"
   tmp="$(mktemp "$ERP_DIR/.gemlab-override.XXXXXX")"
   write_override "$tmp"
   # Validate the merged result before it can affect anything.
@@ -198,29 +203,32 @@ cmd_connect_nginx() {
     rm -f "$tmp"
     die "The override did not validate against the ERP's compose file. Nothing was changed."
   fi
-  if [ -f "$override" ]; then had_override=1; cp "$override" "$override.previous"; fi
+  if [ -f "$override" ]; then had_override=1; fi
   if [ "$had_override" = 1 ] && cmp -s "$tmp" "$override" && erp_nginx_on_edge; then
-    rm -f "$tmp" "$override.previous"
+    rm -f "$tmp"
     ok "already in place and nginx is already on '$EDGE_NETWORK' - nothing to do"
     return 0
   fi
+
+  step "Attaching the ERP's running nginx to '$EDGE_NETWORK' (live: nginx is NOT restarted)"
+  # Hostnames may have changed since an earlier run: re-attach with the current ones.
+  if erp_nginx_on_edge; then docker network disconnect "$EDGE_NETWORK" "$container_before"; fi
+  if ! docker network connect --alias "$WEB_HOST" --alias "$GEMLABOS_HOST" --alias "$API_HOST" "$EDGE_NETWORK" "$container_before"; then
+    rm -f "$tmp"
+    die "Docker could not attach nginx to '$EDGE_NETWORK' (message above). Nothing else was changed and nginx was not restarted."
+  fi
+  ok "attached"
+
+  # The override makes the attachment permanent: without it, the next time
+  # the ERP's nginx container is re-created it would come back without it.
   mv "$tmp" "$override"
   chmod 644 "$override"
-  ok "written (the ERP's own docker-compose.yml is untouched)"
-
-  step "Recreating ONLY the ERP's nginx container (the ERP's site blinks for a few seconds)"
-  if ! erp up -d --no-deps nginx; then
-    warn "Docker could not recreate nginx with the override - putting things back."
-    if [ "$had_override" = 1 ]; then mv "$override.previous" "$override"; else rm -f "$override"; fi
-    erp up -d --no-deps nginx || true
-    die "The override was removed again and nginx restarted as it was. Check the ERP's site now; see DEPLOY.md > Troubleshooting."
-  fi
-  rm -f "$override.previous"
+  ok "wrote $override so the attachment survives ERP updates (the ERP's own docker-compose.yml is untouched)"
 
   step "Checks"
-  sleep 2
   erp_nginx_running || die "The ERP's nginx is not running! Undo with:  $0 disconnect   and look at:  (cd $ERP_DIR && docker compose logs --tail 30 nginx)"
-  ok "the ERP's nginx is running"
+  [ "$(erp ps -q nginx | head -n 1)" = "$container_before" ] || die "Unexpected: the nginx container changed during this step."
+  ok "the ERP's nginx is running and was not restarted"
   erp_nginx_on_edge || die "nginx is running but not attached to '$EDGE_NETWORK'."
   ok "nginx is attached to '$EDGE_NETWORK'"
   # nginx -t looks up the ERP app's address: it only passes while nginx is
@@ -429,11 +437,14 @@ cmd_disconnect() {
     fi
   else ok "no GemLab nginx config was installed"; fi
 
-  step "Detaching the ERP's nginx from '$EDGE_NETWORK'"
+  step "Detaching the ERP's nginx from '$EDGE_NETWORK' (live: nginx is NOT restarted)"
+  if erp_nginx_running && erp_nginx_on_edge; then
+    docker network disconnect "$EDGE_NETWORK" "$(erp ps -q nginx | head -n 1)"
+    ok "detached"
+  else ok "nginx was not attached"; fi
   if [ -f "$override" ] && grep -qF "$OVERRIDE_MARK" "$override"; then
     rm -f "$override"
-    erp up -d --no-deps nginx
-    ok "override removed and nginx recreated as the ERP's own compose file defines it"
+    ok "override removed (the next time the ERP re-creates its nginx container it is exactly the ERP's own definition again)"
   elif [ -f "$override" ]; then
     warn "$override was not written by this script - left alone. Remove the $EDGE_NETWORK lines from it by hand."
   else ok "no override was present"; fi

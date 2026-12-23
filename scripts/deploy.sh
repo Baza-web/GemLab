@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Builds and (re)starts GEM LABS - used for the first install and for every
-# update (DEPLOY.md, steps 5 and "Updating").
+# update (DEPLOY.md, step 6 and "Updating").
 #
 #   ./scripts/deploy.sh              build what is in this folder and start it
 #   git pull && ./scripts/deploy.sh  update to the newest version

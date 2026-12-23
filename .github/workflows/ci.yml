@@ -167,13 +167,26 @@ jobs:
         run: |
           set -euo pipefail
           ./scripts/shared-server.sh check
+          nginx_before="$(cd "$ERP_DIR" && docker inspect -f '{{.Id}} {{.State.StartedAt}}' "$(docker compose ps -q nginx)")"
           ./scripts/shared-server.sh connect-nginx
           deploy/ci/erp-check.sh "$ERP_DIR" "$ERP_CERT" "after connect-nginx"
+          # Attached live: the ERP's nginx is the same container and was never restarted.
+          test "$nginx_before" = "$(cd "$ERP_DIR" && docker inspect -f '{{.Id}} {{.State.StartedAt}}' "$(docker compose ps -q nginx)")"
           ./scripts/shared-server.sh connect-nginx | tee "$RUNNER_TEMP/connect-again.txt"
           grep -q "nothing to do" "$RUNNER_TEMP/connect-again.txt"
           # The ERP's tracked compose file was not edited.
           cmp deploy/ci/erp-standin/docker-compose.yml "$ERP_DIR/docker-compose.yml"
           ./scripts/shared-server.sh status
+
+      - name: Third-party images can be pulled (database, Redis, file storage)
+        run: |
+          if ! docker compose -f docker-compose.prod.yml pull -q postgres redis minio minio-init; then
+            echo "::error::a pinned third-party image could not be pulled"
+            image="$(docker compose -f docker-compose.prod.yml config --format json | jq -r '.services.minio.image')"
+            echo "Newest tags published for ${image%%:*}:"
+            skopeo list-tags "docker://${image%%:*}" | jq -r '.Tags[]' | sort | tail -n 8 || true
+            exit 1
+          fi
 
       - name: Build the three images and start GEM LABS (scripts/deploy.sh, as on the server)
         run: ./scripts/deploy.sh
@@ -335,6 +348,12 @@ jobs:
           dc up -d --no-build
           for i in $(seq 1 60); do ./scripts/smoke-test.sh health >/dev/null 2>&1 && break; sleep 3; done
           ./scripts/smoke-test.sh health
+          # What a later ERP update does: compose re-creates nginx. The override
+          # file must bring it back attached to GEM LABS, with the ERP intact.
+          (cd "$ERP_DIR" && docker compose up -d --force-recreate nginx)
+          for i in $(seq 1 30); do curl -fsS --cacert "$ERP_CERT" https://erp.test/ >/dev/null 2>&1 && break; sleep 1; done
+          deploy/ci/erp-check.sh "$ERP_DIR" "$ERP_CERT" "nginx re-created by compose with the override"
+          ./scripts/smoke-test.sh health
 
       - name: "Backups: back up, destroy every volume, restore, and the certificate still verifies"
         run: |
@@ -393,7 +412,9 @@ jobs:
       - name: "Shared server: disconnect puts the ERP back exactly as it was"
         run: |
           set -euo pipefail
+          nginx_before="$(cd "$ERP_DIR" && docker inspect -f '{{.Id}} {{.State.StartedAt}}' "$(docker compose ps -q nginx)")"
           ./scripts/shared-server.sh disconnect
+          test "$nginx_before" = "$(cd "$ERP_DIR" && docker inspect -f '{{.Id}} {{.State.StartedAt}}' "$(docker compose ps -q nginx)")"
           test ! -e "$ERP_DIR/docker-compose.override.yml"
           test ! -e "$ERP_DIR/nginx/conf.d/gemlab.conf"
           for i in $(seq 1 30); do curl -fsS --cacert "$ERP_CERT" https://erp.test/ >/dev/null 2>&1 && break; sleep 1; done

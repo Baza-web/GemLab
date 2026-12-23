@@ -118,7 +118,9 @@ services:
   # API's own least-privilege storage user, then exits. Safe to re-run; it
   # runs on every `up`. The API never holds MinIO's root credentials.
   minio-init:
-    image: ${MINIO_MC_IMAGE:-quay.io/minio/mc:RELEASE.2025-08-13T08-35-41Z}
+    # The server image ships the `mc` client too, so the set-up job (and the
+    # backup/restore scripts, which reuse this service) need no second image.
+    image: ${MINIO_IMAGE:-quay.io/minio/minio:RELEASE.2025-09-07T16-13-09Z}
     restart: "no"
     <<: *hardening
     depends_on:
