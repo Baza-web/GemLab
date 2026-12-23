@@ -61,6 +61,24 @@ expect_status() {  # description, expected, curl args...
   if [ "$got" = "$expected" ]; then pass "$description ($got)"; else fail "$description: expected HTTP $expected, got $got"; fi
 }
 
+# The address on its own shows the sales pages (SALES_SITE_ENABLED=true) or,
+# while those are hidden, sends people to the certificate check on this same
+# address. A redirect anywhere else - an internal host name, plain http - fails.
+expect_home_page() {
+  local got target
+  got="$(status_of "$WEB_URL/")"
+  case "$got" in
+    200) pass "public home page (200, sales pages are on)" ;;
+    307|308)
+      target="$(c -o /dev/null -w '%{redirect_url}' "$WEB_URL/" 2>/dev/null || true)"
+      if [ "$target" = "$WEB_URL/verify" ]; then pass "public home page goes to the certificate check ($got)"
+      else fail "public home page: redirects to '$target', expected $WEB_URL/verify"; fi
+      expect_status "sales pages are hidden" 404 "$WEB_URL/pricing"
+      ;;
+    *) fail "public home page: expected HTTP 200, or a redirect to /verify, got $got" ;;
+  esac
+}
+
 expect_header() {  # description, url, header-name, expected-substring
   local headers
   headers="$(c -I "$2" 2>/dev/null | tr -d '\r' || true)"
@@ -80,7 +98,7 @@ run_health() {
   body="$(c "$API_URL/api/v1/health" 2>/dev/null || true)"
   if [ "$(printf '%s' "$body" | jq -r '.status' 2>/dev/null || true)" = "ok" ]; then pass "API health reports ok"
   else fail "API health: unexpected answer from $API_URL/api/v1/health: ${body:0:200}"; fi
-  expect_status "public home page" 200 "$WEB_URL/"
+  expect_home_page
   expect_status "public verification search page" 200 "$WEB_URL/verify"
   expect_status "GemlabOS login page" 200 "$GEMLABOS_URL/login"
   expect_status "API host serves nothing outside /api and the file bucket" 404 "$API_URL/"
