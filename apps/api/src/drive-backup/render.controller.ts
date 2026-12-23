@@ -43,6 +43,13 @@ export class RenderController {
       throw new NotFoundException("Certificate not found");
     }
 
+    // The whole preview payload is passed on, not a hand-picked subset:
+    // whatever the staff Preview receives for an issued certificate —
+    // including short-lived signed URLs for private images such as photos
+    // or a signature — reaches the render page too, so the PDF cannot
+    // differ from what staff print. The render token authorises this one
+    // response; the private images themselves are opened by the signed
+    // URLs inside it, exactly as in the staff Preview.
     const laboratory = await this.laboratoryService.findPublicProfile(laboratoryId);
     return { ...preview, laboratory };
   }

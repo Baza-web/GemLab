@@ -156,3 +156,29 @@ the matrix above is the target shape they are built against.
   system with API access to this tenant's future data) in a way a
   read-only audit trail viewer does not need. See `apps/api/prisma/seed.ts`
   for the exact grants, which are the source of truth alongside this doc.
+
+## Google Drive backup additions
+
+- `driveBackup:manage` — connect or reconnect the laboratory's Google
+  Drive (`POST /api/v1/drive-backup/connect`), disconnect it
+  (`DELETE /api/v1/drive-backup/connection`), queue every missing
+  certificate (`POST /api/v1/drive-backup/backup-all`) and retry one
+  (`POST /api/v1/drive-backup/certificates/:certificateId/retry`). Granted
+  to **Laboratory Owner only** — deliberately *not* to Laboratory Admin,
+  unlike every other permission so far: connecting a Drive stores a live
+  credential to an outside account and decides where a copy of every
+  certificate the laboratory issues is sent. The seed therefore keeps it
+  out of the list Laboratory Admin receives wholesale
+  (`apps/api/prisma/seed.ts`). The OAuth callback
+  (`GET /api/v1/drive-backup/oauth/callback`) carries no staff token — a
+  browser redirect cannot — and is authorised by its signed, single-use
+  `state`, which is bound to the laboratory and user who started it; that
+  user's `driveBackup:manage` is checked again when the callback arrives.
+- Seeing backup status (`GET /api/v1/drive-backup/status`,
+  `GET /api/v1/drive-backup/certificates`) needs no new permission: it is
+  `certificate:read` — whoever may view certificates may see whether they
+  are backed up. The responses never contain the Google token, Drive file
+  ids or checksums.
+- `GET /api/v1/render/certificates/:id` is not a staff endpoint and has no
+  permission: it accepts only the 60-second render token the backup worker
+  mints for one certificate (docs/drive-backup.md, "PDF copies").
