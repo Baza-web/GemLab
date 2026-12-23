@@ -1,6 +1,19 @@
-import { json } from "express";
 import type { NextFunction, Request, RequestHandler, Response } from "express";
 import { partnerErrorBody } from "./partner-exception.filter";
+
+/**
+ * Express itself is not a direct dependency of this package: it is installed
+ * as a dependency of @nestjs/platform-express, and with pnpm's strict
+ * node_modules a plain `import ... from "express"` only resolves under the
+ * test runner, not in the built server. So it is resolved from where it is
+ * actually installed — the same copy Nest's HTTP adapter uses.
+ */
+function loadExpressJsonParser(): typeof import("express").json {
+  const platformExpressEntry = require.resolve("@nestjs/platform-express");
+  const expressEntry = require.resolve("express", { paths: [platformExpressEntry] });
+  // eslint-disable-next-line @typescript-eslint/no-require-imports -- resolved path, see above
+  return (require(expressEntry) as typeof import("express")).json;
+}
 
 /** docs/partner-api.md "Limits": request bodies ≤ 64 KB. */
 export const PARTNER_BODY_LIMIT_BYTES = 64 * 1024;
@@ -20,7 +33,7 @@ export const PARTNER_API_MOUNT_PATH = "/api/v1/partner";
  * than falling through to Express's HTML error page.
  */
 export function partnerJsonBodyParser(): RequestHandler {
-  const parse = json({ limit: PARTNER_BODY_LIMIT_BYTES });
+  const parse = loadExpressJsonParser()({ limit: PARTNER_BODY_LIMIT_BYTES });
 
   return (req: Request, res: Response, next: NextFunction) => {
     parse(req, res, (error?: unknown) => {
