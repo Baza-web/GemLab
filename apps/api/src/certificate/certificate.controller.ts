@@ -31,6 +31,15 @@ export class CertificateController {
     return this.certificateService.findOneOrThrow(user.laboratoryId, id);
   }
 
+  /** Backs the GemlabOS "QR Management" detail/analytics page — same
+   * `certificate:read` permission as every other read route here, no new
+   * permission invented for it. */
+  @Get(":id/verification-events")
+  @RequirePermission("certificate:read")
+  verificationEvents(@CurrentUser() user: TenantJwtPayload, @Param("id") id: string) {
+    return this.certificateService.getVerificationStats(user.laboratoryId, id);
+  }
+
   @Post(":id/issue")
   @RequirePermission("certificate:issue")
   issue(@CurrentUser() user: TenantJwtPayload, @Param("id") id: string) {

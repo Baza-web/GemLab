@@ -180,6 +180,7 @@ describe("Certificate module (e2e)", () => {
   });
 
   let draftId: string;
+  let issuedQrCode: string;
 
   it("creates a DRAFT certificate linked to a gemstone, stripping unknown data fields", async () => {
     const res = await request(app.getHttpServer())
@@ -275,6 +276,7 @@ describe("Certificate module (e2e)", () => {
     expect(res.body.issuedAt).toBeTruthy();
     expect(res.body.qrIdentifier).toBeTruthy();
     expect(isValidQrTokenFormat(res.body.qrIdentifier.qrCode)).toBe(true);
+    issuedQrCode = res.body.qrIdentifier.qrCode;
   });
 
   it("rejects issuing a certificate that is already ISSUED", async () => {
@@ -282,5 +284,72 @@ describe("Certificate module (e2e)", () => {
       .post(`/api/v1/certificates/${draftId}/issue`)
       .set("Authorization", `Bearer ${tokenA}`);
     expect(res.status).toBe(400);
+  });
+
+  /**
+   * "QR Management" (apps/gemlabos) — scanCount on the list endpoint and
+   * the dedicated verification-events endpoint behind it. See
+   * docs/qr-verification.md: every public verify lookup writes a
+   * VerificationEvent, which these two endpoints surface to staff without
+   * ever exposing the hashed IP.
+   */
+  describe("verification-events / scanCount (QR Management)", () => {
+    it("reports zero scanCount for every certificate before any public lookup", async () => {
+      const res = await request(app.getHttpServer())
+        .get("/api/v1/certificates")
+        .set("Authorization", `Bearer ${tokenA}`);
+      expect(res.status).toBe(200);
+      for (const certificate of res.body) {
+        expect(certificate.scanCount).toBe(0);
+      }
+    });
+
+    it("returns zero stats and no events for an issued certificate with no scans yet", async () => {
+      const res = await request(app.getHttpServer())
+        .get(`/api/v1/certificates/${draftId}/verification-events`)
+        .set("Authorization", `Bearer ${tokenA}`);
+      expect(res.status).toBe(200);
+      expect(res.body.certificate.id).toBe(draftId);
+      expect(res.body.totalScans).toBe(0);
+      expect(res.body.last7DaysScans).toBe(0);
+      expect(res.body.events).toEqual([]);
+    });
+
+    it("counts a real public QR lookup as a scan, without ever exposing ipHash/userAgent", async () => {
+      const lookup = await request(app.getHttpServer()).get(`/api/v1/public/verify/qr/${issuedQrCode}`);
+      expect(lookup.status).toBe(200);
+
+      const res = await request(app.getHttpServer())
+        .get(`/api/v1/certificates/${draftId}/verification-events`)
+        .set("Authorization", `Bearer ${tokenA}`);
+      expect(res.status).toBe(200);
+      expect(res.body.totalScans).toBe(1);
+      expect(res.body.last7DaysScans).toBe(1);
+      expect(res.body.events).toHaveLength(1);
+      expect(res.body.events[0]).toEqual({
+        id: expect.any(String),
+        lookupType: "QR_CODE",
+        resultStatus: "VALID",
+        createdAt: expect.any(String),
+      });
+
+      const list = await request(app.getHttpServer())
+        .get("/api/v1/certificates")
+        .set("Authorization", `Bearer ${tokenA}`);
+      const listed = list.body.find((c: { id: string }) => c.id === draftId);
+      expect(listed.scanCount).toBe(1);
+    });
+
+    it("returns 404 (not 403) when Lab B requests Lab A's verification-events", async () => {
+      const res = await request(app.getHttpServer())
+        .get(`/api/v1/certificates/${draftId}/verification-events`)
+        .set("Authorization", `Bearer ${tokenB}`);
+      expect(res.status).toBe(404);
+    });
+
+    it("rejects an unauthenticated verification-events request", async () => {
+      const res = await request(app.getHttpServer()).get(`/api/v1/certificates/${draftId}/verification-events`);
+      expect(res.status).toBe(401);
+    });
   });
 });

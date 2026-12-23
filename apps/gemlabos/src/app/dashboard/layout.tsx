@@ -9,6 +9,7 @@ import {
   LayoutDashboard,
   LogOut,
   PackageSearch,
+  QrCode,
   Sparkles,
   Users,
 } from "lucide-react";
@@ -22,6 +23,7 @@ const NAV_ITEMS = [
   { href: "/dashboard/jewellery", label: "Jewellery", icon: Sparkles, exact: false },
   { href: "/dashboard/customers", label: "Customers", icon: Users, exact: false },
   { href: "/dashboard/certificates", label: "Issue Certificates", icon: FileCheck2, exact: false },
+  { href: "/dashboard/qr-management", label: "QR Management", icon: QrCode, exact: false },
 ] as const;
 
 function initials(name: string): string {

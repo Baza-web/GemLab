@@ -1,6 +1,7 @@
 import type {
   Certificate,
   CertificateType,
+  CertificateVerificationStats,
   Customer,
   Gemstone,
   JewelleryItem,
@@ -167,4 +168,13 @@ export function createCertificateDraft(input: {
 
 export function issueCertificate(id: string): Promise<Certificate> {
   return authFetch<Certificate>(`/certificates/${id}/issue`, { method: "POST" });
+}
+
+export function fetchCertificate(id: string): Promise<Certificate> {
+  return authFetch<Certificate>(`/certificates/${id}`);
+}
+
+/** Backs the "QR Management" per-certificate detail/analytics page. */
+export function fetchCertificateVerificationStats(id: string): Promise<CertificateVerificationStats> {
+  return authFetch<CertificateVerificationStats>(`/certificates/${id}/verification-events`);
 }

@@ -77,7 +77,12 @@ internal notes, raw instrument data, employee personal details (§25).
 
 Every lookup (success or not-found) writes a `VerificationEvent` (IP hash,
 timestamp, certificate number queried, result) for abuse monitoring —
-analytics only, never exposed publicly.
+analytics only, never exposed publicly. These events are surfaced
+internally to laboratory staff via GemlabOS's "QR Management" page
+(per-certificate total scans, scans in the last 7 days, and a timestamped
+log of recent lookups) — the `ipHash` and `userAgent` fields are never
+included in that surface either; they remain abuse-monitoring-only, not a
+trade/staff-facing feature.
 
 ## Digital signature (independent of QR)
 

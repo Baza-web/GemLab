@@ -137,6 +137,26 @@ export interface Certificate {
   issuedAt: string | null;
   qrIdentifier: QrIdentifier | null;
   createdAt: string;
+  /** Total public verification lookups ever recorded against this
+   * certificate's QR/certificate number — see "QR Management". Always 0
+   * for a DRAFT certificate (no QrIdentifier exists yet to scan). */
+  scanCount?: number;
+}
+
+export type VerificationLookupType = "CERTIFICATE_NUMBER" | "QR_CODE";
+
+export interface VerificationEventSummary {
+  id: string;
+  lookupType: VerificationLookupType;
+  resultStatus: string;
+  createdAt: string;
+}
+
+export interface CertificateVerificationStats {
+  certificate: Certificate;
+  totalScans: number;
+  last7DaysScans: number;
+  events: VerificationEventSummary[];
 }
 
 export function certificateBadgeClass(status: CertificateStatus): string {

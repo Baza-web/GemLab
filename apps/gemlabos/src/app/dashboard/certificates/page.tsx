@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { Check, CircleCheck, Clock, Copy, FileCheck2, FileX2, Stamp } from "lucide-react";
+import Link from "next/link";
+import { Check, CircleCheck, Clock, Copy, FileCheck2, FileX2, QrCode as QrCodeIcon, Stamp } from "lucide-react";
 import {
   ApiError,
   createCertificateDraft,
@@ -280,8 +281,15 @@ export default function CertificatesPage() {
                               {verifyUrl}
                             </a>
                           </div>
-                          <div style={{ marginTop: "0.5rem" }}>
+                          <div style={{ marginTop: "0.5rem", display: "flex", gap: "0.5rem", flexWrap: "wrap" }}>
                             <CopyLinkButton url={verifyUrl} />
+                            <Link
+                              href={`/dashboard/qr-management/${c.id}`}
+                              className="gl-button-secondary gl-button-sm"
+                            >
+                              <QrCodeIcon />
+                              View QR &amp; scans
+                            </Link>
                           </div>
                         </div>
                       )}

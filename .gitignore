@@ -8,6 +8,7 @@ coverage/
 
 # env
 .env
+.env.local
 .env.*.local
 
 # logs
@@ -25,3 +26,6 @@ apps/api/prisma/migrations/dev.db*
 
 # local storage emulation
 .minio/
+
+# ad hoc agent-generated screenshots (not build artifacts, never committed)
+.agent-screenshots/

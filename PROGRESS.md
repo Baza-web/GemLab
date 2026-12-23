@@ -639,6 +639,92 @@ both responses are byte-for-byte identical).
       endpoint for them to gate.
 - [ ] Resume Phases 5–10 per `docs/roadmap.md`.
 
+## Status: QR Management (GemlabOS) (complete)
+
+A dedicated "QR Management" surface inside `apps/gemlabos`, the internal
+staff app, surfacing analytics over data that already existed: a
+`QrIdentifier` is created automatically, server-side, the moment a
+`Certificate` is issued (`docs/qr-verification.md` — never created
+manually, never reassigned), and every public verify lookup already wrote
+a `VerificationEvent` row. Nothing new is created here — this is a thin
+read/analytics layer over that existing data, plus small "View QR" links
+from the existing Certificates page.
+
+### Done
+- [x] New `GET /api/v1/certificates/:id/verification-events` route
+      (`apps/api/src/certificate/certificate.controller.ts`), gated by the
+      same `certificate:read` permission as every other certificate read
+      route — no new permission invented. Returns the certificate, total
+      scan count, scans in the last 7 days, and the most recent 50 scan
+      events (`id`, `lookupType`, `resultStatus`, `createdAt` only —
+      `VerificationEvent.ipHash`/`userAgent` are never selected; the IP is
+      stored hashed for abuse monitoring only per `docs/qr-verification.md`
+      and is never a staff-facing field).
+- [x] `CertificateService.findAll` now attaches a `scanCount` per
+      certificate (one grouped `verificationEvent.groupBy` query, not
+      N+1), used by the new QR Management list page.
+- [x] `apps/gemlabos` nav: new "QR Management" entry
+      (`src/app/dashboard/layout.tsx`), same tier as the existing
+      "Issue Certificates" entry — no new RBAC gate invented, relies on
+      the API's existing `certificate:read` guard exactly as the
+      Certificates page already does.
+- [x] `src/app/dashboard/qr-management/page.tsx`: lists every certificate
+      that has a QR (i.e. has ever been issued — includes AMENDED/
+      REVOKED/SUPERSEDED/CANCELLED, not just currently-ISSUED, since the
+      QR keeps resolving for all of those per `docs/qr-verification.md`),
+      with certificate number, type, status, verify URL and total scan
+      count, linking to a detail page per row.
+- [x] `src/app/dashboard/qr-management/[id]/page.tsx`: per-certificate
+      detail/analytics page — full-size QR (reusing the existing
+      `certificates/QrCode.tsx` component unchanged), verify URL, a
+      "Print this QR code" button (`window.print()` plus a new
+      `@media print` block in `globals.css` that hides the sidebar/topbar
+      and chrome, same simple approach as the BazaWeb feature this is
+      modeled on), three stat tiles (Total scans / Last 7 days / Issued
+      date), and a "Recent scans" table (timestamp + lookup type + result
+      status — deliberately no IP column, raw or hashed).
+- [x] `src/app/dashboard/certificates/page.tsx`: each issued certificate
+      row now also has a "View QR & scans" link into the new detail page
+      — the correct re-reading of the original "create URL/create scan"
+      ask: since the QR and verify URL already exist automatically at
+      issuance, this is a *view* link, not a creation trigger.
+- [x] `apps/gemlabos/src/lib/api.ts` / `types.ts`: `fetchCertificate`,
+      `fetchCertificateVerificationStats`, `Certificate.scanCount`,
+      `VerificationEventSummary`, `CertificateVerificationStats`.
+
+### Test evidence
+- `apps/api/test/certificate.e2e-spec.ts`: 5 new tests (18/18 in this
+  file) — `scanCount` is 0 for every certificate before any lookup; the
+  verification-events route returns zero stats/no events for a freshly-
+  issued certificate; a **real** public `GET /api/v1/public/verify/qr/:code`
+  call is counted (`totalScans`/`last7DaysScans` both become 1, the event
+  shape is exactly `{id, lookupType, resultStatus, createdAt}` — no
+  `ipHash`/`userAgent` field at all) and also bumps `scanCount` on the list
+  endpoint; Lab B requesting Lab A's verification-events gets 404 (not
+  403), same tenant-isolation convention as every other route in this
+  file; an unauthenticated request gets 401.
+- Full e2e suite (`apps/api/test/*.e2e-spec.ts`, real Postgres 16 + a real
+  S3-compatible store): **137/137 passing** (132 pre-existing + 5 new).
+  Unit suite: **5/5 passing**, unchanged.
+- `pnpm -r typecheck`, `pnpm -r lint`, `pnpm -r build` all clean across all
+  4 workspace packages. No schema change, so no migration was needed for
+  this feature (`VerificationEvent`/`QrIdentifier`/`Certificate` already
+  existed) — confirmed by inspection, not assumed.
+- Live, end-to-end against the real seeded GRL tenant: issued two real
+  certificates via the running API, hit the real public verify endpoint
+  against one of them, then drove the actual GemlabOS dev server with
+  Playwright — logged in as `owner@grl.lk`, confirmed the QR Management
+  list page shows the correct per-certificate scan counts and the
+  dedicated detail page shows the matching QR image, verify URL, stat
+  tiles and a populated "Recent scans" row with no IP column, before and
+  after screenshots saved under `.agent-screenshots/` (gitignored, not
+  committed).
+
+### Next up
+- [ ] Nothing deferred — this was a self-contained, already-scoped
+      increment (no new submission/business-logic endpoints were in
+      scope).
+
 ## Environments
 
 | Environment | Status |
