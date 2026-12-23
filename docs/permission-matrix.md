@@ -151,3 +151,44 @@ the matrix above is the target shape they are built against.
   system with API access to this tenant's future data) in a way a
   read-only audit trail viewer does not need. See `apps/api/prisma/seed.ts`
   for the exact grants, which are the source of truth alongside this doc.
+
+## Partner API v1 additions
+
+The laboratory's side of a certification request sent by a partner system
+(GemlabOS "Partner requests", `/api/v1/partner-submissions` —
+`docs/partner-api.md`).
+
+- `partnerSubmission:read` — see the queue of partner requests and each
+  request's detail, including the partner's declared (unverified) details
+  and links to the sample and certificates.
+- `partnerSubmission:manage` — accept a request (which registers or links
+  a sample) or reject it with a reason the partner will read.
+
+| Role | `partnerSubmission:read` | `partnerSubmission:manage` |
+|---|---|---|
+| Laboratory Owner, Laboratory Admin | yes | yes |
+| Reception Officer | yes | yes |
+| Laboratory Assistant | yes | yes |
+| Laboratory Manager | yes | no |
+| Every other built-in role | no | no |
+
+Accepting and rejecting are intake decisions — is the item here, is it
+something this laboratory certifies — so they sit with the roles that
+already register samples, not with the testing or approval roles. The
+Laboratory Manager can watch the queue without acting on it.
+
+`partnerSubmission:manage` is not a way around the intake permissions:
+accepting registers real intake records, so the same user must also hold
+`sample:create`, and `gemstone:create`, `jewellery:create` or
+`custody:create` for each optional thing the accept registers. A request
+without them is refused with a 403 that names the missing permission, and
+nothing is created.
+
+Partner credentials themselves are unchanged from Phase 0
+(`partnerCredential:create` / `partnerCredential:read`, Owner and Admin
+only). What is new is that issuing takes a `scopes` list — see
+`docs/partner-api.md` "Scopes".
+
+There is still no permission that maps to the partner key itself: a
+partner key is not a user and holds scopes, not permissions. It can never
+reach a staff route, and a staff token can never reach `/api/v1/partner/*`.
