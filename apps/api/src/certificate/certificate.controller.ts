@@ -7,6 +7,7 @@ import { PermissionGuard } from "../auth/guards/permission.guard";
 import { TenantJwtPayload } from "../auth/types";
 import { CertificateService } from "./certificate.service";
 import { CreateCertificateDto } from "./dto/create-certificate.dto";
+import { IssueCertificateDto } from "./dto/issue-certificate.dto";
 
 @UseGuards(JwtTenantAuthGuard, PermissionGuard)
 @Controller("certificates")
@@ -49,9 +50,12 @@ export class CertificateController {
     return this.certificateService.getPreview(user.laboratoryId, id);
   }
 
+  /** `certificateNumber` in the body is optional — absent/blank keeps the
+   * automatic numbering. Supplying one is part of issuing, so it sits
+   * behind the same `certificate:issue` permission, not a new one. */
   @Post(":id/issue")
   @RequirePermission("certificate:issue")
-  issue(@CurrentUser() user: TenantJwtPayload, @Param("id") id: string) {
-    return this.certificateService.issue(user.laboratoryId, id, user.sub);
+  issue(@CurrentUser() user: TenantJwtPayload, @Param("id") id: string, @Body() dto: IssueCertificateDto) {
+    return this.certificateService.issue(user.laboratoryId, id, user.sub, dto);
   }
 }

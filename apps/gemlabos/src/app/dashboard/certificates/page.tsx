@@ -9,7 +9,6 @@ import {
   fetchCertificates,
   fetchGemstones,
   fetchJewelleryItems,
-  issueCertificate,
 } from "../../../lib/api";
 import {
   CERTIFICATE_FIELDS_BY_TYPE,
@@ -20,6 +19,7 @@ import {
   type Gemstone,
   type JewelleryItem,
 } from "../../../lib/types";
+import { IssueCertificateControl } from "./IssueCertificateControl";
 import { QrCode } from "./QrCode";
 
 const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000";
@@ -66,7 +66,6 @@ export default function CertificatesPage() {
 
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
-  const [issuingId, setIssuingId] = useState<string | null>(null);
 
   const fieldSpecs = useMemo(() => CERTIFICATE_FIELDS_BY_TYPE[type], [type]);
 
@@ -125,19 +124,6 @@ export default function CertificatesPage() {
       setError(err instanceof ApiError ? err.message : "Failed to save certificate draft");
     } finally {
       setSubmitting(false);
-    }
-  }
-
-  async function handleIssue(id: string) {
-    setError(null);
-    setIssuingId(id);
-    try {
-      await issueCertificate(id);
-      await refresh();
-    } catch (err) {
-      setError(err instanceof ApiError ? err.message : "Failed to issue certificate");
-    } finally {
-      setIssuingId(null);
     }
   }
 
@@ -264,16 +250,9 @@ export default function CertificatesPage() {
                         {c.certificateNumber ?? "Not yet issued"}
                       </p>
 
+                      {c.status === "DRAFT" && <IssueCertificateControl certificateId={c.id} onIssued={refresh} />}
+
                       <div style={{ display: "flex", gap: "0.5rem", flexWrap: "wrap", marginBottom: "0.4rem" }}>
-                        {c.status === "DRAFT" && (
-                          <button
-                            className="gl-button gl-button-sm"
-                            onClick={() => handleIssue(c.id)}
-                            disabled={issuingId === c.id}
-                          >
-                            {issuingId === c.id ? "Issuing…" : "Issue certificate"}
-                          </button>
-                        )}
                         <Link
                           href={`/dashboard/certificates/preview/${c.id}`}
                           className="gl-button-secondary gl-button-sm"

@@ -86,6 +86,11 @@ the matrix above is the target shape they are built against.
   stand-in until the real ApprovalModule ships. `certificate:read` alone
   is additionally granted to Laboratory Manager, Customer Service, and
   Read-Only.
+  Supplying a **manual certificate number** at issue (optional
+  `certificateNumber` on `POST /certificates/:id/issue`,
+  `docs/certificate-engine.md` "Numbering") is part of the same
+  `certificate:issue` action — no separate permission exists for it, so a
+  role that cannot issue cannot choose a number either.
   The public verification endpoints (`/api/v1/public/verify/*`) require no
   permission at all — they are intentionally unauthenticated, per
   `docs/qr-verification.md`.

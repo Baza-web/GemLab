@@ -1,4 +1,4 @@
-import { BadRequestException, Injectable, NotFoundException } from "@nestjs/common";
+import { BadRequestException, ConflictException, Injectable, NotFoundException } from "@nestjs/common";
 import { plainToInstance } from "class-transformer";
 import { validate } from "class-validator";
 import { Certificate, CertificateStatus, Prisma } from "@prisma/client";
@@ -7,7 +7,9 @@ import { GemstoneService } from "../gemstone/gemstone.service";
 import { JewelleryService } from "../jewellery/jewellery.service";
 import { DocumentService } from "../document/document.service";
 import { CERTIFICATE_DATA_DTO_BY_TYPE } from "./certificate-data-dto-map";
+import { normalizeManualCertificateNumber } from "./certificate-number";
 import { CreateCertificateDto } from "./dto/create-certificate.dto";
+import { IssueCertificateDto } from "./dto/issue-certificate.dto";
 import { generateQrToken } from "./qr-token";
 
 const MAX_ISSUE_ATTEMPTS = 5;
@@ -197,20 +199,59 @@ export class CertificateService {
     );
   }
 
-  async issue(laboratoryId: string, id: string, issuedByUserId: string) {
+  /**
+   * DRAFT -> ISSUED. The certificate number is either allocated from the
+   * laboratory's own sequence (the default, `dto.certificateNumber` absent
+   * or blank) or supplied by the issuing staff member ("or we put a
+   * number"). Either way the QrIdentifier is minted here, server-side, in
+   * the same transaction, and nowhere else (docs/qr-verification.md hard
+   * rule #1) — a manual number changes what the certificate is called,
+   * never how or when its QR comes to exist.
+   *
+   * A manual number:
+   *  - is normalised/validated by `normalizeManualCertificateNumber` (400);
+   *  - must not already belong to any certificate of any laboratory, since
+   *    `/verify/{certificateNumber}` resolves with no tenant context (409).
+   *    The pre-check below only exists to give the common case a friendly
+   *    answer; the `certificates.certificateNumber` unique constraint is
+   *    what actually decides a race, and a manual number is never retried
+   *    with a different value;
+   *  - does not touch `Laboratory.certificateSequence`, so the next
+   *    auto-generated number continues exactly where it would have;
+   *  - is permanent: the write is conditional on the row still being a
+   *    DRAFT, so a second (even concurrent) issue call can never replace
+   *    the number of an issued certificate.
+   */
+  async issue(laboratoryId: string, id: string, issuedByUserId: string, dto: IssueCertificateDto = {}) {
+    const manualNumber = normalizeManualCertificateNumber(dto.certificateNumber);
+
     const certificate = await this.findOneOrThrow(laboratoryId, id);
     if (certificate.status !== CertificateStatus.DRAFT) {
       throw new BadRequestException("Only a DRAFT certificate can be issued");
     }
 
+    if (manualNumber) {
+      const existing = await this.prisma.certificate.findUnique({
+        where: { certificateNumber: manualNumber },
+        select: { id: true },
+      });
+      if (existing) {
+        throw this.certificateNumberInUse(manualNumber);
+      }
+    }
+
     for (let attempt = 1; attempt <= MAX_ISSUE_ATTEMPTS; attempt++) {
-      const certificateNumber = await this.nextCertificateNumber(laboratoryId);
+      const certificateNumber = manualNumber ?? (await this.nextCertificateNumber(laboratoryId));
       const qrCode = generateQrToken();
 
       try {
         return await this.prisma.$transaction(async (tx) => {
-          await tx.certificate.update({
-            where: { id },
+          // Conditional on still being this laboratory's DRAFT: two issue
+          // calls racing on the same certificate cannot both allocate a
+          // number, and an issued certificate's number can never be
+          // overwritten.
+          const claimed = await tx.certificate.updateMany({
+            where: { id, laboratoryId, status: CertificateStatus.DRAFT },
             data: {
               status: CertificateStatus.ISSUED,
               certificateNumber,
@@ -218,7 +259,25 @@ export class CertificateService {
               issuedByUserId,
             },
           });
+          if (claimed.count !== 1) {
+            throw new BadRequestException("Only a DRAFT certificate can be issued");
+          }
           await tx.qrIdentifier.create({ data: { certificateId: id, qrCode } });
+          await tx.auditLog.create({
+            data: {
+              laboratoryId,
+              actorUserId: issuedByUserId,
+              action: "certificate.issue",
+              entityType: "Certificate",
+              entityId: id,
+              beforeData: { status: CertificateStatus.DRAFT, certificateNumber: null },
+              afterData: {
+                status: CertificateStatus.ISSUED,
+                certificateNumber,
+                certificateNumberSource: manualNumber ? "MANUAL" : "AUTO",
+              },
+            },
+          });
           return tx.certificate.findUniqueOrThrow({
             where: { id },
             include: { qrIdentifier: true },
@@ -226,10 +285,17 @@ export class CertificateService {
         });
       } catch (error) {
         // P2002: unique constraint violation on certificateNumber or qrCode.
-        // Astronomically unlikely (128-bit random token, lab-prefixed
-        // sequential number) but retried defensively with fresh values
-        // rather than assumed impossible.
         if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
+          if (manualNumber && !this.isQrCodeCollision(error)) {
+            // Someone else took this exact number between the pre-check
+            // and the write. Never retried with another value — the
+            // caller chose this number, so the caller chooses the next one.
+            throw this.certificateNumberInUse(manualNumber);
+          }
+          // Auto path: astronomically unlikely for the 128-bit random QR
+          // token; possible for the number only when an earlier manual
+          // number happens to equal the sequence's next value. Retried
+          // with fresh values (the sequence simply moves past it).
           continue;
         }
         throw error;
@@ -237,6 +303,18 @@ export class CertificateService {
     }
 
     throw new BadRequestException("Could not allocate a unique certificate number/QR code — please retry");
+  }
+
+  private certificateNumberInUse(certificateNumber: string): ConflictException {
+    return new ConflictException(
+      `Certificate number ${certificateNumber} is already in use. Choose another or leave blank to generate one.`,
+    );
+  }
+
+  private isQrCodeCollision(error: Prisma.PrismaClientKnownRequestError): boolean {
+    const target = error.meta?.target;
+    const fields = Array.isArray(target) ? target.map(String) : typeof target === "string" ? [target] : [];
+    return fields.some((field) => field.toLowerCase().includes("qrcode"));
   }
 
   /** Validates `rawData` against the DTO shape for `type`, stripping

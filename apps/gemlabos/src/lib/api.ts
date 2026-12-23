@@ -167,8 +167,14 @@ export function createCertificateDraft(input: {
   });
 }
 
-export function issueCertificate(id: string): Promise<Certificate> {
-  return authFetch<Certificate>(`/certificates/${id}/issue`, { method: "POST" });
+/** `certificateNumber` is optional: leave it out (or blank) and the
+ * laboratory's own sequence allocates the number, as it always has. */
+export function issueCertificate(id: string, certificateNumber?: string): Promise<Certificate> {
+  const trimmed = certificateNumber?.trim();
+  return authFetch<Certificate>(`/certificates/${id}/issue`, {
+    method: "POST",
+    body: JSON.stringify(trimmed ? { certificateNumber: trimmed } : {}),
+  });
 }
 
 export function fetchCertificate(id: string): Promise<Certificate> {
