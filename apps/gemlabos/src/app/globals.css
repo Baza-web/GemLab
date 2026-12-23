@@ -2095,16 +2095,27 @@ html {
 
 .pvc-front .pvc-sig {
   left: 35mm;
-  top: 42.5mm;
-  width: 19mm;
-  height: 5.6mm;
-  object-fit: contain;
-  object-position: left bottom;
+  top: 42.2mm;
+  width: 24mm;
+  height: 7.2mm;
+  /* A <div>, not an <img> — the uploaded PNG is used as a CSS mask
+     (mask-image) over a solid cream fill rather than rendered as-is, so
+     any laboratory's signature (whatever ink colour it was scanned in)
+     reads as a clean, consistent cream mark against the card's dark
+     Noir background, matching the paper layouts' recolor-to-ink-colour
+     treatment of the same uploaded image. */
+  background: #f1e9d2;
+  -webkit-mask-size: contain;
+  mask-size: contain;
+  -webkit-mask-repeat: no-repeat;
+  mask-repeat: no-repeat;
+  -webkit-mask-position: left bottom;
+  mask-position: left bottom;
 }
 
 .pvc-front .pvc-reverse {
   right: 4.5mm;
-  top: 45.6mm;
+  top: 46.4mm;
   font-size: 3.7pt;
   font-style: italic;
   color: #cfc6ab;
@@ -2113,7 +2124,7 @@ html {
 
 .pvc-front .pvc-sign {
   left: 35mm;
-  top: 48.5mm;
+  top: 49.6mm;
   font-size: 3.7pt;
   line-height: 1.4;
   white-space: nowrap;
@@ -2457,6 +2468,24 @@ html {
   font-style: italic;
   letter-spacing: 0.02em;
 }
+.grl-sapphire .grl-sig {
+  left: 42.4mm;
+  width: 34mm;
+  top: 229.6mm;
+  height: 10mm;
+  /* Same CSS-mask recolor treatment as the PVC Card's .pvc-sig (see
+     globals.css PVC Card section) — the uploaded PNG is used purely as
+     a mask shape over a solid ink-colour fill, so any laboratory's
+     signature reads in the report's own ink colour regardless of how
+     it was originally scanned. */
+  background: #121630;
+  -webkit-mask-size: contain;
+  mask-size: contain;
+  -webkit-mask-repeat: no-repeat;
+  mask-repeat: no-repeat;
+  -webkit-mask-position: center bottom;
+  mask-position: center bottom;
+}
 .grl-sapphire .grl-gemmologist {
   left: 34.4mm;
   width: 50mm;
@@ -2604,6 +2633,19 @@ html {
   top: 143.6mm;
   text-align: center;
   font-size: 7.2pt;
+}
+.grl-advanced .grl-sig-r {
+  left: 66.2mm;
+  width: 22mm;
+  top: 152.4mm;
+  height: 6.5mm;
+  background: #121630;
+  -webkit-mask-size: contain;
+  mask-size: contain;
+  -webkit-mask-repeat: no-repeat;
+  mask-repeat: no-repeat;
+  -webkit-mask-position: center bottom;
+  mask-position: center bottom;
 }
 .grl-advanced .grl-sigline {
   top: 160.9mm;

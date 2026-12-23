@@ -6,6 +6,7 @@ import { PrismaService } from "../prisma/prisma.service";
 import { GemstoneService } from "../gemstone/gemstone.service";
 import { JewelleryService } from "../jewellery/jewellery.service";
 import { DocumentService } from "../document/document.service";
+import { LaboratorySignatureService } from "../laboratory/laboratory-signature.service";
 import { CERTIFICATE_DATA_DTO_BY_TYPE } from "./certificate-data-dto-map";
 import { CreateCertificateDto } from "./dto/create-certificate.dto";
 import { generateQrToken } from "./qr-token";
@@ -42,6 +43,7 @@ export class CertificateService {
     private readonly gemstoneService: GemstoneService,
     private readonly jewelleryService: JewelleryService,
     private readonly documentService: DocumentService,
+    private readonly laboratorySignatureService: LaboratorySignatureService,
   ) {}
 
   async createDraft(laboratoryId: string, createdByUserId: string, dto: CreateCertificateDto) {
@@ -289,7 +291,19 @@ export class CertificateService {
       };
     }
 
-    return { certificate, subject };
+    // Signature only for an ISSUED certificate, never a DRAFT (a report
+    // isn't signed off until it's actually issued), and always the
+    // signature of the laboratory that owns THIS certificate (never a
+    // cross-tenant fallback) — getSignature already enforces that
+    // scoping. Named `signatureUrl` at the top level, not nested, so the
+    // parallel Drive-backup branch picks it up unchanged.
+    let signatureUrl: string | null = null;
+    if (certificate.status === CertificateStatus.ISSUED) {
+      const signature = await this.laboratorySignatureService.get(laboratoryId);
+      signatureUrl = signature?.url ?? null;
+    }
+
+    return { certificate, subject, signatureUrl };
   }
 
   /** Fresh signed URL per photo (docs/security-plan.md — never a raw

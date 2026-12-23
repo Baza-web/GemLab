@@ -266,6 +266,7 @@ export function CertificateDocument({
                         reportNumber={reportNumber}
                         date={date}
                         reference={reference}
+                        signatureUrl={certificate.qrIdentifier ? signatureUrl : undefined}
                         onPhotoStatusChange={onPhotoStatusChange}
                         photoRetryToken={photoRetryToken}
                       />
@@ -277,6 +278,7 @@ export function CertificateDocument({
                         heroPhoto={heroPhoto}
                         verifyUrl={verifyUrl}
                         date={date}
+                        signatureUrl={certificate.qrIdentifier ? signatureUrl : undefined}
                         onPhotoStatusChange={onPhotoStatusChange}
                         photoRetryToken={photoRetryToken}
                       />

@@ -189,6 +189,7 @@ export function SapphireReportSheet({
   reportNumber,
   date,
   reference,
+  signatureUrl,
   onPhotoStatusChange,
   photoRetryToken,
 }: {
@@ -200,6 +201,7 @@ export function SapphireReportSheet({
   reportNumber: string;
   date: string;
   reference: string;
+  signatureUrl?: string;
   onPhotoStatusChange?: (status: "loaded" | "error") => void;
   photoRetryToken?: number;
 }) {
@@ -244,6 +246,14 @@ export function SapphireReportSheet({
         <GrlRow label="Comments" value={getGemstoneComments(data)} />
       </div>
       <div className="grl-reverse">See reverse for terms and limitation.</div>
+      {signatureUrl ? (
+        <div
+          className="grl-sig"
+          role="img"
+          aria-label="Gemmologist signature"
+          style={{ WebkitMaskImage: `url(${signatureUrl})`, maskImage: `url(${signatureUrl})` }}
+        />
+      ) : null}
       <div className="grl-gemmologist">
         {grl ? (
           <>
@@ -273,6 +283,7 @@ export function AdvancedReportSheet({
   heroPhoto,
   verifyUrl,
   date,
+  signatureUrl,
   onPhotoStatusChange,
   photoRetryToken,
 }: {
@@ -282,6 +293,7 @@ export function AdvancedReportSheet({
   heroPhoto: CertificatePreviewPhoto | undefined;
   verifyUrl: string | null;
   date: string;
+  signatureUrl?: string;
   onPhotoStatusChange?: (status: "loaded" | "error") => void;
   photoRetryToken?: number;
 }) {
@@ -356,6 +368,14 @@ export function AdvancedReportSheet({
             )}
           </div>
         </>
+      ) : null}
+      {signatureUrl ? (
+        <div
+          className="grl-sig grl-sig-r"
+          role="img"
+          aria-label="Gemmologist signature"
+          style={{ WebkitMaskImage: `url(${signatureUrl})`, maskImage: `url(${signatureUrl})` }}
+        />
       ) : null}
       <div className="grl-sigline grl-sigline-r" />
       <div className="grl-signer grl-signer-r">

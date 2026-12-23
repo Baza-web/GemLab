@@ -357,8 +357,15 @@ function CardFront({
         ))}
       </div>
       {signatureUrl ? (
-        // eslint-disable-next-line @next/next/no-img-element -- signed S3 URL
-        <img className="pvc-sig" src={signatureUrl} alt="Gemmologist signature" />
+        <div
+          className="pvc-sig"
+          role="img"
+          aria-label="Gemmologist signature"
+          style={{
+            WebkitMaskImage: `url(${signatureUrl})`,
+            maskImage: `url(${signatureUrl})`,
+          }}
+        />
       ) : null}
       <div className="pvc-reverse pvc-serif">See reverse for terms and limitation.</div>
       <div className="pvc-sign">

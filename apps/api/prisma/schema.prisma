@@ -112,6 +112,13 @@ model Laboratory {
   logoUrl      String?
   primaryColor String?
 
+  // The laboratory's own gemmologist-signature image for certificates
+  // (see Document.attachedAsSignatureForLaboratoryId). Per-laboratory —
+  // GRL is the first tenant of several, so this is never a shared
+  // constant and a laboratory without one must never fall back to
+  // another laboratory's image.
+  signatureDocument Document? @relation("LaboratorySignature")
+
   // Certificate numbering configuration (docs/qr-verification.md, §23).
   certificateNumberPrefix String? // e.g. "GRL"
 
@@ -463,6 +470,7 @@ enum DocumentCategory {
   SOP
   CUSTOMER_DOCUMENT
   FINANCIAL_DOCUMENT
+  SIGNATURE
   OTHER
 }
 
@@ -493,6 +501,17 @@ model Document {
   attachedToGemstone        Gemstone?      @relation("GemstonePhotos", fields: [attachedToGemstoneId], references: [id], onDelete: SetNull)
   attachedToJewelleryItemId String?
   attachedToJewelleryItem   JewelleryItem? @relation("JewelleryItemPhotos", fields: [attachedToJewelleryItemId], references: [id], onDelete: SetNull)
+
+  // The laboratory's single current signature image (category SIGNATURE).
+  // One-to-one, like the photo-attachment pointers above: a replacement
+  // upload creates a NEW Document (chained via previousVersionId) and
+  // re-points this FK, rather than overwriting the old row in place, so
+  // the old signature stays in the version history. @unique enforces at
+  // most one laboratory per signature Document, and the laboratory side
+  // (Laboratory.signatureDocument) enforces at most one signature per
+  // laboratory — never a cross-tenant fallback.
+  attachedAsSignatureForLaboratoryId String?     @unique
+  attachedAsSignatureForLaboratory   Laboratory? @relation("LaboratorySignature", fields: [attachedAsSignatureForLaboratoryId], references: [id], onDelete: SetNull)
 
   createdAt DateTime @default(now())
 

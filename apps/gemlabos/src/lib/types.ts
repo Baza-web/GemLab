@@ -182,6 +182,17 @@ export interface CertificatePreviewSubject {
 export interface CertificatePreviewResponse {
   certificate: Certificate;
   subject: CertificatePreviewSubject | null;
+  /** The laboratory's own signature image, ISSUED certificates only
+   * (null for a DRAFT, or if this laboratory hasn't uploaded one yet —
+   * never another laboratory's image). */
+  signatureUrl: string | null;
+}
+
+export interface LaboratorySignature {
+  id: string;
+  url: string;
+  originalFilename: string;
+  createdAt: string;
 }
 
 /** The three selectable printed layouts for a `GEMSTONE_IDENTIFICATION`

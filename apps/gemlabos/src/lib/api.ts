@@ -7,6 +7,7 @@ import type {
   Gemstone,
   JewelleryItem,
   Laboratory,
+  LaboratorySignature,
   Sample,
 } from "./types";
 // Added for Find & Reprint (appended, not merged into the import block
@@ -95,6 +96,35 @@ export async function login(
 
 export function fetchMyLaboratory(): Promise<Laboratory> {
   return authFetch<Laboratory>("/laboratory/me");
+}
+
+export async function fetchLaboratorySignature(): Promise<LaboratorySignature | null> {
+  const res = await authFetch<{ signature: LaboratorySignature | null }>("/laboratory/signature");
+  return res.signature;
+}
+
+export async function uploadLaboratorySignature(file: File): Promise<LaboratorySignature | null> {
+  const token = getToken();
+  const formData = new FormData();
+  formData.append("file", file);
+  // No Content-Type header here — the browser sets the multipart
+  // boundary itself; authFetch's default JSON Content-Type would break
+  // the upload if applied to a FormData body.
+  const res = await fetch(`${API_BASE_URL}/laboratory/signature`, {
+    method: "POST",
+    headers: token ? { Authorization: `Bearer ${token}` } : undefined,
+    body: formData,
+  });
+  if (!res.ok) {
+    const body = await res.json().catch(() => ({ message: res.statusText }));
+    throw new ApiError(res.status, body.message ?? `Request failed with status ${res.status}`);
+  }
+  const data: { signature: LaboratorySignature | null } = await res.json();
+  return data.signature;
+}
+
+export function deleteLaboratorySignature(): Promise<{ removed: boolean }> {
+  return authFetch<{ removed: boolean }>("/laboratory/signature", { method: "DELETE" });
 }
 
 export function fetchSamples(): Promise<Sample[]> {
