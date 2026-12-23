@@ -279,8 +279,13 @@ jobs:
           ./scripts/shared-server.sh issue-cert ci@example.com --dry-run
           ./scripts/shared-server.sh issue-cert ci@example.com
           deploy/ci/erp-check.sh "$ERP_DIR" "$ERP_CERT" "after issue-cert"
-          # The renewal the ERP's weekly job runs must cover the new certificate too.
-          (cd "$ERP_DIR" && docker compose exec -T certbot certbot renew --dry-run --no-verify-ssl --cert-name gemlab)
+          # The renewal the ERP's own certbot container performs must work for the new
+          # certificate too (forced here; it renews against the server it was issued by).
+          serial() { (cd "$ERP_DIR" && docker compose exec -T nginx cat /etc/letsencrypt/live/gemlab/fullchain.pem) | openssl x509 -noout -serial; }
+          before="$(serial)"
+          (cd "$ERP_DIR" && docker compose exec -T certbot certbot renew --cert-name gemlab --force-renewal --no-verify-ssl)
+          test "$before" != "$(serial)"
+          deploy/ci/erp-check.sh "$ERP_DIR" "$ERP_CERT" "after renewing the GEM LABS certificate"
 
       - name: "Shared server: switch the three hostnames to https"
         run: |
