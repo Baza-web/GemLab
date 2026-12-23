@@ -24,6 +24,10 @@ export interface PartnerAuthContext {
   laboratoryId: string;
   credentialId: string;
   credentialName: string;
+  /** The partner this key belongs to: its own id for a normally issued key,
+   * the replaced key's group for a replacement. Certification requests are
+   * scoped by it (docs/partner-api.md "Partners and keys"). */
+  partnerGroupId: string;
   scopes: string[];
   authType: "partner";
 }

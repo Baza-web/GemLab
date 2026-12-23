@@ -1,0 +1,740 @@
+/* Styles for the two Partner API pages ("Partner requests" and "Partner
+ * access"). Everything is prefixed `pp-` and built on the GemlabOS tokens in
+ * globals.css — no colour is defined here.
+ *
+ * Three things these pages need that the shared classes do not give:
+ *   - controls at least 44px tall (touch targets),
+ *   - a visible keyboard focus ring on every control,
+ *   - tables that turn into stacked cards below 860px instead of scrolling
+ *     sideways.
+ */
+
+.pp-page :is(button, a, input, select, textarea, summary):focus-visible {
+  outline: 2px solid var(--gl-accent-strong);
+  outline-offset: 2px;
+}
+
+.pp-touch {
+  min-height: 44px;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.pp-touch:disabled {
+  cursor: not-allowed;
+}
+
+.pp-page .gl-button-secondary:disabled {
+  opacity: 0.5;
+}
+
+.pp-danger {
+  color: var(--gl-danger);
+  border-color: color-mix(in srgb, var(--gl-danger) 45%, var(--gl-border));
+}
+
+.pp-danger:hover:not(:disabled) {
+  border-color: var(--gl-danger);
+  background: var(--gl-danger-soft);
+}
+
+.pp-header {
+  flex-wrap: wrap;
+  align-items: flex-start;
+}
+
+.pp-lede {
+  max-width: 68ch;
+  line-height: 1.55;
+}
+
+.pp-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+}
+
+/* ---------- Status filter ---------- */
+
+.pp-filter {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin: 0 0 1rem;
+  padding: 0;
+  border: 0;
+}
+
+.pp-filter legend {
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--gl-fg-muted);
+  margin-bottom: 0.45rem;
+  padding: 0;
+}
+
+.pp-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-height: 44px;
+  padding: 0 0.95rem;
+  border-radius: 999px;
+  border: 1px solid var(--gl-border);
+  background: var(--gl-surface);
+  color: var(--gl-fg-muted);
+  font-size: 0.85rem;
+  font-weight: 600;
+  cursor: pointer;
+  touch-action: manipulation;
+  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.pp-chip:hover {
+  color: var(--gl-fg);
+  border-color: var(--gl-fg-faint);
+}
+
+.pp-chip[aria-pressed="true"] {
+  background: var(--gl-accent-soft);
+  border-color: var(--gl-accent);
+  color: var(--gl-accent-strong);
+}
+
+.pp-chip svg {
+  width: 15px;
+  height: 15px;
+}
+
+/* ---------- Status badges (always icon + text) ---------- */
+
+.pp-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.28rem 0.7rem;
+  border-radius: 999px;
+  font-size: 0.76rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.pp-status svg {
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+}
+
+.pp-status-requested {
+  background: var(--gl-warning-soft);
+  color: var(--gl-warning);
+}
+
+.pp-status-received {
+  background: var(--gl-info-soft);
+  color: var(--gl-info);
+}
+
+.pp-status-certified,
+.pp-status-active {
+  background: var(--gl-success-soft);
+  color: var(--gl-success);
+}
+
+.pp-status-rejected,
+.pp-status-revoked {
+  background: var(--gl-danger-soft);
+  color: var(--gl-danger);
+}
+
+.pp-status-cancelled {
+  background: var(--gl-surface-2);
+  color: var(--gl-fg-muted);
+}
+
+/* ---------- Table that becomes cards on small screens ---------- */
+
+.pp-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.875rem;
+}
+
+.pp-table th {
+  text-align: left;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--gl-fg-faint);
+  padding: 0.75rem 0.9rem;
+  border-bottom: 1px solid var(--gl-border);
+  white-space: nowrap;
+}
+
+.pp-table td {
+  padding: 0.9rem;
+  border-bottom: 1px solid var(--gl-border-soft);
+  vertical-align: top;
+}
+
+.pp-table td.pp-col-records {
+  min-width: 15rem;
+}
+
+.pp-table tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.pp-primary {
+  font-weight: 600;
+  color: var(--gl-fg);
+  overflow-wrap: break-word;
+}
+
+.pp-secondary {
+  color: var(--gl-fg-muted);
+  font-size: 0.82rem;
+  margin-top: 0.2rem;
+  overflow-wrap: break-word;
+}
+
+.pp-mono {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-variant-numeric: tabular-nums;
+}
+
+.pp-declared {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem 0.4rem;
+  margin: 0.45rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.pp-declared li {
+  font-size: 0.76rem;
+  padding: 0.15rem 0.5rem;
+  border-radius: 6px;
+  background: var(--gl-surface-2);
+  color: var(--gl-fg-muted);
+  overflow-wrap: anywhere;
+}
+
+.pp-declared li strong {
+  color: var(--gl-fg);
+  font-weight: 600;
+}
+
+.pp-note {
+  margin-top: 0.45rem;
+  padding: 0.45rem 0.6rem;
+  border-left: 3px solid var(--gl-border);
+  background: var(--gl-bg-elevated);
+  border-radius: 0 6px 6px 0;
+  color: var(--gl-fg-muted);
+  font-size: 0.8rem;
+  overflow-wrap: anywhere;
+}
+
+.pp-note-danger {
+  border-left-color: var(--gl-danger);
+}
+
+.pp-links {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.1rem;
+}
+
+.pp-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  min-height: 44px;
+  color: var(--gl-accent-strong);
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.pp-link > span {
+  min-width: 0;
+  overflow-wrap: break-word;
+}
+
+.pp-record {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 0.6rem;
+}
+
+.pp-link svg {
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+}
+
+.pp-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.pp-muted {
+  color: var(--gl-fg-faint);
+  font-size: 0.82rem;
+}
+
+@media (max-width: 860px) {
+  .pp-table-wrap {
+    border: 0;
+    overflow: visible;
+  }
+
+  .pp-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .pp-table,
+  .pp-table tbody,
+  .pp-table tr,
+  .pp-table td {
+    display: block;
+    width: 100%;
+  }
+
+  .pp-table tr {
+    border: 1px solid var(--gl-border);
+    border-radius: var(--gl-radius);
+    background: var(--gl-bg-elevated);
+    padding: 0.35rem 0.9rem 0.9rem;
+    margin-bottom: 0.85rem;
+  }
+
+  .pp-table td {
+    padding: 0.6rem 0 0;
+    border-bottom: 0;
+  }
+
+  .pp-table td.pp-col-records {
+    min-width: 0;
+  }
+
+  .pp-table td[data-label]::before {
+    content: attr(data-label);
+    display: block;
+    font-size: 0.68rem;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--gl-fg-faint);
+    margin-bottom: 0.25rem;
+  }
+
+  .pp-actions > * {
+    flex: 1 1 100%;
+  }
+
+  .pp-page .gl-card {
+    padding: 1rem;
+  }
+}
+
+/* ---------- Messages ---------- */
+
+.pp-banner {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.6rem;
+  padding: 0.85rem 1rem;
+  border-radius: var(--gl-radius-sm);
+  border: 1px solid var(--gl-border);
+  background: var(--gl-bg-elevated);
+  font-size: 0.875rem;
+  line-height: 1.5;
+}
+
+.pp-banner svg {
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
+  margin-top: 0.1rem;
+}
+
+.pp-banner-error {
+  border-color: color-mix(in srgb, var(--gl-danger) 50%, var(--gl-border));
+  background: var(--gl-danger-soft);
+  color: var(--gl-fg);
+}
+
+.pp-banner-error svg {
+  color: var(--gl-danger);
+}
+
+.pp-banner-success {
+  border-color: color-mix(in srgb, var(--gl-success) 45%, var(--gl-border));
+  background: var(--gl-success-soft);
+}
+
+.pp-banner-success svg {
+  color: var(--gl-success);
+}
+
+.pp-banner-warning {
+  border-color: color-mix(in srgb, var(--gl-warning) 45%, var(--gl-border));
+  background: var(--gl-warning-soft);
+}
+
+.pp-banner-warning svg {
+  color: var(--gl-warning);
+}
+
+.pp-banner-body {
+  flex: 1;
+  min-width: 0;
+}
+
+.pp-banner-body p {
+  margin: 0;
+}
+
+.pp-banner-body .pp-actions {
+  margin-top: 0.6rem;
+}
+
+.pp-skeleton-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+}
+
+/* ---------- Dialogs ---------- */
+
+.pp-dialog {
+  width: min(640px, calc(100vw - 1.5rem));
+  max-height: calc(100dvh - 1.5rem);
+  padding: 0;
+  border: 1px solid var(--gl-border);
+  border-radius: var(--gl-radius-lg);
+  background: var(--gl-surface);
+  color: var(--gl-fg);
+  box-shadow: var(--gl-shadow-lg);
+  overflow: hidden;
+}
+
+.pp-dialog[open] {
+  display: flex;
+  flex-direction: column;
+}
+
+.pp-dialog::backdrop {
+  background: rgba(4, 6, 12, 0.72);
+}
+
+.pp-dialog-form {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  flex: 1;
+}
+
+.pp-dialog-head {
+  padding: 1.2rem 1.4rem 0.9rem;
+  border-bottom: 1px solid var(--gl-border-soft);
+}
+
+.pp-dialog-title {
+  margin: 0;
+  font-size: 1.1rem;
+  font-weight: 700;
+}
+
+.pp-dialog-sub {
+  margin: 0.3rem 0 0;
+  color: var(--gl-fg-muted);
+  font-size: 0.85rem;
+  overflow-wrap: anywhere;
+}
+
+.pp-dialog-body {
+  padding: 1.1rem 1.4rem;
+  overflow-y: auto;
+  min-height: 0;
+}
+
+.pp-dialog-foot {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 0.6rem;
+  padding: 0.9rem 1.4rem 1.2rem;
+  border-top: 1px solid var(--gl-border-soft);
+}
+
+@media (max-width: 480px) {
+  .pp-dialog-head,
+  .pp-dialog-body,
+  .pp-dialog-foot {
+    padding-left: 1rem;
+    padding-right: 1rem;
+  }
+
+  .pp-dialog-foot > * {
+    flex: 1 1 100%;
+  }
+}
+
+/* ---------- Forms ---------- */
+
+.pp-page .gl-field :is(input:not([type="checkbox"]):not([type="radio"]), select),
+.pp-dialog .gl-field :is(input:not([type="checkbox"]):not([type="radio"]), select) {
+  min-height: 44px;
+  font-size: 1rem;
+}
+
+.pp-page .gl-field textarea,
+.pp-dialog .gl-field textarea {
+  font-size: 1rem;
+  min-height: 88px;
+  resize: vertical;
+}
+
+.pp-hint {
+  font-size: 0.78rem;
+  color: var(--gl-fg-muted);
+  line-height: 1.45;
+}
+
+.pp-field-error {
+  font-size: 0.8rem;
+  color: var(--gl-danger);
+}
+
+.pp-required {
+  color: var(--gl-danger);
+}
+
+.pp-fieldset {
+  border: 0;
+  padding: 0;
+  margin: 0 0 1rem;
+  min-width: 0;
+}
+
+.pp-fieldset legend {
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--gl-fg-muted);
+  padding: 0;
+  margin-bottom: 0.4rem;
+}
+
+/* A whole-row label: the 44px target is the row, not the 16px box. */
+.pp-check {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.7rem;
+  min-height: 44px;
+  padding: 0.6rem 0.75rem;
+  border: 1px solid var(--gl-border-soft);
+  border-radius: var(--gl-radius-sm);
+  background: var(--gl-bg-elevated);
+  cursor: pointer;
+  margin-bottom: 0.45rem;
+}
+
+.pp-check:hover {
+  border-color: var(--gl-border);
+}
+
+.pp-check:has(input:checked) {
+  border-color: color-mix(in srgb, var(--gl-accent) 55%, var(--gl-border));
+}
+
+.pp-check:has(input:focus-visible) {
+  outline: 2px solid var(--gl-accent-strong);
+  outline-offset: 2px;
+}
+
+.pp-check input {
+  width: 18px;
+  height: 18px;
+  margin: 0.15rem 0 0;
+  flex-shrink: 0;
+  accent-color: var(--gl-accent);
+}
+
+.pp-check-text {
+  min-width: 0;
+}
+
+.pp-check-title {
+  display: block;
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--gl-fg);
+  overflow-wrap: anywhere;
+}
+
+.pp-check-desc {
+  display: block;
+  font-size: 0.8rem;
+  color: var(--gl-fg-muted);
+  margin-top: 0.15rem;
+  line-height: 1.45;
+}
+
+/* ---------- The key, shown once ---------- */
+
+.pp-key-panel {
+  border: 1px solid var(--gl-accent);
+  border-radius: var(--gl-radius);
+  background: var(--gl-accent-soft);
+  padding: 1.1rem 1.2rem;
+}
+
+.pp-key-title {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0 0 0.35rem;
+  font-size: 1rem;
+  font-weight: 700;
+}
+
+.pp-key-title svg {
+  width: 18px;
+  height: 18px;
+  color: var(--gl-accent-strong);
+}
+
+.pp-key-value {
+  display: block;
+  margin: 0.8rem 0;
+  padding: 0.8rem 0.9rem;
+  border-radius: var(--gl-radius-sm);
+  border: 1px solid var(--gl-border);
+  background: var(--gl-bg);
+  color: var(--gl-fg);
+  font-size: 0.9rem;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+
+.pp-scope-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.pp-scope-list li {
+  font-size: 0.74rem;
+  padding: 0.15rem 0.5rem;
+  border-radius: 6px;
+  background: var(--gl-surface-2);
+  color: var(--gl-fg-muted);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pp-chip,
+  .pp-page .gl-button,
+  .pp-page .gl-button-secondary {
+    transition: none;
+  }
+}
+
+/* ---------- Partner access: keys grouped under one partner ---------- */
+
+.pp-card-intro {
+  margin: 0 0 1rem;
+  max-width: 68ch;
+  line-height: 1.55;
+}
+
+.pp-table tr.pp-group-row th {
+  padding: 0.7rem 0.9rem;
+  background: var(--gl-surface-2);
+  border-top: 1px solid var(--gl-border);
+  border-bottom: 1px solid var(--gl-border);
+  font-size: 0.875rem;
+  font-weight: 600;
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--gl-fg);
+  white-space: normal;
+}
+
+.pp-table tbody:first-of-type tr.pp-group-row th {
+  border-top: 0;
+}
+
+.pp-group-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.6rem;
+}
+
+.pp-group-head svg {
+  width: 16px;
+  height: 16px;
+  flex-shrink: 0;
+  color: var(--gl-fg-muted);
+}
+
+.pp-group-name {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.pp-group-count {
+  font-size: 0.8rem;
+  font-weight: 500;
+  color: var(--gl-fg-muted);
+}
+
+.pp-action-note {
+  margin-bottom: 0.45rem;
+}
+
+.pp-points {
+  margin: 0;
+  padding-left: 1.1rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+  line-height: 1.55;
+}
+
+@media (max-width: 860px) {
+  .pp-table tr.pp-group-row {
+    border: 0;
+    background: none;
+    padding: 0;
+    margin: 1.1rem 0 0.5rem;
+  }
+
+  .pp-table tbody:first-of-type tr.pp-group-row {
+    margin-top: 0;
+  }
+
+  .pp-table tr.pp-group-row th {
+    display: block;
+    padding: 0;
+    border: 0;
+    background: none;
+    font-size: 0.95rem;
+  }
+}

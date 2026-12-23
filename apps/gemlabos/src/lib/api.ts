@@ -215,3 +215,66 @@ export function recordCertificatePrintEvent(
 export function fetchCertificatePrintHistory(id: string): Promise<CertificatePrintHistory> {
   return authFetch<CertificatePrintHistory>(`/certificates/${id}/print-events`);
 }
+
+/* ---------- Partner API v1: access keys and certification requests ---------- */
+
+import type {
+  AcceptPartnerSubmissionInput,
+  IssuedPartnerCredential,
+  PartnerCredential,
+  PartnerScope,
+  PartnerSubmission,
+  PartnerSubmissionStatus,
+} from "./types";
+
+/** Permissions carried by the signed-in user's token. Used only to decide
+ * what to *show* — every route checks the permission again on the server. */
+export function currentPermissions(): string[] {
+  const token = getToken();
+  if (!token) return [];
+  try {
+    const payload = token.split(".")[1];
+    const json = atob(payload.replace(/-/g, "+").replace(/_/g, "/"));
+    const parsed = JSON.parse(json) as { permissions?: unknown };
+    return Array.isArray(parsed.permissions) ? parsed.permissions.filter((p): p is string => typeof p === "string") : [];
+  } catch {
+    return [];
+  }
+}
+
+export function fetchPartnerCredentials(): Promise<PartnerCredential[]> {
+  return authFetch<PartnerCredential[]>("/partner-credentials");
+}
+
+/** The response is the only time the raw key is ever returned. */
+export function issuePartnerCredential(input: { name: string; scopes: PartnerScope[] }): Promise<IssuedPartnerCredential> {
+  return authFetch<IssuedPartnerCredential>("/partner-credentials", { method: "POST", body: JSON.stringify(input) });
+}
+
+/** A second key for the same partner: it keeps that partner's request
+ * history. The existing key keeps working until it is revoked. */
+export function issueReplacementPartnerCredential(id: string): Promise<IssuedPartnerCredential> {
+  return authFetch<IssuedPartnerCredential>(`/partner-credentials/${id}/replacement`, {
+    method: "POST",
+    body: JSON.stringify({}),
+  });
+}
+
+export function revokePartnerCredential(id: string): Promise<PartnerCredential> {
+  return authFetch<PartnerCredential>(`/partner-credentials/${id}`, { method: "DELETE" });
+}
+
+export function fetchPartnerSubmissions(status?: PartnerSubmissionStatus): Promise<PartnerSubmission[]> {
+  return authFetch<PartnerSubmission[]>(`/partner-submissions${status ? `?status=${status}` : ""}`);
+}
+
+export function acceptPartnerSubmission(id: string, input: AcceptPartnerSubmissionInput): Promise<PartnerSubmission> {
+  return authFetch<PartnerSubmission>(`/partner-submissions/${id}/accept`, { method: "POST", body: JSON.stringify(input) });
+}
+
+export function rejectPartnerSubmission(id: string, reason: string): Promise<PartnerSubmission> {
+  return authFetch<PartnerSubmission>(`/partner-submissions/${id}/reject`, {
+    method: "POST",
+    body: JSON.stringify({ reason }),
+  });
+}

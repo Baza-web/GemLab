@@ -59,12 +59,21 @@ const PHASE_0_PARTNER_API_PERMISSIONS: Array<{ key: string; module: string; acti
   { key: "partnerCredential:read", module: "partnerCredential", action: "read", description: "View issued Partner API credentials (never the raw key or its hash)" },
 ];
 
+/** Partner API v1 permission catalogue additions — the laboratory side of
+ * partner certification requests (GemlabOS "Partner requests",
+ * docs/permission-matrix.md "Partner API v1 additions"). */
+const PARTNER_API_V1_PERMISSIONS: Array<{ key: string; module: string; action: string; description: string }> = [
+  { key: "partnerSubmission:read", module: "partnerSubmission", action: "read", description: "View certification requests sent by a partner (ERP)" },
+  { key: "partnerSubmission:manage", module: "partnerSubmission", action: "manage", description: "Accept (register a sample for) or reject a partner certification request" },
+];
+
 const ALL_PERMISSIONS = [
   ...PHASE_1_PERMISSIONS,
   ...PHASE_2_PERMISSIONS,
   ...CERTIFICATE_ENGINE_MVP_PERMISSIONS,
   ...PHASE_3_TESTING_ENGINE_PERMISSIONS,
   ...PHASE_0_PARTNER_API_PERMISSIONS,
+  ...PARTNER_API_V1_PERMISSIONS,
 ];
 
 /** Minimal starting permission grants per built-in role. Full grants (per
@@ -86,6 +95,7 @@ const ROLE_PERMISSION_GRANTS: Record<string, string[]> = {
     "certificate:read",
     "testingmethod:read",
     "examination:read",
+    "partnerSubmission:read",
   ],
   RECEPTION_OFFICER: [
     "customer:read",
@@ -100,6 +110,8 @@ const ROLE_PERMISSION_GRANTS: Record<string, string[]> = {
     "gemstone:create",
     "jewellery:read",
     "jewellery:create",
+    "partnerSubmission:read",
+    "partnerSubmission:manage",
   ],
   CUSTOMER_SERVICE: [
     "customer:read",
@@ -185,6 +197,8 @@ const ROLE_PERMISSION_GRANTS: Record<string, string[]> = {
     "jewellery:create",
     "testingmethod:read",
     "examination:read",
+    "partnerSubmission:read",
+    "partnerSubmission:manage",
   ],
   CERTIFICATION_OFFICER: ["certificate:read", "certificate:create", "certificate:issue", "gemstone:read", "jewellery:read"],
   QUALITY_MANAGER: ["testingmethod:read", "testingmethod:manage", "examination:read"],
