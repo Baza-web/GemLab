@@ -314,6 +314,11 @@ describe("Google Drive backup (e2e)", () => {
   }
 
   // ---------------------------------------------------------------------------
+  /** Issued while the feature was switched off, so nothing queued it. */
+  let issuedBeforeDrive: { id: string; certificateNumber: string };
+  /** Issued by laboratory B while only laboratory A had a Drive connected. */
+  let issuedByLabB: { id: string; certificateNumber: string };
+
   describe("when Google is not configured on the server", () => {
     it("reports 'not configured' instead of failing", async () => {
       const res = await request(server()).get("/api/v1/drive-backup/status").set(auth(labA.ownerToken));
@@ -340,8 +345,8 @@ describe("Google Drive backup (e2e)", () => {
     });
 
     it("issues certificates exactly as before and queues nothing", async () => {
-      const issued = await issueCertificate(labA);
-      expect(issued.certificateNumber).toBeTruthy();
+      issuedBeforeDrive = await issueCertificate(labA);
+      expect(issuedBeforeDrive.certificateNumber).toBeTruthy();
       await new Promise((resolve) => setTimeout(resolve, 300));
       expect(await prisma.certificateBackup.count({ where: { laboratoryId: labA.laboratoryId } })).toBe(0);
       expect(await worker.runOnce()).toBe(0);
@@ -571,6 +576,31 @@ describe("Google Drive backup (e2e)", () => {
       let manual: { id: string; certificateNumber: string };
       const manualNumber = `MAN-${runId}`.toUpperCase();
 
+      it("backs up a certificate issued before Drive was connected, without anyone pressing a button", async () => {
+        const before = await request(server()).get("/api/v1/drive-backup/status").set(auth(labA.ownerToken));
+        expect(before.body.summary).toMatchObject({ issued: 1, notBackedUp: 1 });
+
+        // Not an exact count: a development database may hold another
+        // laboratory (the seeded one) with work of its own.
+        expect(await worker.runOnce()).toBeGreaterThanOrEqual(1);
+
+        const row = await backupRow(issuedBeforeDrive.id);
+        expect(row.status).toBe("DONE");
+        expect(row.laboratoryId).toBe(labA.laboratoryId);
+        const base = folderPath(labA, issuedBeforeDrive.certificateNumber);
+        expect(fake.find(labA.account.sub, `${base}/${issuedBeforeDrive.certificateNumber}.json`)).toBeDefined();
+
+        // Picked up once, not on every pass.
+        expect(await worker.runOnce()).toBe(0);
+      });
+
+      it("never queues certificates of a laboratory that has no Drive connected", async () => {
+        issuedByLabB = await issueCertificate(labB);
+        await new Promise((resolve) => setTimeout(resolve, 300));
+        expect(await worker.runOnce()).toBe(0);
+        expect(await prisma.certificateBackup.findUnique({ where: { certificateId: issuedByLabB.id } })).toBeNull();
+      });
+
       it("queues a backup after issuing, without the issue request touching Google", async () => {
         const requestsBefore = fake.requests.length;
         auto = await issueCertificate(labA);
@@ -584,7 +614,8 @@ describe("Google Drive backup (e2e)", () => {
         expect(await worker.runOnce()).toBe(1);
 
         const base = folderPath(labA, auto.certificateNumber);
-        expect(fake.paths(labA.account.sub)).toEqual([
+        const earlier = folderPath(labA, issuedBeforeDrive.certificateNumber);
+        expect(fake.paths(labA.account.sub).filter((entry) => !entry.startsWith(earlier))).toEqual([
           `GemLab Certificates — ${labA.name}`,
           `GemLab Certificates — ${labA.name}/${year}`,
           base,
@@ -657,7 +688,7 @@ describe("Google Drive backup (e2e)", () => {
 
         const status = await request(server()).get("/api/v1/drive-backup/status").set(auth(labA.staffToken));
         expect(status.body.pdfUnavailableReason).toBe("renderer not configured");
-        expect(status.body.summary).toMatchObject({ backedUp: 1, backedUpWithNote: 1, waiting: 0, failed: 0 });
+        expect(status.body.summary).toMatchObject({ backedUp: 2, backedUpWithNote: 2, waiting: 0, failed: 0 });
         expect(status.body.connection.folderUrl).toMatch(/^https:\/\/drive\.google\.com\/drive\/folders\//);
 
         const list = await request(server()).get("/api/v1/drive-backup/certificates").set(auth(labA.staffToken));
@@ -752,8 +783,11 @@ describe("Google Drive backup (e2e)", () => {
         expect((await backupRow(manual.id)).status).toBe("DONE");
       });
 
-      it("picks up a certificate issued before the Drive was connected with 'Back up all missing'", async () => {
-        // The certificate issued in the 'not configured' block has no row.
+      it("queues a missing certificate straight away with 'Back up all missing'", async () => {
+        // As if the server had stopped between issuing and queueing.
+        const missed = await issueCertificate(labA);
+        await waitForBackupRow(missed.id);
+        await prisma.certificateBackup.delete({ where: { certificateId: missed.id } });
         const before = await request(server()).get("/api/v1/drive-backup/status").set(auth(labA.ownerToken));
         expect(before.body.summary.notBackedUp).toBe(1);
 
@@ -763,7 +797,7 @@ describe("Google Drive backup (e2e)", () => {
         expect(await worker.runOnce()).toBe(1);
 
         const after = await request(server()).get("/api/v1/drive-backup/status").set(auth(labA.ownerToken));
-        expect(after.body.summary).toMatchObject({ issued: 3, backedUp: 3, notBackedUp: 0, waiting: 0, failed: 0 });
+        expect(after.body.summary).toMatchObject({ issued: 4, backedUp: 4, notBackedUp: 0, waiting: 0, failed: 0 });
 
         // Nothing is missing any more, so nothing is queued again.
         const again = await request(server()).post("/api/v1/drive-backup/backup-all").set(auth(labA.ownerToken));
@@ -897,7 +931,10 @@ describe("Google Drive backup (e2e)", () => {
         certA = await issueCertificate(labA);
         await waitForBackupRow(certB.id);
         await waitForBackupRow(certA.id);
-        expect(await worker.runOnce()).toBe(2);
+        // The two just issued, plus laboratory B's earlier certificate.
+        expect(await worker.runOnce()).toBe(3);
+        const earlierB = await backupRow(issuedByLabB.id);
+        expect(earlierB).toMatchObject({ status: "DONE", laboratoryId: labB.laboratoryId });
         expect((await backupRow(certB.id)).status).toBe("DONE");
         expect((await backupRow(certA.id)).status).toBe("DONE");
       });
@@ -1058,8 +1095,7 @@ describe("Google Drive backup (e2e)", () => {
       it("starts a clean set of folders when a different Google account is connected", async () => {
         const otherAccount: FakeAccount = { sub: `sub-a2-${runId}`, email: `lab-a-new-${runId}@example.test` };
         expect(await connect(labA, otherAccount)).toBe(`${GEMLABOS_BASE_URL}/dashboard/backups?drive=connected`);
-        const queued = await request(server()).post("/api/v1/drive-backup/backup-all").set(auth(labA.ownerToken));
-        expect(queued.status).toBe(200);
+        // Includes the certificate issued while Drive was disconnected.
         await worker.runOnce();
         expect(await prisma.certificateBackup.count({ where: { laboratoryId: labA.laboratoryId, status: { not: "DONE" } } })).toBe(0);
         const issuedCount = await prisma.certificate.count({

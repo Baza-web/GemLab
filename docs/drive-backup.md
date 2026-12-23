@@ -20,11 +20,12 @@ GemlabOS → **Backups** (`/dashboard/backups`):
   yet;
 - one row per issued certificate with its backup status, the time of the
   last backup, the reason if something went wrong, and a "Retry" button;
-- "Back up all missing", for certificates issued before Drive was
-  connected or left over from a failure.
+- "Back up all missing", to retry everything left over from a failure in
+  one go.
 
 Nothing has to be done per certificate. Issue it; a few seconds later it
-is in Drive.
+is in Drive. Certificates issued before Drive was connected, or while it
+was disconnected, are picked up automatically once it is connected.
 
 ## What ends up in Drive
 
@@ -162,7 +163,7 @@ answers 404. See docs/permission-matrix.md.
 | Failed | 10 attempts used up, or it cannot succeed as is | Fix the cause in the message, press "Retry" |
 | "Google Drive storage is full" | The connected Google account is out of space | Free space or buy storage, press "Retry" |
 | Waiting for reconnection | Google no longer accepts the saved access (revoked, password change, 6 months unused) | Press "Reconnect Google Drive"; waiting backups continue by themselves |
-| Not backed up yet | Issued before Drive was connected, or while it was disconnected or switched off on the server | "Back up all missing" |
+| Not backed up yet | Issued before Drive was connected, or while it was disconnected or switched off on the server | Connect Drive — they are then backed up automatically, oldest first |
 
 Messages shown to staff are written by this module from the HTTP status
 and Google's short reason code only. Google's response body is never
@@ -176,7 +177,7 @@ stored, shown or logged.
 - New certificates are no longer backed up until Drive is connected again.
 - Reconnecting the *same* Google account continues in the same folders.
   Connecting a *different* account starts a fresh folder tree there, and
-  "Back up all missing" fills it.
+  every issued certificate is backed up into it automatically.
 
 ## Restoring from Drive
 

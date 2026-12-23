@@ -40,8 +40,8 @@ export class BackupQueueService {
    *
    *  - feature not configured on this server  -> nothing happens;
    *  - laboratory never connected / disconnected -> nothing is queued; the
-   *    certificate shows as "Not backed up" and is picked up by
-   *    "Back up all missing" once a Drive is connected;
+   *    certificate shows as "Not backed up" and the worker queues it by
+   *    itself once a Drive is connected;
    *  - connection needs reconnecting -> the row is parked, and released
    *    automatically when the laboratory reconnects;
    *  - connection active -> PENDING, due now.

@@ -1,5 +1,5 @@
 import { Injectable, Logger, OnModuleDestroy, OnModuleInit } from "@nestjs/common";
-import { CertificateBackupStatus } from "@prisma/client";
+import { CertificateBackupStatus, DriveConnectionStatus } from "@prisma/client";
 import { PrismaService } from "../prisma/prisma.service";
 import { MAX_BACKUP_ATTEMPTS } from "./backup-backoff";
 import { BackupQueueService } from "./backup-queue.service";
@@ -14,15 +14,22 @@ export const LOCK_TIMEOUT_MS = 15 * 60 * 1000;
 
 const CLAIM_BATCH = 5;
 const MAX_PER_TICK = 100;
+/** How many never-queued certificates one pass adds to the queue. A larger
+ * backlog (a laboratory connecting Drive for the first time) is worked
+ * through over the following passes. */
+const MISSING_BATCH = 200;
 
 /**
  * The scheduled worker behind the backup outbox.
  *
  * State lives in the database, not in this process: each tick it
  *  1. takes back rows stuck IN_PROGRESS (crash/restart),
- *  2. re-queues DONE rows whose certificate status has since changed, so
+ *  2. queues issued certificates that have no row at all (issued before
+ *     Drive was connected, while it was disconnected, or just before a
+ *     crash) for laboratories whose connection is ACTIVE,
+ *  3. re-queues DONE rows whose certificate status has since changed, so
  *     the JSON in Drive stays true after a revoke / supersede / reissue,
- *  3. claims due rows with `FOR UPDATE SKIP LOCKED` — safe with several
+ *  4. claims due rows with `FOR UPDATE SKIP LOCKED` — safe with several
  *     API processes running — and processes them one at a time.
  *
  * Only rows of laboratories with an ACTIVE connection are claimable, so a
@@ -108,6 +115,7 @@ export class CertificateBackupWorker implements OnModuleInit, OnModuleDestroy {
     do {
       this.rerunRequested = false;
       await this.reclaimStuck();
+      await this.queueMissing();
       await this.requeueStatusChanges();
       if (this.ticks++ % 240 === 0) {
         await this.connections.sweepExpiredStates().catch(() => undefined);
@@ -185,6 +193,32 @@ export class CertificateBackupWorker implements OnModuleInit, OnModuleDestroy {
         nextAttemptAt: now,
         lastError: "The previous attempt was interrupted (the server restarted). Trying again.",
       },
+    });
+  }
+
+  /** Every issued certificate must end up in Drive without anyone pressing
+   * a button: any that has no backup row yet is queued as soon as its own
+   * laboratory has an ACTIVE connection. Laboratories without one are left
+   * alone, and a row that already exists (including FAILED, which waits
+   * for a person) is never touched. `skipDuplicates` covers a certificate
+   * being queued by `enqueueAfterIssue` at the same moment. */
+  private async queueMissing(): Promise<void> {
+    const missing = await this.prisma.certificate.findMany({
+      where: {
+        certificateNumber: { not: null },
+        backup: { is: null },
+        laboratory: { driveConnection: { is: { status: DriveConnectionStatus.ACTIVE } } },
+      },
+      orderBy: [{ issuedAt: "asc" }, { id: "asc" }],
+      take: MISSING_BATCH,
+      select: { id: true, laboratoryId: true },
+    });
+    if (missing.length === 0) {
+      return;
+    }
+    await this.prisma.certificateBackup.createMany({
+      data: missing.map((certificate) => ({ certificateId: certificate.id, laboratoryId: certificate.laboratoryId })),
+      skipDuplicates: true,
     });
   }
 
