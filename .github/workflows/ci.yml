@@ -418,8 +418,10 @@ jobs:
           set -euo pipefail
           before="$(docker image inspect -f '{{.Id}}' gemlab-api:latest)"
           # A harmless source change in each app stands in for "a new version".
+          # (">>" would quietly create a file that has been moved, so check first.)
+          for f in apps/api/src/main.ts apps/web/src/app/layout.tsx apps/gemlabos/src/app/page.tsx; do test -f "$f"; done
           echo "// ci: simulated update" >> apps/api/src/main.ts
-          echo "// ci: simulated update" >> apps/web/src/app/page.tsx
+          echo "// ci: simulated update" >> apps/web/src/app/layout.tsx
           echo "// ci: simulated update" >> apps/gemlabos/src/app/page.tsx
           # "A coming version adds a permission": make this database look older by
           # removing one (its grants go with it), and remember the owner's password hash.
@@ -450,7 +452,7 @@ jobs:
           test "$running" = "$before"
           ./scripts/smoke-test.sh health
           ./scripts/smoke-test.sh verify "$SMOKE_STATE_FILE"
-          git checkout -- apps/api/src/main.ts apps/web/src/app/page.tsx apps/gemlabos/src/app/page.tsx
+          git checkout -- apps/api/src/main.ts apps/web/src/app/layout.tsx apps/gemlabos/src/app/page.tsx
 
       - name: "Shared server: disconnect puts the ERP back exactly as it was"
         run: |
