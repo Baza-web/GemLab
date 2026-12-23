@@ -183,12 +183,12 @@ export interface CertificatePreviewResponse {
   subject: CertificatePreviewSubject | null;
 }
 
-/** The two selectable printed layouts for a `GEMSTONE_IDENTIFICATION`
- * certificate (GRL's original "Sapphire Report" / "Advanced Report"
- * designs, same underlying data — docs/certificate-engine.md). Every
- * other certificate type has exactly one fixed layout, so this choice
- * never applies to them. */
-export type GemstoneReportLayout = "SAPPHIRE" | "ADVANCED";
+/** The three selectable printed layouts for a `GEMSTONE_IDENTIFICATION`
+ * certificate (GRL's "Sapphire Report" / "Advanced Report" paper designs
+ * plus the "PVC Card" credit-card-sized physical card, same underlying
+ * data — docs/certificate-engine.md). Every other certificate type has
+ * exactly one fixed layout, so this choice never applies to them. */
+export type GemstoneReportLayout = "SAPPHIRE" | "ADVANCED" | "PVC_CARD";
 
 /** Fields unique to the Advanced Report layout — GRL Rating, appraisal,
  * and the named signatory. Everything else in

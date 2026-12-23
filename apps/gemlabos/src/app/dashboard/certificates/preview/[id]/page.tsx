@@ -15,6 +15,7 @@ export default function CertificatePreviewPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [gemstoneLayout, setGemstoneLayout] = useState<GemstoneReportLayout>("SAPPHIRE");
+  const [bleed, setBleed] = useState(false);
 
   useEffect(() => {
     Promise.all([fetchCertificatePreview(params.id), fetchMyLaboratory()])
@@ -92,7 +93,22 @@ export default function CertificatePreviewPage() {
               >
                 Advanced Report
               </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={gemstoneLayout === "PVC_CARD"}
+                className={`gl-tab${gemstoneLayout === "PVC_CARD" ? " active" : ""}`}
+                onClick={() => setGemstoneLayout("PVC_CARD")}
+              >
+                PVC Card
+              </button>
             </div>
+          )}
+          {gemstoneLayout === "PVC_CARD" && (
+            <label style={{ display: "flex", alignItems: "center", gap: "0.4rem", fontSize: "0.82rem" }}>
+              <input type="checkbox" checked={bleed} onChange={(e) => setBleed(e.target.checked)} />
+              Include 3&nbsp;mm bleed
+            </label>
           )}
           <button type="button" className="gl-button" onClick={() => window.print()}>
             <Printer />
@@ -101,14 +117,24 @@ export default function CertificatePreviewPage() {
         </div>
       </div>
 
-      <div className="cert-doc-screen-wrap">
+      {gemstoneLayout === "PVC_CARD" ? (
         <CertificateDocument
           certificate={preview.certificate}
           subject={preview.subject}
           laboratory={laboratory}
           gemstoneLayout={gemstoneLayout}
+          bleed={bleed}
         />
-      </div>
+      ) : (
+        <div className="cert-doc-screen-wrap">
+          <CertificateDocument
+            certificate={preview.certificate}
+            subject={preview.subject}
+            laboratory={laboratory}
+            gemstoneLayout={gemstoneLayout}
+          />
+        </div>
+      )}
     </div>
   );
 }

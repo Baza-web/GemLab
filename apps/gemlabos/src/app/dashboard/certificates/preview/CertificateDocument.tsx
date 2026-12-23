@@ -10,7 +10,9 @@ import {
   type Laboratory,
 } from "../../../../lib/types";
 import { QrCode } from "../QrCode";
+import { getGemstoneComments, getGemstoneValue, getGemstoneWeight } from "./gemstoneFieldFormat";
 import { GRL_ASSETS, GRL_CONTACT, GRL_LAB_SIGNATORY, isGrlLaboratory } from "./grlBranding";
+import { PvcCard } from "./PvcCard";
 
 const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000";
 
@@ -278,31 +280,24 @@ function DottedRow({ label, value }: { label: string; value: string }) {
 }
 
 function SapphireFieldBlocks({ data }: { data: Record<string, unknown> }) {
-  const val = (key: string, fallback = "—") => {
-    const v = data[key];
-    return v === undefined || v === null || v === "" ? fallback : String(v);
-  };
-  const weight = data.weightCarats !== undefined && data.weightCarats !== null && data.weightCarats !== "" ? `${data.weightCarats} ct` : "—";
-  const comments = val("comments", "") || val("treatmentDisclosure", "—");
-
   return (
     <div className="cert-doc-dotted-blocks">
       <div className="cert-doc-dotted-block">
-        <DottedRow label="Item" value={val("itemDescription", "A loose faceted gemstone")} />
-        <DottedRow label="Weight" value={weight} />
-        <DottedRow label="Dimension" value={val("dimensionsMm")} />
+        <DottedRow label="Item" value={getGemstoneValue(data, "itemDescription", "A loose faceted gemstone")} />
+        <DottedRow label="Weight" value={getGemstoneWeight(data)} />
+        <DottedRow label="Dimension" value={getGemstoneValue(data, "dimensionsMm")} />
       </div>
       <div className="cert-doc-dotted-block">
-        <DottedRow label="Shape" value={val("shape")} />
-        <DottedRow label="Cut" value={val("cut")} />
-        <DottedRow label="Color" value={val("color")} />
-        <DottedRow label="Transparency" value={val("transparency")} />
+        <DottedRow label="Shape" value={getGemstoneValue(data, "shape")} />
+        <DottedRow label="Cut" value={getGemstoneValue(data, "cut")} />
+        <DottedRow label="Color" value={getGemstoneValue(data, "color")} />
+        <DottedRow label="Transparency" value={getGemstoneValue(data, "transparency")} />
       </div>
       <div className="cert-doc-dotted-block">
-        <DottedRow label="Species" value={val("species")} />
-        <DottedRow label="Variety" value={val("variety")} />
-        <DottedRow label="Origin" value={val("origin")} />
-        <DottedRow label="Comments" value={comments} />
+        <DottedRow label="Species" value={getGemstoneValue(data, "species")} />
+        <DottedRow label="Variety" value={getGemstoneValue(data, "variety")} />
+        <DottedRow label="Origin" value={getGemstoneValue(data, "origin")} />
+        <DottedRow label="Comments" value={getGemstoneComments(data)} />
       </div>
     </div>
   );
@@ -476,6 +471,8 @@ export function CertificateDocument({
   subject,
   laboratory,
   gemstoneLayout,
+  bleed = false,
+  signatureUrl,
 }: {
   certificate: Certificate;
   subject: CertificatePreviewSubject | null;
@@ -483,6 +480,13 @@ export function CertificateDocument({
   /** Only meaningful for GEMSTONE_IDENTIFICATION — ignored for every other
    * (single fixed layout) certificate type. */
   gemstoneLayout: GemstoneReportLayout;
+  /** PVC Card only: include 3mm bleed in the print output. */
+  bleed?: boolean;
+  /** PVC Card only: the lab's gemmologist signature image (ISSUED
+   * certificates only — the preview API never returns one for a DRAFT).
+   * `undefined` renders an empty slot, same as before a signature was
+   * ever configured. */
+  signatureUrl?: string;
 }) {
   const data = certificate.data as Record<string, unknown>;
   const verifyUrl = certificate.qrIdentifier ? `${SITE_URL}/verify/qr/${certificate.qrIdentifier.qrCode}` : null;
@@ -492,6 +496,19 @@ export function CertificateDocument({
     const reportNumber = certificate.certificateNumber ?? "Allocated upon issuance";
     const date = certificate.issuedAt ? formatLongDate(certificate.issuedAt) : formatLongDate(certificate.createdAt);
     const reference = typeof data.referenceNumber === "string" && data.referenceNumber ? data.referenceNumber : "—";
+
+    if (gemstoneLayout === "PVC_CARD") {
+      return (
+        <PvcCard
+          certificate={certificate}
+          laboratory={laboratory}
+          heroPhoto={heroPhoto}
+          verifyUrl={verifyUrl}
+          signatureUrl={certificate.qrIdentifier ? signatureUrl : undefined}
+          bleed={bleed}
+        />
+      );
+    }
 
     const page1 =
       gemstoneLayout === "SAPPHIRE" ? (
