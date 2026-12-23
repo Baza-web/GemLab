@@ -118,6 +118,7 @@ COPY --from=build /repo/apps/api/dist-prisma ./dist-prisma
 COPY --from=build /out/prisma-cli /opt/prisma-cli
 COPY --chmod=0755 deploy/api/docker-entrypoint.sh /usr/local/bin/docker-entrypoint.sh
 COPY --chmod=0755 deploy/api/gemlab-bootstrap /usr/local/bin/gemlab-bootstrap
+COPY --chmod=0755 deploy/api/gemlab-pdf-check /usr/local/bin/gemlab-pdf-check
 
 # Unprivileged user (uid 1000, ships with the base image). Nothing under
 # /app is writable by it; Chromium and Prisma use /home/node and /tmp.

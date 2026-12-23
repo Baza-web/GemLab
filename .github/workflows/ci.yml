@@ -24,36 +24,22 @@ jobs:
           --health-timeout 5s
           --health-retries 10
 
-      # S3-compatible object store for the Document module's e2e tests.
-      # Local/production dev targets real MinIO (see docker-compose.yml),
-      # but GitHub Actions `services:` can't override a container's command,
-      # and MinIO's image needs `server /data` args to run as a server. This
-      # is a verified-working S3-API-compatible mock instead, used in CI
-      # only — the StorageService code is identical either way, it only
-      # talks the S3 HTTP API, and self-provisions its bucket on startup
-      # (StorageService#onModuleInit), so no bucket needs to pre-exist here.
-      s3mock:
-        image: adobe/s3mock:latest
-        ports:
-          - 9090:9090
-
     env:
       DATABASE_URL: postgresql://gemlab:gemlab@localhost:5432/gemlab_dev
       JWT_ACCESS_SECRET: ci-access-secret
       JWT_REFRESH_SECRET: ci-refresh-secret
       JWT_PLATFORM_ACCESS_SECRET: ci-platform-access-secret
       JWT_PLATFORM_REFRESH_SECRET: ci-platform-refresh-secret
-      STORAGE_ENDPOINT: http://localhost:9090
+      STORAGE_ENDPOINT: http://localhost:7070
       STORAGE_BUCKET: gemlab-test
-      STORAGE_ACCESS_KEY_ID: ci
-      STORAGE_SECRET_ACCESS_KEY: ci
+      STORAGE_ACCESS_KEY_ID: ci-storage
+      STORAGE_SECRET_ACCESS_KEY: ci-storage-secret
 
     steps:
       - uses: actions/checkout@v4
 
+      # The pnpm version comes from package.json's "packageManager".
       - uses: pnpm/action-setup@v4
-        with:
-          version: 9
 
       - uses: actions/setup-node@v4
         with:
@@ -87,6 +73,19 @@ jobs:
         working-directory: apps/api
         run: pnpm exec prisma migrate deploy
 
+      # The file store production runs (same image and settings as
+      # docker-compose.prod.yml), so signed links are checked for real. A step,
+      # because `services:` cannot set a container's command.
+      - name: Start the file store
+        run: |
+          image="$(sed -n 's/.*STORAGE_IMAGE:-\(.*\)}.*/\1/p' docker-compose.prod.yml)"
+          docker run -d --name storage -p 7070:7070 \
+            -e ROOT_ACCESS_KEY="$STORAGE_ACCESS_KEY_ID" -e ROOT_SECRET_KEY="$STORAGE_SECRET_ACCESS_KEY" \
+            --entrypoint /bin/sh "$image" \
+            -c 'mkdir -p /data/buckets /data/meta && exec /usr/local/bin/versitygw --port :7070 --health /health --quiet posix --sidecar /data/meta /data/buckets'
+          for i in $(seq 1 30); do curl -fsS http://localhost:7070/health >/dev/null 2>&1 && exit 0; sleep 1; done
+          docker logs storage; exit 1
+
       - name: Unit tests (api)
         run: pnpm --filter @gemlab/api test
 
@@ -113,7 +112,7 @@ jobs:
       - uses: actions/checkout@v4
 
       - name: Shell scripts pass shellcheck
-        run: shellcheck -x scripts/*.sh deploy/ci/*.sh deploy/api/docker-entrypoint.sh deploy/api/gemlab-bootstrap
+        run: shellcheck -x scripts/*.sh deploy/ci/*.sh deploy/api/docker-entrypoint.sh deploy/api/gemlab-bootstrap deploy/api/gemlab-pdf-check
 
       - name: Configuration - secrets are required, nothing but the proxy is published
         run: |
@@ -341,6 +340,14 @@ jobs:
         env:
           SMOKE_ALLOW_WRITES: "yes"
         run: ./scripts/smoke-test.sh full
+
+      - name: "Drive backup: the certificate's PDFs are made inside the hardened API container"
+        run: |
+          set -euo pipefail
+          number="$(jq -r .certificateNumber "$SMOKE_STATE_FILE")"
+          docker compose -f docker-compose.prod.yml exec -T api gemlab-pdf-check "$number" | tee "$RUNNER_TEMP/pdf-check.txt"
+          # Sapphire Report, Advanced Report, PVC card and GRL's Terms.
+          test "$(grep -c '^  OK ' "$RUNNER_TEMP/pdf-check.txt")" = 4
 
       - name: "Isolation: with GEM LABS stopped, the ERP's nginx still tests, reloads and restarts"
         run: |

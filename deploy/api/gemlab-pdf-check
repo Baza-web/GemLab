@@ -1,0 +1,5 @@
+#!/bin/sh
+# Makes one certificate's PDF copies the way the Drive backup does - see
+# DEPLOY.md ("Turning on Google Drive backup"). Stores and uploads nothing.
+#   docker compose -f docker-compose.prod.yml exec api gemlab-pdf-check [certificate number]
+exec node /app/dist/drive-backup/pdf-check.js "$@"

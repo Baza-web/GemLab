@@ -14,6 +14,21 @@ export type CertificateStatus =
   | "REVOKED"
   | "CANCELLED";
 
+export type CertificateRevocationReasonCategory =
+  | "ISSUED_IN_ERROR"
+  | "DETAILS_INCORRECT"
+  | "STONE_ALTERED"
+  | "SUSPECTED_FRAUD"
+  | "OTHER";
+
+export const CERTIFICATE_REVOCATION_REASON_LABELS: Record<CertificateRevocationReasonCategory, string> = {
+  ISSUED_IN_ERROR: "Issued in error",
+  DETAILS_INCORRECT: "Details incorrect",
+  STONE_ALTERED: "Stone altered",
+  SUSPECTED_FRAUD: "Suspected fraud",
+  OTHER: "Other",
+};
+
 export const CERTIFICATE_TYPE_LABELS: Record<CertificateType, string> = {
   GEMSTONE_IDENTIFICATION: "Gemstone Identification Report",
   DIAMOND_GRADING: "Diamond Grading Report",
@@ -135,6 +150,7 @@ export interface Certificate {
   jewelleryItemId: string | null;
   data: Record<string, unknown>;
   issuedAt: string | null;
+  issuedByUser?: { id: string; fullName: string } | null;
   qrIdentifier: QrIdentifier | null;
   createdAt: string;
   /** Total public verification lookups ever recorded against this
@@ -181,6 +197,17 @@ export interface CertificatePreviewSubject {
 export interface CertificatePreviewResponse {
   certificate: Certificate;
   subject: CertificatePreviewSubject | null;
+  /** The laboratory's own signature image, ISSUED certificates only
+   * (null for a DRAFT, or if this laboratory hasn't uploaded one yet —
+   * never another laboratory's image). */
+  signatureUrl: string | null;
+}
+
+export interface LaboratorySignature {
+  id: string;
+  url: string;
+  originalFilename: string;
+  createdAt: string;
 }
 
 /** The three selectable printed layouts for a `GEMSTONE_IDENTIFICATION`
@@ -215,4 +242,164 @@ export interface Laboratory {
   logoUrl?: string | null;
   primaryColor?: string | null;
   country: string;
+}
+
+/** Backs the "Find & Reprint" screen — one row per matched certificate,
+ * deliberately lighter than `Certificate` (no photos, no raw `data`):
+ * a search result list only ever needs enough to recognise the right
+ * certificate and open it. */
+export interface CertificateSearchResult {
+  id: string;
+  certificateNumber: string | null;
+  type: CertificateType;
+  status: CertificateStatus;
+  issuedAt: string | null;
+  createdAt: string;
+  subjectSummary: string;
+}
+
+export interface CertificateSearchResponse {
+  exactMatch: CertificateSearchResult | null;
+  matches: CertificateSearchResult[];
+}
+
+/** One row of a certificate's print history ("Printed N times · last on
+ * <date> by <name>") — shown on both the Find & Reprint result and the
+ * Preview screen's header for an ISSUED certificate. */
+export interface CertificatePrintEventSummary {
+  id: string;
+  layouts: string[];
+  includedTerms: boolean;
+  createdAt: string;
+  userName: string;
+}
+
+export interface CertificatePrintHistory {
+  count: number;
+  lastPrintedAt: string | null;
+  events: CertificatePrintEventSummary[];
+}
+
+/** The Issued Certificates list's own workflow stage — Issued and Printed
+ * are both derived server-side (from Certificate.issuedAt and
+ * CertificatePrintEvent respectively), Checked/Dispatched come from the
+ * append-only CertificateHandlingEvent log. Strictly forward-only: the
+ * backend rejects skipping or reversing a stage. */
+export type IssuedCertificateStage = "ISSUED" | "PRINTED" | "CHECKED" | "DISPATCHED";
+
+export const ISSUED_CERTIFICATE_STAGE_LABELS: Record<IssuedCertificateStage, string> = {
+  ISSUED: "Issued",
+  PRINTED: "Printed",
+  CHECKED: "Checked",
+  DISPATCHED: "Dispatched",
+};
+
+export type CertificateHandlingEventType = "CHECKED" | "DISPATCHED" | "PROBLEM_REPORTED";
+
+export interface CertificateHandlingEvent {
+  id: string;
+  type: CertificateHandlingEventType;
+  note: string | null;
+  createdAt: string;
+  user: { id: string; fullName: string } | null;
+}
+
+export interface IssuedCertificateRow {
+  id: string;
+  certificateNumber: string | null;
+  type: CertificateType;
+  status: CertificateStatus;
+  issuedAt: string | null;
+  subjectSummary: string;
+  printCount: number;
+  lastPrintedAt: string | null;
+  handlingEvents: CertificateHandlingEvent[];
+  stage: IssuedCertificateStage;
+  /** The newest PROBLEM_REPORTED event, when it's more recent than the
+   * newest CHECKED event (i.e. nobody has looked at the certificate again
+   * since) — independent of `stage`: a problem reported after DISPATCHED
+   * still shows here without the stage moving. Null once a Check closes it. */
+  openProblem: CertificateHandlingEvent | null;
+}
+
+export interface IssuedCertificateListResponse {
+  certificates: IssuedCertificateRow[];
+  /** True when the unfiltered (no search) list was capped at the newest
+   * 200 issued certificates — a search (`q`) is never capped. */
+  truncated: boolean;
+  total: number;
+}
+
+/* ---------- Partner API v1 (docs/partner-api.md) ---------- */
+
+export type PartnerScope =
+  | "partner:ping"
+  | "partner:certificates:read"
+  | "partner:submissions:write"
+  | "partner:submissions:read";
+
+/** A partner credential as the list shows it. The key itself is never in
+ * here — only `keyPrefix`, its first few characters. */
+export interface PartnerCredential {
+  id: string;
+  name: string;
+  keyPrefix: string;
+  /** The partner this key belongs to. A key and its replacements share one
+   * group; certification requests are only visible inside it. */
+  partnerGroupId: string;
+  scopes: string[];
+  lastUsedAt: string | null;
+  revokedAt: string | null;
+  createdAt: string;
+}
+
+/** The one response that carries the raw key: the answer to issuing it. */
+export interface IssuedPartnerCredential extends PartnerCredential {
+  rawKey: string;
+}
+
+export type PartnerSubmissionStatus = "REQUESTED" | "RECEIVED" | "CERTIFIED" | "REJECTED" | "CANCELLED";
+
+export interface PartnerSubmissionDeclared {
+  species: string | null;
+  variety: string | null;
+  weightCarats: string | null;
+  color: string | null;
+  shape: string | null;
+}
+
+/** A certification request sent by a partner system, as staff see it. */
+export interface PartnerSubmission {
+  id: string;
+  externalReference: string;
+  status: PartnerSubmissionStatus;
+  itemKind: "GEMSTONE" | "JEWELLERY";
+  requestedCertificateType: CertificateType;
+  description: string;
+  declared: PartnerSubmissionDeclared;
+  notes: string | null;
+  rejectionReason: string | null;
+  /** The key that sent the request. */
+  partnerCredential: { id: string; name: string };
+  /** The partner (key group) it belongs to. */
+  partner: { groupId: string; name: string };
+  sample: {
+    id: string;
+    sampleNumber: string;
+    status: string;
+    gemstones: { id: string; gemstoneNumber: string }[];
+    jewelleryItems: { id: string; jewelleryNumber: string }[];
+  } | null;
+  certificates: { id: string; certificateNumber: string | null; status: CertificateStatus; type: CertificateType }[];
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface AcceptPartnerSubmissionInput {
+  existingSampleId?: string;
+  sampleDescription?: string;
+  customerId?: string;
+  recordReceived?: boolean;
+  gemstone?: { species: string; variety?: string; color?: string; shape?: string; weightCarats?: number };
+  jewellery?: { description: string; itemType?: string; metalType?: string; grossWeightGrams?: number };
 }

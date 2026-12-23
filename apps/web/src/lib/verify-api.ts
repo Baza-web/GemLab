@@ -23,6 +23,10 @@ export interface VerificationResult {
   subject?: Record<string, unknown>;
   data?: Record<string, unknown>;
   photos?: Array<{ id: string; originalFilename: string }>;
+  /** REVOKED only — when the laboratory withdrew it. Never a reason or
+   * who revoked it: the public page shows only that it was withdrawn,
+   * and when. See PublicVerifyService.recordAndBuild's REVOKED branch. */
+  revokedAt?: string;
 }
 
 /** Every call uses `cache: "no-store"` — the verification contract

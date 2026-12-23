@@ -75,8 +75,28 @@ export class StorageService implements OnModuleInit {
     );
   }
 
+  /** Reads an object's bytes. Server-side only (the Google Drive backup
+   * worker copies the original photo uploads) — never exposed through an
+   * endpoint; clients still only ever get short-lived signed URLs. */
+  async getObject(key: string): Promise<Buffer> {
+    const result = await this.client.send(new GetObjectCommand({ Bucket: this.bucket, Key: key }));
+    if (!result.Body) {
+      throw new Error("Storage object has no body");
+    }
+    return Buffer.from(await result.Body.transformToByteArray());
+  }
+
   async getSignedDownloadUrl(key: string, expiresInSeconds = 300): Promise<string> {
     return getSignedUrl(this.signingClient, new GetObjectCommand({ Bucket: this.bucket, Key: key }), {
+      expiresIn: expiresInSeconds,
+    });
+  }
+
+  /** The same kind of link, signed for STORAGE_ENDPOINT instead of the public
+   * address. Only for a browser running next to the API (the PDF renderer),
+   * which may load nothing but its own private network. */
+  async getInternalSignedDownloadUrl(key: string, expiresInSeconds = 300): Promise<string> {
+    return getSignedUrl(this.client, new GetObjectCommand({ Bucket: this.bucket, Key: key }), {
       expiresIn: expiresInSeconds,
     });
   }

@@ -107,9 +107,11 @@ describe("Public verify (e2e)", () => {
     });
     attachedPhotoId = photo.id;
 
-    // A second certificate, directly set to REVOKED via Prisma (no revoke
-    // endpoint exists yet in the MVP) to prove revoked certificates still
-    // verify with status REVOKED, never NOT_FOUND.
+    // A second certificate, directly set to REVOKED via Prisma (simpler
+    // fixture setup than going through the real revoke endpoint, which
+    // has its own dedicated e2e suite) to prove revoked certificates
+    // still verify with status REVOKED, never NOT_FOUND — but with none
+    // of a valid certificate's details exposed.
     const draft2 = await request(app.getHttpServer())
       .post("/api/v1/certificates")
       .set("Authorization", `Bearer ${token}`)
@@ -232,11 +234,25 @@ describe("Public verify (e2e)", () => {
     expect(res.body.status).toBe("NOT_FOUND");
   });
 
-  it("verifies a REVOKED certificate as REVOKED, not NOT_FOUND", async () => {
+  it("verifies a REVOKED certificate as REVOKED, not NOT_FOUND, with none of a valid certificate's details", async () => {
     const res = await request(app.getHttpServer()).get(`/api/v1/public/verify/${revokedCertificateNumber}`);
     expect(res.status).toBe(200);
     expect(res.body.status).toBe("REVOKED");
     expect(res.body.certificateNumber).toBe(revokedCertificateNumber);
+    // Never presents as valid: no subject, certificate data, or photos —
+    // and never a revocation reason or who revoked it (not in this
+    // response shape at all).
+    expect(res.body.subject).toBeUndefined();
+    expect(res.body.data).toBeUndefined();
+    expect(res.body.photos).toBeUndefined();
+    expect(res.body.reason).toBeUndefined();
+  });
+
+  it("refuses a REVOKED certificate's photo even with a previously-valid documentId", async () => {
+    const res = await request(app.getHttpServer()).get(
+      `/api/v1/public/verify/${revokedCertificateNumber}/photos/${attachedPhotoId}`,
+    );
+    expect(res.status).toBe(404);
   });
 
   it("writes a VerificationEvent for every lookup, success or not", async () => {

@@ -31,6 +31,7 @@ const CERTIFICATE_INCLUDE_FOR_VERIFICATION = {
   laboratory: true,
   gemstone: { include: { photos: { select: DOCUMENT_PUBLIC_SELECT } } },
   jewelleryItem: { include: { photos: { select: DOCUMENT_PUBLIC_SELECT } } },
+  revocation: { select: { createdAt: true } },
 } satisfies Prisma.CertificateInclude;
 
 type CertificateWithRelations = Prisma.CertificateGetPayload<{
@@ -46,6 +47,9 @@ export interface PublicVerificationResult {
   subject?: Record<string, unknown>;
   data?: Record<string, unknown>;
   photos?: Array<{ id: string; originalFilename: string }>;
+  /** REVOKED only — when the laboratory withdrew it. Never the reason or
+   * who revoked it: see `recordAndBuild`'s REVOKED branch. */
+  revokedAt?: Date;
 }
 
 /**
@@ -99,6 +103,23 @@ export class PublicVerifyService {
 
     if (!certificate || resultStatus === "NOT_FOUND") {
       return { status: "NOT_FOUND" };
+    }
+
+    // A revoked certificate must never present as valid — the public page
+    // shows only that it was withdrawn and when, never the subject,
+    // certificate data, photos, revocation reason or who revoked it.
+    if (resultStatus === "REVOKED") {
+      return {
+        status: "REVOKED",
+        certificateNumber: certificate.certificateNumber ?? undefined,
+        laboratory: {
+          name: certificate.laboratory.name,
+          logoUrl: certificate.laboratory.logoUrl,
+          primaryColor: certificate.laboratory.primaryColor,
+          country: certificate.laboratory.country,
+        },
+        revokedAt: certificate.revocation?.createdAt,
+      };
     }
 
     return {
@@ -160,7 +181,10 @@ export class PublicVerifyService {
     });
 
     const resultStatus = certificate ? RESULT_STATUS_BY_CERTIFICATE_STATUS[certificate.status] : "NOT_FOUND";
-    if (!certificate || resultStatus === "NOT_FOUND") {
+    // Same rule as the main verify response — a revoked certificate shows
+    // nothing beyond "revoked, and when", so its photos aren't servable
+    // here either even if a caller already has a documentId.
+    if (!certificate || resultStatus === "NOT_FOUND" || resultStatus === "REVOKED") {
       throw new NotFoundException("Certificate not found");
     }
 

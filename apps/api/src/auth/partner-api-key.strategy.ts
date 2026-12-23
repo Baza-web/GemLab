@@ -45,6 +45,7 @@ export class PartnerApiKeyStrategy extends PassportStrategy(Strategy, "partner-a
       laboratoryId: credential.laboratoryId,
       credentialId: credential.id,
       credentialName: credential.name,
+      partnerGroupId: credential.partnerGroupId,
       scopes: credential.scopes,
       authType: "partner",
     };

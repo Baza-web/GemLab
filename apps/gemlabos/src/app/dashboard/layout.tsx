@@ -4,14 +4,22 @@ import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
+  CloudUpload,
   FileCheck2,
   Gem,
+  Inbox,
+  KeyRound,
   LayoutDashboard,
   LogOut,
+  Menu,
+  PackageCheck,
   PackageSearch,
   QrCode,
+  Search,
+  Settings,
   Sparkles,
   Users,
+  X,
 } from "lucide-react";
 import { clearToken, fetchMyLaboratory, getToken } from "../../lib/api";
 import type { Laboratory } from "../../lib/types";
@@ -22,8 +30,18 @@ const NAV_ITEMS = [
   { href: "/dashboard/gemstones", label: "Gemstones", icon: Gem, exact: false },
   { href: "/dashboard/jewellery", label: "Jewellery", icon: Sparkles, exact: false },
   { href: "/dashboard/customers", label: "Customers", icon: Users, exact: false },
+  // Listed before "Issue Certificates" on purpose: the active-item lookup
+  // below is a `.find()` over this array using `pathname.startsWith`, so a
+  // more specific path (/dashboard/certificates/find) must come first or
+  // the broader /dashboard/certificates entry would always win the match.
+  { href: "/dashboard/certificates/find", label: "Find & Reprint", icon: Search, exact: false },
+  { href: "/dashboard/certificates/issued", label: "Issued Certificates", icon: PackageCheck, exact: false },
   { href: "/dashboard/certificates", label: "Issue Certificates", icon: FileCheck2, exact: false },
   { href: "/dashboard/qr-management", label: "QR Management", icon: QrCode, exact: false },
+  { href: "/dashboard/backups", label: "Backups", icon: CloudUpload, exact: false },
+  { href: "/dashboard/partner-requests", label: "Partner requests", icon: Inbox, exact: false },
+  { href: "/dashboard/partner-access", label: "Partner access", icon: KeyRound, exact: false },
+  { href: "/dashboard/settings", label: "Settings", icon: Settings, exact: false },
 ] as const;
 
 function initials(name: string): string {
@@ -39,6 +57,10 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
   const pathname = usePathname();
   const [laboratory, setLaboratory] = useState<Laboratory | null>(null);
   const [ready, setReady] = useState(false);
+  // Phone-width nav drawer — CSS makes the sidebar sticky/always-visible
+  // above the 860px breakpoint regardless of this, so it only matters on
+  // a narrow screen.
+  const [sidebarOpen, setSidebarOpen] = useState(false);
 
   useEffect(() => {
     if (!getToken()) {
@@ -55,6 +77,12 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
         router.replace("/login");
       });
   }, [router]);
+
+  // A nav click should close the drawer on a phone, not leave it open
+  // over the next page.
+  useEffect(() => {
+    setSidebarOpen(false);
+  }, [pathname]);
 
   const activeItem = useMemo(
     () =>
@@ -80,11 +108,12 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
 
   return (
     <div
-      className="gl-shell"
+      className={`gl-shell${sidebarOpen ? " gl-sidebar-open" : ""}`}
       style={
         laboratory?.primaryColor ? ({ "--gl-accent": laboratory.primaryColor } as React.CSSProperties) : undefined
       }
     >
+      <div className="gl-sidebar-backdrop" onClick={() => setSidebarOpen(false)} aria-hidden="true" />
       <aside className="gl-sidebar">
         <div className="gl-sidebar-brand">
           {laboratory?.logoUrl ? (
@@ -123,9 +152,20 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
 
       <div className="gl-content">
         <header className="gl-topbar">
-          <div>
-            <div className="gl-topbar-title">{activeItem.label}</div>
-            <div className="gl-topbar-sub">{laboratory?.name ?? "GemlabOS"}</div>
+          <div style={{ display: "flex", alignItems: "center", gap: "0.75rem" }}>
+            <button
+              type="button"
+              className="gl-sidebar-toggle"
+              onClick={() => setSidebarOpen((v) => !v)}
+              aria-label={sidebarOpen ? "Close navigation menu" : "Open navigation menu"}
+              aria-expanded={sidebarOpen}
+            >
+              {sidebarOpen ? <X size={18} /> : <Menu size={18} />}
+            </button>
+            <div>
+              <div className="gl-topbar-title">{activeItem.label}</div>
+              <div className="gl-topbar-sub">{laboratory?.name ?? "GemlabOS"}</div>
+            </div>
           </div>
           <div className="gl-badge gl-badge-neutral">{laboratory?.country ?? ""}</div>
         </header>

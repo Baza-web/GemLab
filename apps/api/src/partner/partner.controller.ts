@@ -1,34 +1,41 @@
-import { Controller, Get, UseGuards } from "@nestjs/common";
+import { Controller, Get, UseFilters, UseGuards } from "@nestjs/common";
 import { CurrentPartner } from "../auth/decorators/current-partner.decorator";
+import { RequirePartnerScope } from "../auth/decorators/require-partner-scope.decorator";
 import { PartnerAuthGuard } from "../auth/guards/partner-auth.guard";
+import { PartnerScopeGuard } from "../auth/guards/partner-scope.guard";
 import { PartnerAuthContext } from "../auth/types";
-import { PartnerCredentialService } from "../partner-credential/partner-credential.service";
+import { PrismaService } from "../prisma/prisma.service";
+import { PartnerExceptionFilter } from "./partner-exception.filter";
+import { PartnerRateLimitGuard } from "./partner-rate-limit.guard";
 
 /**
- * Partner-authenticated namespace (docs/api-architecture.md "Partner
- * API") — guarded by `PartnerAuthGuard`, never `JwtTenantAuthGuard`.
- * `GET /partner/me` is Phase 0's only route here: it exists purely to
- * prove the whole plumbing works end-to-end (key issued → authenticated →
- * resolves the right laboratory). No sample/gemstone/certificate data is
- * exposed yet — that is explicitly deferred to a later phase
- * (PROGRESS.md "Next up").
+ * Partner-authenticated namespace (docs/partner-api.md) — guarded by
+ * `PartnerAuthGuard`, never `JwtTenantAuthGuard`. Every controller under
+ * `/api/v1/partner` uses the same three guards in the same order:
+ * authenticate the key (401), apply the per-key rate limit (429), check
+ * the route's declared scope (403).
+ *
+ * `GET /partner/me` is the connectivity check: it proves a key
+ * authenticates and says which laboratory and scopes it resolves to. It
+ * carries no business data.
  */
-@UseGuards(PartnerAuthGuard)
+@UseGuards(PartnerAuthGuard, PartnerRateLimitGuard, PartnerScopeGuard)
+@UseFilters(PartnerExceptionFilter)
 @Controller("partner")
 export class PartnerController {
-  constructor(private readonly partnerCredentialService: PartnerCredentialService) {}
+  constructor(private readonly prisma: PrismaService) {}
 
   @Get("me")
-  me(@CurrentPartner() partner: PartnerAuthContext) {
-    // Explicit scope check, same pattern as ExaminationService
-    // (docs/permission-matrix.md "Phase 3 additions") rather than a
-    // static decorator — kept consistent even though Phase 0 has exactly
-    // one scope, since a later phase adds more per-route scopes without
-    // changing this shape.
-    this.partnerCredentialService.assertHasScope(partner.scopes, "partner:ping");
+  @RequirePartnerScope("partner:ping")
+  async me(@CurrentPartner() partner: PartnerAuthContext) {
+    const laboratory = await this.prisma.laboratory.findUniqueOrThrow({
+      where: { id: partner.laboratoryId },
+      select: { name: true },
+    });
 
     return {
       laboratoryId: partner.laboratoryId,
+      laboratoryName: laboratory.name,
       scopes: partner.scopes,
       credentialName: partner.credentialName,
     };

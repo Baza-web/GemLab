@@ -177,6 +177,13 @@ services:
       GEMLABOS_BASE_URL: https://${GEMLABOS_HOST:?Set GEMLABOS_HOST in .env}
       CHROMIUM_PATH: /usr/bin/chromium
       RENDER_BASE_URL: http://gemlabos:3001
+      # Chromium's own sandbox needs kernel features this container drops on
+      # purpose (no capabilities, no new privileges), so it cannot start with
+      # it. The container is the sandbox, and the browser only opens our own
+      # certificate pages.
+      CHROMIUM_NO_SANDBOX: "true"
+      # Only for a laboratory logo hosted elsewhere (docs/drive-backup.md).
+      RENDER_ALLOWED_ORIGINS: ${RENDER_ALLOWED_ORIGINS:-}
     networks:
       internal: {}
       edge:

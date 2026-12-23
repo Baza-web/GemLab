@@ -86,6 +86,11 @@ the matrix above is the target shape they are built against.
   stand-in until the real ApprovalModule ships. `certificate:read` alone
   is additionally granted to Laboratory Manager, Customer Service, and
   Read-Only.
+  Supplying a **manual certificate number** at issue (optional
+  `certificateNumber` on `POST /certificates/:id/issue`,
+  `docs/certificate-engine.md` "Numbering") is part of the same
+  `certificate:issue` action — no separate permission exists for it, so a
+  role that cannot issue cannot choose a number either.
   The public verification endpoints (`/api/v1/public/verify/*`) require no
   permission at all — they are intentionally unauthenticated, per
   `docs/qr-verification.md`.
@@ -151,3 +156,77 @@ the matrix above is the target shape they are built against.
   system with API access to this tenant's future data) in a way a
   read-only audit trail viewer does not need. See `apps/api/prisma/seed.ts`
   for the exact grants, which are the source of truth alongside this doc.
+
+## Google Drive backup additions
+
+- `driveBackup:manage` — connect or reconnect the laboratory's Google
+  Drive (`POST /api/v1/drive-backup/connect`), disconnect it
+  (`DELETE /api/v1/drive-backup/connection`), queue every missing
+  certificate (`POST /api/v1/drive-backup/backup-all`) and retry one
+  (`POST /api/v1/drive-backup/certificates/:certificateId/retry`). Granted
+  to **Laboratory Owner only** — deliberately *not* to Laboratory Admin,
+  unlike every other permission so far: connecting a Drive stores a live
+  credential to an outside account and decides where a copy of every
+  certificate the laboratory issues is sent. The seed therefore keeps it
+  out of the list Laboratory Admin receives wholesale
+  (`apps/api/prisma/seed.ts`). The OAuth callback
+  (`GET /api/v1/drive-backup/oauth/callback`) carries no staff token — a
+  browser redirect cannot — and is authorised by its signed, single-use
+  `state`, which is bound to the laboratory and user who started it; that
+  user's `driveBackup:manage` is checked again when the callback arrives.
+- Seeing backup status (`GET /api/v1/drive-backup/status`,
+  `GET /api/v1/drive-backup/certificates`) needs no new permission: it is
+  `certificate:read` — whoever may view certificates may see whether they
+  are backed up. The responses never contain the Google token, Drive file
+  ids or checksums.
+- `GET /api/v1/render/certificates/:id` is not a staff endpoint and has no
+  permission: it accepts only the 60-second render token the backup worker
+  mints for one certificate (docs/drive-backup.md, "PDF copies").
+
+## Partner API v1 additions
+
+The laboratory's side of a certification request sent by a partner system
+(GemlabOS "Partner requests", `/api/v1/partner-submissions` —
+`docs/partner-api.md`).
+
+- `partnerSubmission:read` — see the queue of partner requests and each
+  request's detail, including the partner's declared (unverified) details
+  and links to the sample and certificates.
+- `partnerSubmission:manage` — accept a request (which registers or links
+  a sample) or reject it with a reason the partner will read.
+
+| Role | `partnerSubmission:read` | `partnerSubmission:manage` |
+|---|---|---|
+| Laboratory Owner, Laboratory Admin | yes | yes |
+| Reception Officer | yes | yes |
+| Laboratory Assistant | yes | yes |
+| Laboratory Manager | yes | no |
+| Every other built-in role | no | no |
+
+Accepting and rejecting are intake decisions — is the item here, is it
+something this laboratory certifies — so they sit with the roles that
+already register samples, not with the testing or approval roles. The
+Laboratory Manager can watch the queue without acting on it.
+
+`partnerSubmission:manage` is not a way around the intake permissions:
+accepting registers real intake records, so the same user must also hold
+`sample:create`, and `gemstone:create`, `jewellery:create` or
+`custody:create` for each optional thing the accept registers. A request
+without them is refused with a 403 that names the missing permission, and
+nothing is created.
+
+Partner credentials themselves are unchanged from Phase 0
+(`partnerCredential:create` / `partnerCredential:read`, Owner and Admin
+only). What is new is that issuing takes a `scopes` list — see
+`docs/partner-api.md` "Scopes".
+
+`POST /api/v1/partner-credentials/:id/replacement` (issue a replacement
+key for the same partner) needs `partnerCredential:create`, the same
+permission as issuing and revoking; it adds no permission of its own.
+`partnerSubmission:read` shows a laboratory's staff the requests of all
+its partners. Isolation between partners applies to partner keys, not to
+staff — see `docs/partner-api.md` "Partners and keys".
+
+There is still no permission that maps to the partner key itself: a
+partner key is not a user and holds scopes, not permissions. It can never
+reach a staff route, and a staff token can never reach `/api/v1/partner/*`.

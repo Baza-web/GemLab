@@ -87,6 +87,12 @@ export class DocumentService {
     return { ...this.stripStorageKey(document), url };
   }
 
+  /** For the PDF renderer only: see StorageService.getInternalSignedDownloadUrl. */
+  async getInternalSignedUrl(laboratoryId: string, id: string): Promise<string> {
+    const document = await this.findOneOrThrow(laboratoryId, id);
+    return this.storage.getInternalSignedDownloadUrl(document.storageKey);
+  }
+
   /** Never echo the raw storage key back to clients — it's bucket-layout
    * detail, not something a caller needs; they get a fresh signed URL
    * instead (docs/security-plan.md). */

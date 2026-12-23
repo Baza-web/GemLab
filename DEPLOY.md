@@ -492,13 +492,23 @@ GOOGLE_DRIVE_REDIRECT_URI=
 with Google: take it from `docs/drive-backup.md`, do not guess it.
 `DRIVE_TOKEN_ENCRYPTION_KEY` was already generated in step 4 — leave it as it
 is. The other values that feature needs (`GEMLABOS_BASE_URL`, `CHROMIUM_PATH`,
-`RENDER_BASE_URL`) are set automatically. Apply the change with:
+`RENDER_BASE_URL`, `CHROMIUM_NO_SANDBOX`) are set automatically. Apply the change with:
 
 ```bash
 cd ~/gemlab && docker compose up -d api
 ```
 
 Until these are filled in, GEM LABS runs normally without the feature.
+
+To check that this server can make the PDF copies (before or after connecting
+Google; nothing is stored or uploaded), run it on a certificate you have
+issued, or leave the number out for the latest one:
+
+```bash
+docker compose exec api gemlab-pdf-check GRL-2026-000001
+```
+
+Every line should say `OK`. If one says `FAIL`, the reason is next to it.
 
 ## Printing from the lab computer
 
