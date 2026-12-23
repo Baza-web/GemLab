@@ -2,7 +2,23 @@ import { PrismaClient, PlanTier, LaboratoryStatus } from "@prisma/client";
 import * as argon2 from "argon2";
 import { BUILT_IN_ROLE_KEYS } from "@gemlab/shared";
 
-const prisma = new PrismaClient();
+export const prisma = new PrismaClient();
+
+/** A first account to create. Omitting one (see `SeedOptions`) skips that
+ * account step entirely — nothing is created and nothing existing changes. */
+export interface SeedAccount {
+  email: string;
+  password: string;
+}
+
+/** `prisma/bootstrap.ts` (the production first-run/update command — see
+ * DEPLOY.md) calls `seed()` with no accounts to sync reference data only,
+ * or with operator-supplied accounts on first run. The local-development
+ * entry point at the bottom of this file keeps its convenience defaults. */
+export interface SeedOptions {
+  platformAdmin?: SeedAccount;
+  grlOwner?: SeedAccount;
+}
 
 /** Phase 1 permission catalogue. Later phases add module-specific keys
  * (e.g. certificate:issue, gemstone:examine) as those modules are built —
@@ -205,7 +221,7 @@ const ROLE_PERMISSION_GRANTS: Record<string, string[]> = {
   ],
 };
 
-async function main() {
+export async function seed(options: SeedOptions = {}) {
   // --- Plans (master spec §42 — Super Admin configures prices/limits/features) ---
   const planDefs: Array<{ tier: PlanTier; name: string; priceMonthly: string; maxUsers: number | null; maxBranches: number | null }> = [
     { tier: PlanTier.STARTER, name: "Starter", priceMonthly: "0.00", maxUsers: 5, maxBranches: 1 },
@@ -238,17 +254,17 @@ async function main() {
   }
 
   // --- Platform Super Admin (Baza Group) ---
-  const platformEmail = process.env.SEED_PLATFORM_ADMIN_EMAIL ?? "admin@baza-boutique.com";
-  const platformPassword = process.env.SEED_PLATFORM_ADMIN_PASSWORD ?? "ChangeMe123!";
-  await prisma.platformUser.upsert({
-    where: { email: platformEmail },
-    update: {},
-    create: {
-      email: platformEmail,
-      fullName: "Baza Group Platform Admin",
-      passwordHash: await argon2.hash(platformPassword),
-    },
-  });
+  if (options.platformAdmin) {
+    await prisma.platformUser.upsert({
+      where: { email: options.platformAdmin.email },
+      update: {},
+      create: {
+        email: options.platformAdmin.email,
+        fullName: "Baza Group Platform Admin",
+        passwordHash: await argon2.hash(options.platformAdmin.password),
+      },
+    });
+  }
 
   // --- First tenant: Gem Research Lab Ceylon (master spec §51) ---
   const grl = await prisma.laboratory.upsert({
@@ -304,25 +320,25 @@ async function main() {
   }
 
   // First GRL Owner user.
-  const ownerEmail = process.env.SEED_GRL_OWNER_EMAIL ?? "owner@grl.lk";
-  const ownerPassword = process.env.SEED_GRL_OWNER_PASSWORD ?? "ChangeMe123!";
-  const owner = await prisma.user.upsert({
-    where: { laboratoryId_email: { laboratoryId: grl.id, email: ownerEmail } },
-    update: {},
-    create: {
-      laboratoryId: grl.id,
-      email: ownerEmail,
-      fullName: "Gem Research Lab Ceylon - Owner",
-      passwordHash: await argon2.hash(ownerPassword),
-    },
-  });
+  if (options.grlOwner) {
+    const owner = await prisma.user.upsert({
+      where: { laboratoryId_email: { laboratoryId: grl.id, email: options.grlOwner.email } },
+      update: {},
+      create: {
+        laboratoryId: grl.id,
+        email: options.grlOwner.email,
+        fullName: "Gem Research Lab Ceylon - Owner",
+        passwordHash: await argon2.hash(options.grlOwner.password),
+      },
+    });
 
-  const ownerRoleId = roleByKey.get("LABORATORY_OWNER")!;
-  await prisma.userRole.upsert({
-    where: { userId_roleId: { userId: owner.id, roleId: ownerRoleId } },
-    update: {},
-    create: { userId: owner.id, roleId: ownerRoleId },
-  });
+    const ownerRoleId = roleByKey.get("LABORATORY_OWNER")!;
+    await prisma.userRole.upsert({
+      where: { userId_roleId: { userId: owner.id, roleId: ownerRoleId } },
+      update: {},
+      create: { userId: owner.id, roleId: ownerRoleId },
+    });
+  }
 
   // --- Phase 3: starter testing method library for GRL (master spec §18) ---
   const testingMethodDefs: Array<{ code: string; name: string; description: string }> = [
@@ -343,6 +359,31 @@ async function main() {
     });
   }
 
+  return { laboratory: grl };
+}
+
+/** Local-development entry point (`pnpm --filter @gemlab/api prisma:seed`):
+ * well-known convenience credentials, printed to the console. Refuses to
+ * run in production — a live system must never receive default or echoed
+ * passwords; production uses `prisma/bootstrap.ts` instead (DEPLOY.md). */
+async function main() {
+  if (process.env.NODE_ENV === "production") {
+    throw new Error(
+      "prisma/seed.ts is for local development only (it uses default passwords and prints them). " +
+        "In production run the bootstrap command instead - see DEPLOY.md.",
+    );
+  }
+
+  const platformEmail = process.env.SEED_PLATFORM_ADMIN_EMAIL ?? "admin@baza-boutique.com";
+  const platformPassword = process.env.SEED_PLATFORM_ADMIN_PASSWORD ?? "ChangeMe123!";
+  const ownerEmail = process.env.SEED_GRL_OWNER_EMAIL ?? "owner@grl.lk";
+  const ownerPassword = process.env.SEED_GRL_OWNER_PASSWORD ?? "ChangeMe123!";
+
+  await seed({
+    platformAdmin: { email: platformEmail, password: platformPassword },
+    grlOwner: { email: ownerEmail, password: ownerPassword },
+  });
+
   // eslint-disable-next-line no-console
   console.log("Seed complete.");
   // eslint-disable-next-line no-console
@@ -351,12 +392,14 @@ async function main() {
   console.log(`GRL owner: ${ownerEmail} / ${ownerPassword}`);
 }
 
-main()
-  .catch((error) => {
-    // eslint-disable-next-line no-console
-    console.error(error);
-    process.exit(1);
-  })
-  .finally(async () => {
-    await prisma.$disconnect();
-  });
+if (require.main === module) {
+  main()
+    .catch((error) => {
+      // eslint-disable-next-line no-console
+      console.error(error);
+      process.exit(1);
+    })
+    .finally(async () => {
+      await prisma.$disconnect();
+    });
+}

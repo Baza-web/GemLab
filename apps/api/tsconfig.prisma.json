@@ -1,0 +1,12 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "outDir": "./dist-prisma",
+    "rootDir": "./prisma",
+    "incremental": false,
+    "sourceMap": false,
+    "declaration": false
+  },
+  "include": ["prisma/bootstrap.ts", "prisma/seed.ts"],
+  "exclude": ["node_modules", "dist", "dist-prisma"]
+}

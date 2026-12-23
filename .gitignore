@@ -34,3 +34,6 @@ apps/api/prisma/migrations/dev.db*
 # not brand assets) — the cropped logo/badge PNGs derived from these live in
 # apps/gemlabos/public/certificates/grl/ and ARE committed
 docs/reference-certificates/
+
+# compiled production bootstrap command (built inside the API Docker image)
+apps/api/dist-prisma/
