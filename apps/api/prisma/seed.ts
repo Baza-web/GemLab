@@ -59,6 +59,16 @@ const PHASE_0_PARTNER_API_PERMISSIONS: Array<{ key: string; module: string; acti
   { key: "partnerCredential:read", module: "partnerCredential", action: "read", description: "View issued Partner API credentials (never the raw key or its hash)" },
 ];
 
+/** Google Drive backup (docs/drive-backup.md). Connecting a laboratory's
+ * Google Drive stores a live external credential and decides where every
+ * issued certificate is copied to, so it is reserved for the top
+ * laboratory role: **Laboratory Owner only** — deliberately not part of
+ * ALL_PERMISSIONS, which Laboratory Admin also receives wholesale. Seeing
+ * backup status needs no new permission (it is `certificate:read`). */
+const DRIVE_BACKUP_PERMISSIONS: Array<{ key: string; module: string; action: string; description: string }> = [
+  { key: "driveBackup:manage", module: "driveBackup", action: "manage", description: "Connect or disconnect the laboratory's Google Drive, back up all missing certificates, retry a backup" },
+];
+
 const ALL_PERMISSIONS = [
   ...PHASE_1_PERMISSIONS,
   ...PHASE_2_PERMISSIONS,
@@ -67,10 +77,14 @@ const ALL_PERMISSIONS = [
   ...PHASE_0_PARTNER_API_PERMISSIONS,
 ];
 
+/** Every permission that must exist in the catalogue, including the ones
+ * that are not handed to Laboratory Admin via ALL_PERMISSIONS. */
+const PERMISSION_CATALOGUE = [...ALL_PERMISSIONS, ...DRIVE_BACKUP_PERMISSIONS];
+
 /** Minimal starting permission grants per built-in role. Full grants (per
  * docs/permission-matrix.md) are filled in as each module ships. */
 const ROLE_PERMISSION_GRANTS: Record<string, string[]> = {
-  LABORATORY_OWNER: ALL_PERMISSIONS.map((p) => p.key),
+  LABORATORY_OWNER: [...ALL_PERMISSIONS, ...DRIVE_BACKUP_PERMISSIONS].map((p) => p.key),
   LABORATORY_ADMIN: ALL_PERMISSIONS.map((p) => p.key),
   LABORATORY_MANAGER: [
     "laboratory:read",
@@ -229,7 +243,7 @@ async function main() {
   }
 
   // --- Permission catalogue ---
-  for (const permission of ALL_PERMISSIONS) {
+  for (const permission of PERMISSION_CATALOGUE) {
     await prisma.permission.upsert({
       where: { key: permission.key },
       update: {},

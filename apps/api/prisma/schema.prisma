@@ -139,6 +139,9 @@ model Laboratory {
   testingMethods     TestingMethod[]
   examinations       Examination[]
   partnerCredentials PartnerCredential[]
+  driveConnection    DriveConnection?
+  driveOAuthStates   DriveOAuthState[]
+  certificateBackups CertificateBackup[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -190,6 +193,8 @@ model User {
   examinedExaminations     Examination[]
   recordedMeasurements     Measurement[]
   issuedPartnerCredentials PartnerCredential[]
+  driveConnections         DriveConnection[]
+  driveOAuthStates         DriveOAuthState[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -680,6 +685,7 @@ model Certificate {
   createdByUser   User?   @relation("CertificateCreatedBy", fields: [createdByUserId], references: [id], onDelete: SetNull)
 
   qrIdentifier QrIdentifier?
+  backup       CertificateBackup?
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -802,4 +808,147 @@ model PartnerCredential {
   @@index([laboratoryId])
   @@index([keyPrefix])
   @@map("partner_credentials")
+}
+
+// ---------------------------------------------------------------------------
+// Google Drive backup of issued certificates (docs/drive-backup.md).
+// Tenant-scoped exactly like every other tenant table: a required, indexed
+// `laboratoryId` FK'd to Laboratory. Each laboratory connects its OWN
+// Google Drive; a laboratory's backups are only ever written with that
+// laboratory's own connection.
+//
+// Delete behaviour (nothing here is ever deleted implicitly by the app):
+//  - Certificates are never deleted by any code path today (there is no
+//    delete endpoint; the only thing that removes one is removing its whole
+//    Laboratory, which already cascades to every tenant table). These
+//    tables follow the same `onDelete: Cascade` from Laboratory, and
+//    CertificateBackup follows QrIdentifier's `Cascade` from Certificate —
+//    it is a 1:1 bookkeeping satellite with no meaning without its
+//    certificate.
+//  - No row here is ever the trigger for deleting anything in Google Drive.
+//    Disconnecting, or removing these rows, leaves every file already in
+//    the laboratory's Drive exactly where it is.
+// ---------------------------------------------------------------------------
+
+enum DriveConnectionStatus {
+  ACTIVE
+  /// Google answered `invalid_grant`: the owner revoked access or the grant
+  /// expired. Backups are parked until someone reconnects.
+  NEEDS_RECONNECT
+  /// Disconnected on purpose from GemlabOS. The stored token is gone.
+  DISCONNECTED
+}
+
+/// One per laboratory. Holds the laboratory's own Google OAuth grant.
+/// `encryptedRefreshToken` is a live external credential: AES-256-GCM
+/// ciphertext (random IV per value, auth tag stored alongside — see
+/// apps/api/src/drive-backup/token-crypto.ts), key only from the
+/// DRIVE_TOKEN_ENCRYPTION_KEY environment variable. It is never selected
+/// into an API response, never logged and never put in an error message.
+/// Disconnecting nulls it (the row is kept so the audit trail and the
+/// folder ids survive a later reconnect to the same Google account).
+model DriveConnection {
+  id           String     @id @default(cuid())
+  laboratoryId String     @unique
+  laboratory   Laboratory @relation(fields: [laboratoryId], references: [id], onDelete: Cascade)
+
+  status DriveConnectionStatus @default(ACTIVE)
+
+  googleAccountEmail    String
+  googleAccountSubject  String? // Google's stable account id (`sub`) — detects a reconnect to a different account
+  encryptedRefreshToken String?
+  grantedScopes         String
+
+  // Folder ids the app created (drive.file scope: the app can only see what
+  // it created, so these ids — not a name search — are how a re-run finds
+  // its own folders again).
+  rootFolderId  String?
+  yearFolderIds Json    @default("{}") // { "2026": "<folder id>", ... }
+
+  lastError       String? // sanitised, human-readable; never a token or a raw Google response body
+  statusChangedAt DateTime @default(now())
+
+  connectedByUserId String?
+  connectedByUser   User?    @relation(fields: [connectedByUserId], references: [id], onDelete: SetNull)
+  connectedAt       DateTime @default(now())
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@map("drive_connections")
+}
+
+/// Server-side half of the OAuth `state` parameter: makes the signed state
+/// single-use and binds it to the laboratory and the user who started the
+/// flow. Only a SHA-256 of the random nonce is stored. Rows are short-lived
+/// (10 minutes) and swept by the backup worker.
+model DriveOAuthState {
+  id           String     @id @default(cuid())
+  nonceHash    String     @unique
+  laboratoryId String
+  laboratory   Laboratory @relation(fields: [laboratoryId], references: [id], onDelete: Cascade)
+  userId       String
+  user         User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  expiresAt  DateTime
+  consumedAt DateTime?
+  createdAt  DateTime  @default(now())
+
+  @@index([laboratoryId])
+  @@index([expiresAt])
+  @@map("drive_oauth_states")
+}
+
+enum CertificateBackupStatus {
+  PENDING
+  IN_PROGRESS
+  DONE
+  /// Last attempt failed. `nextAttemptAt` set -> it will be retried
+  /// automatically at that time; null -> attempts are exhausted and it
+  /// waits for a manual "Retry".
+  FAILED
+  /// Parked because the laboratory's Google grant was revoked/expired.
+  /// Does not burn attempts; released when the laboratory reconnects.
+  NEEDS_RECONNECT
+}
+
+/// DB-backed outbox: one row per certificate that should exist in its
+/// laboratory's Google Drive. Written after a certificate is ISSUED and
+/// re-queued whenever the certificate's status later differs from
+/// `certificateStatus` (the status the JSON in Drive currently states).
+/// Processed by CertificateBackupWorker, which claims rows with
+/// `FOR UPDATE SKIP LOCKED`.
+model CertificateBackup {
+  id            String      @id @default(cuid())
+  laboratoryId  String
+  laboratory    Laboratory  @relation(fields: [laboratoryId], references: [id], onDelete: Cascade)
+  certificateId String      @unique
+  certificate   Certificate @relation(fields: [certificateId], references: [id], onDelete: Cascade)
+
+  status        CertificateBackupStatus @default(PENDING)
+  attempts      Int                     @default(0)
+  lastError     String? // sanitised, human-readable
+  warning       String? // a DONE backup that is knowingly partial, e.g. "PDF copy unavailable: renderer not configured"
+  nextAttemptAt DateTime?               @default(now())
+  lockedAt      DateTime? // set while IN_PROGRESS — a row stuck here past the lock timeout is reclaimed
+
+  // What is in Drive (ids so a re-run updates in place instead of duplicating).
+  driveFolderId       String?
+  drivePhotosFolderId String?
+  files               Json    @default("[]") // [{ key, name, driveFileId, sha256, sizeBytes, mimeType }]
+
+  certificateStatus CertificateStatus? // status the JSON in Drive states
+  statusHistory     Json               @default("[]") // statuses the backup has observed over time, see backup-record.ts
+
+  requestedAt    DateTime  @default(now())
+  lastBackedUpAt DateTime?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  // The worker's claim query: due rows by status, oldest first.
+  @@index([status, nextAttemptAt])
+  // Per-laboratory listing and the backed-up / waiting / failed summary.
+  @@index([laboratoryId, status])
+  @@map("certificate_backups")
 }

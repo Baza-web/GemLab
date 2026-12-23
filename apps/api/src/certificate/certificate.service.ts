@@ -6,6 +6,7 @@ import { PrismaService } from "../prisma/prisma.service";
 import { GemstoneService } from "../gemstone/gemstone.service";
 import { JewelleryService } from "../jewellery/jewellery.service";
 import { DocumentService } from "../document/document.service";
+import { BackupQueueService } from "../drive-backup/backup-queue.service";
 import { CERTIFICATE_DATA_DTO_BY_TYPE } from "./certificate-data-dto-map";
 import { normalizeManualCertificateNumber } from "./certificate-number";
 import { CreateCertificateDto } from "./dto/create-certificate.dto";
@@ -29,6 +30,7 @@ export class CertificateService {
     private readonly gemstoneService: GemstoneService,
     private readonly jewelleryService: JewelleryService,
     private readonly documentService: DocumentService,
+    private readonly backupQueue: BackupQueueService,
   ) {}
 
   async createDraft(laboratoryId: string, createdByUserId: string, dto: CreateCertificateDto) {
@@ -245,7 +247,7 @@ export class CertificateService {
       const qrCode = generateQrToken();
 
       try {
-        return await this.prisma.$transaction(async (tx) => {
+        const issued = await this.prisma.$transaction(async (tx) => {
           // Conditional on still being this laboratory's DRAFT: two issue
           // calls racing on the same certificate cannot both allocate a
           // number, and an issued certificate's number can never be
@@ -283,6 +285,15 @@ export class CertificateService {
             include: { qrIdentifier: true },
           });
         });
+
+        // The transaction above has COMMITTED. Only now is the Google
+        // Drive backup queued — one outbox row, not awaited, and it cannot
+        // reject (BackupQueueService.enqueueAfterIssue swallows and logs):
+        // a Drive problem can neither fail nor slow down issuing
+        // (docs/drive-backup.md).
+        void this.backupQueue.enqueueAfterIssue(laboratoryId, id);
+
+        return issued;
       } catch (error) {
         // P2002: unique constraint violation on certificateNumber or qrCode.
         if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {

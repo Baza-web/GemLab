@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
+  CloudUpload,
   FileCheck2,
   Gem,
   LayoutDashboard,
@@ -15,6 +16,7 @@ import {
 } from "lucide-react";
 import { clearToken, fetchMyLaboratory, getToken } from "../../lib/api";
 import type { Laboratory } from "../../lib/types";
+import "./shell-responsive.css";
 
 const NAV_ITEMS = [
   { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard, exact: true },
@@ -24,6 +26,7 @@ const NAV_ITEMS = [
   { href: "/dashboard/customers", label: "Customers", icon: Users, exact: false },
   { href: "/dashboard/certificates", label: "Issue Certificates", icon: FileCheck2, exact: false },
   { href: "/dashboard/qr-management", label: "QR Management", icon: QrCode, exact: false },
+  { href: "/dashboard/backups", label: "Backups", icon: CloudUpload, exact: false },
 ] as const;
 
 function initials(name: string): string {

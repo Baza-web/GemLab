@@ -1,0 +1,87 @@
+/* Small-screen layout for the dashboard shell.
+ *
+ * The shell (globals.css) is a fixed 248px sidebar beside the content,
+ * with no breakpoint — on a phone the sidebar takes two thirds of the
+ * screen and every page is clipped. Below 760px the sidebar becomes a
+ * bar across the top with the navigation as one horizontally scrolling
+ * row, and the content gets the full width. Nothing changes above 760px.
+ *
+ * Kept in its own file (imported once by dashboard/layout.tsx) so it adds
+ * to globals.css without editing it. */
+@media (max-width: 760px) {
+  .gl-shell {
+    flex-direction: column;
+  }
+
+  .gl-sidebar {
+    width: 100%;
+    height: auto;
+    position: static;
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    border-right: none;
+    border-bottom: 1px solid var(--gl-border-soft);
+  }
+
+  .gl-sidebar-brand {
+    flex: 1;
+    min-width: 0;
+    padding: 0.7rem 1rem;
+  }
+
+  .gl-sidebar-footer {
+    order: 2;
+    border-top: none;
+    padding: 0.5rem 1rem 0.5rem 0;
+  }
+
+  .gl-signout {
+    width: auto;
+    min-height: 44px;
+  }
+
+  .gl-sidebar-nav {
+    order: 3;
+    flex: 0 0 100%;
+    flex-direction: row;
+    overflow-x: auto;
+    overflow-y: hidden;
+    padding: 0 0.75rem 0.5rem;
+    gap: 0.35rem;
+    scrollbar-width: thin;
+  }
+
+  .gl-nav-section-label {
+    display: none;
+  }
+
+  .gl-nav-item {
+    flex: 0 0 auto;
+    white-space: nowrap;
+    min-height: 44px;
+  }
+
+  .gl-nav-item.active::before {
+    left: 0.5rem;
+    right: 0.5rem;
+    top: auto;
+    bottom: 0;
+    width: auto;
+    height: 3px;
+  }
+
+  .gl-topbar {
+    position: static;
+    padding: 0.8rem 1rem;
+  }
+
+  .gl-main {
+    padding: 1rem;
+  }
+
+  .gl-page-header {
+    flex-direction: column;
+    align-items: stretch;
+  }
+}
