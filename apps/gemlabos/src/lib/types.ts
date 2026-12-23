@@ -216,3 +216,71 @@ export interface Laboratory {
   primaryColor?: string | null;
   country: string;
 }
+
+/* ---------- Partner API v1 (docs/partner-api.md) ---------- */
+
+export type PartnerScope =
+  | "partner:ping"
+  | "partner:certificates:read"
+  | "partner:submissions:write"
+  | "partner:submissions:read";
+
+/** A partner credential as the list shows it. The key itself is never in
+ * here — only `keyPrefix`, its first few characters. */
+export interface PartnerCredential {
+  id: string;
+  name: string;
+  keyPrefix: string;
+  scopes: string[];
+  lastUsedAt: string | null;
+  revokedAt: string | null;
+  createdAt: string;
+}
+
+/** The one response that carries the raw key: the answer to issuing it. */
+export interface IssuedPartnerCredential extends PartnerCredential {
+  rawKey: string;
+}
+
+export type PartnerSubmissionStatus = "REQUESTED" | "RECEIVED" | "CERTIFIED" | "REJECTED" | "CANCELLED";
+
+export interface PartnerSubmissionDeclared {
+  species: string | null;
+  variety: string | null;
+  weightCarats: string | null;
+  color: string | null;
+  shape: string | null;
+}
+
+/** A certification request sent by a partner system, as staff see it. */
+export interface PartnerSubmission {
+  id: string;
+  externalReference: string;
+  status: PartnerSubmissionStatus;
+  itemKind: "GEMSTONE" | "JEWELLERY";
+  requestedCertificateType: CertificateType;
+  description: string;
+  declared: PartnerSubmissionDeclared;
+  notes: string | null;
+  rejectionReason: string | null;
+  partnerCredential: { id: string; name: string };
+  sample: {
+    id: string;
+    sampleNumber: string;
+    status: string;
+    gemstones: { id: string; gemstoneNumber: string }[];
+    jewelleryItems: { id: string; jewelleryNumber: string }[];
+  } | null;
+  certificates: { id: string; certificateNumber: string | null; status: CertificateStatus; type: CertificateType }[];
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface AcceptPartnerSubmissionInput {
+  existingSampleId?: string;
+  sampleDescription?: string;
+  customerId?: string;
+  recordReceived?: boolean;
+  gemstone?: { species: string; variety?: string; color?: string; shape?: string; weightCarats?: number };
+  jewellery?: { description: string; itemType?: string; metalType?: string; grossWeightGrams?: number };
+}
