@@ -144,6 +144,7 @@ model Laboratory {
   jewelleryItems     JewelleryItem[]
   certificates       Certificate[]
   certificatePrintEvents CertificatePrintEvent[]
+  certificateHandlingEvents CertificateHandlingEvent[]
   testingMethods     TestingMethod[]
   examinations       Examination[]
   partnerCredentials PartnerCredential[]
@@ -196,6 +197,7 @@ model User {
   createdCertificates      Certificate[]         @relation("CertificateCreatedBy")
   issuedCertificates       Certificate[]         @relation("CertificateIssuedBy")
   certificatePrintEvents   CertificatePrintEvent[]
+  certificateHandlingEvents CertificateHandlingEvent[]
   examinedExaminations     Examination[]
   recordedMeasurements     Measurement[]
   issuedPartnerCredentials PartnerCredential[]
@@ -700,8 +702,9 @@ model Certificate {
   createdByUserId String?
   createdByUser   User?   @relation("CertificateCreatedBy", fields: [createdByUserId], references: [id], onDelete: SetNull)
 
-  qrIdentifier QrIdentifier?
-  printEvents  CertificatePrintEvent[]
+  qrIdentifier    QrIdentifier?
+  printEvents     CertificatePrintEvent[]
+  handlingEvents  CertificateHandlingEvent[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -734,6 +737,42 @@ model CertificatePrintEvent {
   @@index([laboratoryId])
   @@index([certificateId, createdAt])
   @@map("certificate_print_events")
+}
+
+/// What stage the "Issued certificates" list's own append-only handling log
+/// is tracking — Issued and Printed are both derived (from
+/// Certificate.status/issuedAt and CertificatePrintEvent respectively),
+/// never stored here; this table only ever records the two forward
+/// stages past Printed, plus a side-channel problem report that doesn't
+/// advance the stage. Never updated or deleted — a correction is a new
+/// row, same convention as CertificatePrintEvent.
+enum CertificateHandlingEventType {
+  CHECKED
+  DISPATCHED
+  PROBLEM_REPORTED
+}
+
+/// Append-only — see CertificateHandlingEventType. Deliberately its own
+/// table/service/controller, not folded into Certificate or
+/// CertificateService, which two parallel branches (feature/drive-backup,
+/// feature/saas) are actively changing.
+model CertificateHandlingEvent {
+  id            String      @id @default(cuid())
+  laboratoryId  String
+  laboratory    Laboratory  @relation(fields: [laboratoryId], references: [id], onDelete: Cascade)
+  certificateId String
+  certificate   Certificate @relation(fields: [certificateId], references: [id], onDelete: Cascade)
+  userId        String?
+  user          User?       @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  type CertificateHandlingEventType
+  note String?
+
+  createdAt DateTime @default(now())
+
+  @@index([laboratoryId])
+  @@index([certificateId, createdAt])
+  @@map("certificate_handling_events")
 }
 
 /// One-to-one, immutable, with Certificate — created only at issuance.

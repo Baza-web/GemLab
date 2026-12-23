@@ -59,12 +59,22 @@ const PHASE_0_PARTNER_API_PERMISSIONS: Array<{ key: string; module: string; acti
   { key: "partnerCredential:read", module: "partnerCredential", action: "read", description: "View issued Partner API credentials (never the raw key or its hash)" },
 ];
 
+/** Issued Certificates list (Issued -> Printed -> Checked -> Dispatched) —
+ * a separate permission from certificate:read/issue since checking a
+ * certificate off and dispatching it to a client is a physical-handling
+ * action, not a drafting/issuing one, and is usually front-office staff's
+ * job rather than a gemologist's. */
+const CERTIFICATE_HANDLING_PERMISSIONS: Array<{ key: string; module: string; action: string; description: string }> = [
+  { key: "certificate:handle", module: "certificate", action: "handle", description: "Mark an issued certificate as checked, dispatched, or report a problem with it" },
+];
+
 const ALL_PERMISSIONS = [
   ...PHASE_1_PERMISSIONS,
   ...PHASE_2_PERMISSIONS,
   ...CERTIFICATE_ENGINE_MVP_PERMISSIONS,
   ...PHASE_3_TESTING_ENGINE_PERMISSIONS,
   ...PHASE_0_PARTNER_API_PERMISSIONS,
+  ...CERTIFICATE_HANDLING_PERMISSIONS,
 ];
 
 /** Minimal starting permission grants per built-in role. Full grants (per
@@ -84,6 +94,7 @@ const ROLE_PERMISSION_GRANTS: Record<string, string[]> = {
     "gemstone:read",
     "jewellery:read",
     "certificate:read",
+    "certificate:handle",
     "testingmethod:read",
     "examination:read",
   ],
@@ -100,6 +111,8 @@ const ROLE_PERMISSION_GRANTS: Record<string, string[]> = {
     "gemstone:create",
     "jewellery:read",
     "jewellery:create",
+    "certificate:read",
+    "certificate:handle",
   ],
   CUSTOMER_SERVICE: [
     "customer:read",

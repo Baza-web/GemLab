@@ -10,6 +10,7 @@ import { SampleModule } from "./sample/sample.module";
 import { GemstoneModule } from "./gemstone/gemstone.module";
 import { JewelleryModule } from "./jewellery/jewellery.module";
 import { CertificateModule } from "./certificate/certificate.module";
+import { CertificateHandlingModule } from "./certificate-handling/certificate-handling.module";
 import { PublicVerifyModule } from "./public-verify/public-verify.module";
 import { TestingModule } from "./testing/testing.module";
 import { PartnerCredentialModule } from "./partner-credential/partner-credential.module";
@@ -29,6 +30,7 @@ import { HealthController } from "./health/health.controller";
     GemstoneModule,
     JewelleryModule,
     CertificateModule,
+    CertificateHandlingModule,
     PublicVerifyModule,
     TestingModule,
     PartnerCredentialModule,

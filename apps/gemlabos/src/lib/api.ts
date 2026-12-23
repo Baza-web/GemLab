@@ -5,6 +5,7 @@ import type {
   CertificateVerificationStats,
   Customer,
   Gemstone,
+  IssuedCertificateRow,
   JewelleryItem,
   Laboratory,
   LaboratorySignature,
@@ -244,4 +245,43 @@ export function recordCertificatePrintEvent(
  * certificate. */
 export function fetchCertificatePrintHistory(id: string): Promise<CertificatePrintHistory> {
   return authFetch<CertificatePrintHistory>(`/certificates/${id}/print-events`);
+}
+
+/** Issued Certificates list — Issued -> Printed -> Checked -> Dispatched.
+ * Its own tiny API surface, separate from every other certificate
+ * function above (see `/dashboard/certificates/issued`). */
+export function fetchIssuedCertificates(params?: {
+  stage?: string;
+  q?: string;
+}): Promise<IssuedCertificateRow[]> {
+  const search = new URLSearchParams();
+  if (params?.stage) search.set("stage", params.stage);
+  if (params?.q) search.set("q", params.q);
+  const qs = search.toString();
+  return authFetch<IssuedCertificateRow[]>(`/issued-certificates${qs ? `?${qs}` : ""}`);
+}
+
+export function fetchIssuedCertificate(id: string): Promise<IssuedCertificateRow> {
+  return authFetch<IssuedCertificateRow>(`/issued-certificates/${id}`);
+}
+
+export function checkIssuedCertificate(id: string, note?: string): Promise<IssuedCertificateRow> {
+  return authFetch<IssuedCertificateRow>(`/issued-certificates/${id}/check`, {
+    method: "POST",
+    body: JSON.stringify({ note }),
+  });
+}
+
+export function dispatchIssuedCertificate(id: string, note?: string): Promise<IssuedCertificateRow> {
+  return authFetch<IssuedCertificateRow>(`/issued-certificates/${id}/dispatch`, {
+    method: "POST",
+    body: JSON.stringify({ note }),
+  });
+}
+
+export function reportIssuedCertificateProblem(id: string, note: string): Promise<IssuedCertificateRow> {
+  return authFetch<IssuedCertificateRow>(`/issued-certificates/${id}/problem`, {
+    method: "POST",
+    body: JSON.stringify({ note }),
+  });
 }

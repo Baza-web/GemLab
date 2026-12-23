@@ -264,3 +264,40 @@ export interface CertificatePrintHistory {
   lastPrintedAt: string | null;
   events: CertificatePrintEventSummary[];
 }
+
+/** The Issued Certificates list's own workflow stage — Issued and Printed
+ * are both derived server-side (from Certificate.issuedAt and
+ * CertificatePrintEvent respectively), Checked/Dispatched come from the
+ * append-only CertificateHandlingEvent log. Strictly forward-only: the
+ * backend rejects skipping or reversing a stage. */
+export type IssuedCertificateStage = "ISSUED" | "PRINTED" | "CHECKED" | "DISPATCHED";
+
+export const ISSUED_CERTIFICATE_STAGE_LABELS: Record<IssuedCertificateStage, string> = {
+  ISSUED: "Issued",
+  PRINTED: "Printed",
+  CHECKED: "Checked",
+  DISPATCHED: "Dispatched",
+};
+
+export type CertificateHandlingEventType = "CHECKED" | "DISPATCHED" | "PROBLEM_REPORTED";
+
+export interface CertificateHandlingEvent {
+  id: string;
+  type: CertificateHandlingEventType;
+  note: string | null;
+  createdAt: string;
+  user: { id: string; fullName: string } | null;
+}
+
+export interface IssuedCertificateRow {
+  id: string;
+  certificateNumber: string | null;
+  type: CertificateType;
+  status: CertificateStatus;
+  issuedAt: string | null;
+  subjectSummary: string;
+  printCount: number;
+  lastPrintedAt: string | null;
+  handlingEvents: CertificateHandlingEvent[];
+  stage: IssuedCertificateStage;
+}

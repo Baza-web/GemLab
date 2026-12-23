@@ -9,6 +9,7 @@ import {
   LayoutDashboard,
   LogOut,
   Menu,
+  PackageCheck,
   PackageSearch,
   QrCode,
   Search,
@@ -31,6 +32,7 @@ const NAV_ITEMS = [
   // more specific path (/dashboard/certificates/find) must come first or
   // the broader /dashboard/certificates entry would always win the match.
   { href: "/dashboard/certificates/find", label: "Find & Reprint", icon: Search, exact: false },
+  { href: "/dashboard/certificates/issued", label: "Issued Certificates", icon: PackageCheck, exact: false },
   { href: "/dashboard/certificates", label: "Issue Certificates", icon: FileCheck2, exact: false },
   { href: "/dashboard/qr-management", label: "QR Management", icon: QrCode, exact: false },
   { href: "/dashboard/settings", label: "Settings", icon: Settings, exact: false },
