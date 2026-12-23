@@ -270,6 +270,9 @@ export class CertificateBackupProcessor {
         }
         for (const layout of layouts) {
           const rendered = await this.renderer.render({ id: certificate.id, laboratoryId }, layout);
+          if (!rendered) {
+            continue; // not a sheet this laboratory prints
+          }
           if (rendered.warning) {
             warnings.push(rendered.warning);
           }

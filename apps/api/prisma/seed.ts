@@ -69,12 +69,39 @@ const DRIVE_BACKUP_PERMISSIONS: Array<{ key: string; module: string; action: str
   { key: "driveBackup:manage", module: "driveBackup", action: "manage", description: "Connect or disconnect the laboratory's Google Drive, back up all missing certificates, retry a backup" },
 ];
 
+/** Issued Certificates list (Issued -> Printed -> Checked -> Dispatched) —
+ * a separate permission from certificate:read/issue since checking a
+ * certificate off and dispatching it to a client is a physical-handling
+ * action, not a drafting/issuing one, and is usually front-office staff's
+ * job rather than a gemologist's. */
+const CERTIFICATE_HANDLING_PERMISSIONS: Array<{ key: string; module: string; action: string; description: string }> = [
+  { key: "certificate:handle", module: "certificate", action: "handle", description: "Mark an issued certificate as checked, dispatched, or report a problem with it" },
+];
+
+/** Revoking a certificate is deliberately Owner/Admin only — not added to
+ * any other role's explicit grant list below, so it reaches them only
+ * through their existing ALL_PERMISSIONS wildcard. */
+const CERTIFICATE_REVOCATION_PERMISSIONS: Array<{ key: string; module: string; action: string; description: string }> = [
+  { key: "certificate:revoke", module: "certificate", action: "revoke", description: "Revoke an issued certificate (Owner/Admin only — cannot be undone)" },
+];
+
+/** Partner API v1 permission catalogue additions — the laboratory side of
+ * partner certification requests (GemlabOS "Partner requests",
+ * docs/permission-matrix.md "Partner API v1 additions"). */
+const PARTNER_API_V1_PERMISSIONS: Array<{ key: string; module: string; action: string; description: string }> = [
+  { key: "partnerSubmission:read", module: "partnerSubmission", action: "read", description: "View certification requests sent by a partner (ERP)" },
+  { key: "partnerSubmission:manage", module: "partnerSubmission", action: "manage", description: "Accept (register a sample for) or reject a partner certification request" },
+];
+
 const ALL_PERMISSIONS = [
   ...PHASE_1_PERMISSIONS,
   ...PHASE_2_PERMISSIONS,
   ...CERTIFICATE_ENGINE_MVP_PERMISSIONS,
   ...PHASE_3_TESTING_ENGINE_PERMISSIONS,
   ...PHASE_0_PARTNER_API_PERMISSIONS,
+  ...CERTIFICATE_HANDLING_PERMISSIONS,
+  ...CERTIFICATE_REVOCATION_PERMISSIONS,
+  ...PARTNER_API_V1_PERMISSIONS,
 ];
 
 /** Every permission that must exist in the catalogue, including the ones
@@ -98,8 +125,10 @@ const ROLE_PERMISSION_GRANTS: Record<string, string[]> = {
     "gemstone:read",
     "jewellery:read",
     "certificate:read",
+    "certificate:handle",
     "testingmethod:read",
     "examination:read",
+    "partnerSubmission:read",
   ],
   RECEPTION_OFFICER: [
     "customer:read",
@@ -114,6 +143,10 @@ const ROLE_PERMISSION_GRANTS: Record<string, string[]> = {
     "gemstone:create",
     "jewellery:read",
     "jewellery:create",
+    "certificate:read",
+    "certificate:handle",
+    "partnerSubmission:read",
+    "partnerSubmission:manage",
   ],
   CUSTOMER_SERVICE: [
     "customer:read",
@@ -199,6 +232,8 @@ const ROLE_PERMISSION_GRANTS: Record<string, string[]> = {
     "jewellery:create",
     "testingmethod:read",
     "examination:read",
+    "partnerSubmission:read",
+    "partnerSubmission:manage",
   ],
   CERTIFICATION_OFFICER: ["certificate:read", "certificate:create", "certificate:issue", "gemstone:read", "jewellery:read"],
   QUALITY_MANAGER: ["testingmethod:read", "testingmethod:manage", "examination:read"],

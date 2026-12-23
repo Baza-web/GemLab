@@ -150,7 +150,8 @@ export class CertificatePdfRenderer implements OnModuleDestroy {
     return result;
   }
 
-  render(certificate: { id: string; laboratoryId: string }, layout: PrintLayout): Promise<RenderedPdf> {
+  /** `null` when this certificate's laboratory does not print the layout. */
+  render(certificate: { id: string; laboratoryId: string }, layout: PrintLayout): Promise<RenderedPdf | null> {
     // Serialise renders: one page at a time keeps memory flat and makes the
     // timeouts mean something.
     const run = this.queue.then(() => this.renderWithDeadline(certificate, layout));
@@ -161,7 +162,7 @@ export class CertificatePdfRenderer implements OnModuleDestroy {
   private async renderWithDeadline(
     certificate: { id: string; laboratoryId: string },
     layout: PrintLayout,
-  ): Promise<RenderedPdf> {
+  ): Promise<RenderedPdf | null> {
     const reason = this.unavailableReason();
     if (reason) {
       throw new RenderError(reason);
@@ -198,7 +199,7 @@ export class CertificatePdfRenderer implements OnModuleDestroy {
     context: BrowserContext,
     certificate: { id: string; laboratoryId: string },
     layout: PrintLayout,
-  ): Promise<RenderedPdf> {
+  ): Promise<RenderedPdf | null> {
     const renderOrigin = new URL(this.config.renderBaseUrl).origin;
     const allowedOrigins = this.allowedOrigins(renderOrigin);
     const token = this.renderTokens.mint(certificate.id, certificate.laboratoryId);
@@ -240,6 +241,9 @@ export class CertificatePdfRenderer implements OnModuleDestroy {
     const state = (await page.evaluate(
       "({ ready: document.documentElement.dataset.renderReady || '', problem: document.documentElement.dataset.renderProblem || '' })",
     )) as { ready: string; problem: string };
+    if (state.ready === "not-printed") {
+      return null;
+    }
     if (state.ready !== "true") {
       const blockedNote = blocked.size > 0 ? ` (blocked origin: ${Array.from(blocked).slice(0, 3).join(", ")})` : "";
       throw new RenderError(`${(state.problem || "the page did not finish rendering").slice(0, 160)}${blockedNote}`);

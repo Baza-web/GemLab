@@ -41,9 +41,9 @@ function apiBaseUrl(): string {
 
 /** Everything the staff Preview gets for the same certificate, plus the
  * laboratory. Nothing is filtered out on the way to the layout: whatever
- * the layouts need for an issued certificate (photos, and the
- * gemmologist's signature, each a short-lived signed URL from private
- * storage) is handed on as the API sent it. */
+ * the layouts need for an issued certificate is handed on as the API sent
+ * it: photos as short-lived signed URLs, the gemmologist's signature as
+ * inline image data (see the API's RenderController for why). */
 type RenderData = CertificatePreviewResponse & {
   laboratory: Laboratory | null;
   signatureUrl?: string | null;
@@ -98,10 +98,13 @@ export default async function RenderCertificatePage({
     notFound();
   }
 
+  if (layout.printedBy && !layout.printedBy(data.laboratory)) {
+    return <RenderReady expectQr={false} notPrinted />;
+  }
+
   return (
     <>
       <style>{BASE_CSS}</style>
-      {layout.printCss ? <style>{layout.printCss}</style> : null}
       <main data-render-layout={layout.key}>
         {layout.render({
           certificate: data.certificate,

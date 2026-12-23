@@ -115,11 +115,12 @@ it to PDF (`preferCSSPageSize`, backgrounds on).
   Without a valid token for *that* certificate the answer is 404. The
   token is not a staff token and does not work on any staff endpoint; a
   staff token does not work on the render endpoint.
-- **Private images** (photos, a signature image) are not opened by the
-  render token itself. The render-data endpoint returns the same payload
-  the staff Preview gets — including a short-lived *signed URL* for each
-  private image — and the page hands every field on to the layout
-  untouched. Whatever the Preview can show for an issued certificate, the
+- **Private images** are not opened by the render token itself. The
+  render-data endpoint returns the same payload the staff Preview gets —
+  a short-lived *signed URL* for each photo — and the page hands every
+  field on to the layout untouched. The gemmologist's signature is the one
+  difference: it is sent inline, because the layouts draw it as a CSS mask,
+  which would otherwise go missing without any error. Whatever the Preview can show for an issued certificate, the
   PDF shows.
 - The browser is only allowed to load from: the GemlabOS address
   (`RENDER_BASE_URL`), the object-storage address (`STORAGE_ENDPOINT`),
@@ -133,9 +134,11 @@ it to PDF (`preferCSSPageSize`, backgrounds on).
   pages, what paper size) against what the layout declares; a difference
   is shown as a note on the certificate's row.
 
-The mapping from layout to component, file label and paper size is one
-small file: `apps/gemlabos/src/app/render/printLayouts.tsx`. Changing a
-paper size or adding a layout is an edit there and nowhere else.
+The gemstone layouts (Sapphire Report A4, Advanced Report 99 x 210 mm,
+Terms & Limitation A4 landscape, PVC Card CR80) are read from the Preview
+screen's own list, `apps/gemlabos/src/app/dashboard/certificates/preview/layouts.ts`,
+so the archive always matches what staff print. `render/printLayouts.tsx`
+turns that list into PDF files and covers the other certificate types.
 
 **If the renderer is not configured** (`CHROMIUM_PATH` / `RENDER_BASE_URL`
 missing), backups still run: JSON, photos and QR are uploaded and the row

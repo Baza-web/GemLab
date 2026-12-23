@@ -7,13 +7,17 @@
  * re-using the existing preview components unchanged, so the archived PDF
  * is the same thing a staff member prints from the Preview screen.
  *
- * Change a layout's paper size, add a layout, or swap a component: edit
- * the table below and nothing else. The API learns the list from
+ * The gemstone layouts' names, paper sizes and page counts come from the
+ * Preview screen's own registry (preview/layouts.ts), so the archive can't
+ * drift from what staff print. The API learns the list from
  * `/render/layouts` (which serialises this table) — it has no layout
  * knowledge of its own.
  */
 import type { ReactNode } from "react";
 import { CertificateDocument } from "../dashboard/certificates/preview/CertificateDocument";
+import { TermsSheet } from "../dashboard/certificates/preview/GrlReportSheets";
+import { isGrlLaboratory } from "../dashboard/certificates/preview/grlBranding";
+import { GEMSTONE_LAYOUTS as GEMSTONE_SHEETS, type GemstoneLayoutKey } from "../dashboard/certificates/preview/layouts";
 import type { Certificate, CertificatePreviewSubject, CertificateType, Laboratory } from "../../lib/types";
 
 export interface PrintLayoutProps {
@@ -39,61 +43,33 @@ export interface PrintLayout {
   /** Whether the layout carries the verification QR (the render waits for
    * it before printing). */
   hasQr: boolean;
-  /** Extra print CSS for this layout only (e.g. an `@page` size, or
-   * showing one sheet of a two-sheet component). */
-  printCss?: string;
+  /** Set when only some laboratories print this layout. The backup leaves
+   * it out for the others instead of archiving an empty sheet. */
+  printedBy?: (laboratory: Laboratory | null) => boolean;
   render: (props: PrintLayoutProps) => ReactNode;
 }
 
 const A4 = { widthMm: 210, heightMm: 297 };
-const CR80_CARD = { widthMm: 85.6, heightMm: 53.98 };
 
-// `CertificateDocument` draws a paper report and its "Terms & Limitation"
-// reverse as two sheets of one tree. Each is its own PDF here, so each
-// layout hides the other sheet.
-const FRONT_SHEET_ONLY = `.cert-doc-terms-page { display: none !important; }`;
-const TERMS_SHEET_ONLY = `
-  .cert-doc:not(.cert-doc-terms-page) { display: none !important; }
-  .cert-doc-terms-page { break-before: auto !important; page-break-before: auto !important; }
-`;
+/** One gemstone sheet on its own. Terms & Limitation is drawn directly,
+ * because the Preview only ever shows it alongside a paper report. */
+function gemstoneSheet(key: GemstoneLayoutKey, props: PrintLayoutProps): ReactNode {
+  if (key === "TERMS") {
+    return <TermsSheet laboratory={props.laboratory} revoked={props.certificate.status === "REVOKED"} />;
+  }
+  return <CertificateDocument {...props} selectedLayouts={[key]} includeTerms={false} />;
+}
 
-const GEMSTONE_LAYOUTS: PrintLayout[] = [
-  {
-    key: "SAPPHIRE",
-    fileLabel: "Sapphire Report",
-    page: A4,
-    pageCount: 1,
-    hasQr: true,
-    printCss: FRONT_SHEET_ONLY,
-    render: (props) => <CertificateDocument {...props} gemstoneLayout="SAPPHIRE" />,
-  },
-  {
-    key: "ADVANCED",
-    fileLabel: "Advanced Report",
-    page: A4,
-    pageCount: 1,
-    hasQr: true,
-    printCss: FRONT_SHEET_ONLY,
-    render: (props) => <CertificateDocument {...props} gemstoneLayout="ADVANCED" />,
-  },
-  {
-    key: "TERMS",
-    fileLabel: "Terms & Limitation",
-    page: A4,
-    pageCount: 1,
-    hasQr: false,
-    printCss: TERMS_SHEET_ONLY,
-    render: (props) => <CertificateDocument {...props} gemstoneLayout="SAPPHIRE" />,
-  },
-  {
-    key: "PVC_CARD",
-    fileLabel: "PVC Card",
-    page: CR80_CARD,
-    pageCount: 2, // front, back
-    hasQr: true,
-    render: (props) => <CertificateDocument {...props} gemstoneLayout="PVC_CARD" />,
-  },
-];
+const GEMSTONE_LAYOUTS: PrintLayout[] = GEMSTONE_SHEETS.map((sheet) => ({
+  key: sheet.key,
+  fileLabel: sheet.displayName,
+  page: { widthMm: sheet.pageSizeMm[0], heightMm: sheet.pageSizeMm[1] },
+  pageCount: sheet.pageCount,
+  hasQr: sheet.key !== "TERMS",
+  // The terms are GRL's own legal text, so no other laboratory prints them.
+  printedBy: sheet.key === "TERMS" ? isGrlLaboratory : undefined,
+  render: (props) => gemstoneSheet(sheet.key, props),
+}));
 
 /** Every other certificate type has one fixed printed layout. */
 const SINGLE_LAYOUT: PrintLayout[] = [
@@ -103,7 +79,7 @@ const SINGLE_LAYOUT: PrintLayout[] = [
     page: A4,
     pageCount: 1,
     hasQr: true,
-    render: (props) => <CertificateDocument {...props} gemstoneLayout="SAPPHIRE" />,
+    render: (props) => <CertificateDocument {...props} selectedLayouts={[]} />,
   },
 ];
 

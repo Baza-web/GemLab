@@ -1,6 +1,7 @@
 import { Controller, Get, Header, NotFoundException, Req, UseGuards } from "@nestjs/common";
 import { CertificateStatus } from "@prisma/client";
 import { CertificateService } from "../certificate/certificate.service";
+import { LaboratorySignatureService } from "../laboratory/laboratory-signature.service";
 import { LaboratoryService } from "../laboratory/laboratory.service";
 import { RenderContext, RenderTokenGuard } from "./render-token.guard";
 
@@ -23,6 +24,7 @@ export class RenderController {
   constructor(
     private readonly certificateService: CertificateService,
     private readonly laboratoryService: LaboratoryService,
+    private readonly laboratorySignatureService: LaboratorySignatureService,
   ) {}
 
   @Get("certificates/:id")
@@ -45,12 +47,16 @@ export class RenderController {
 
     // The whole preview payload is passed on, not a hand-picked subset:
     // whatever the staff Preview receives for an issued certificate —
-    // including short-lived signed URLs for private images such as photos
-    // or a signature — reaches the render page too, so the PDF cannot
+    // including short-lived signed URLs for private photos — reaches the render page too, so the PDF cannot
     // differ from what staff print. The render token authorises this one
     // response; the private images themselves are opened by the signed
     // URLs inside it, exactly as in the staff Preview.
     const laboratory = await this.laboratoryService.findPublicProfile(laboratoryId);
-    return { ...preview, laboratory };
+    // Same rule as the Preview decides (ISSUED only), but inline rather than
+    // as a signed URL: see LaboratorySignatureService.getAsDataUrl.
+    const signatureUrl = preview.signatureUrl
+      ? await this.laboratorySignatureService.getAsDataUrl(laboratoryId)
+      : null;
+    return { ...preview, laboratory, signatureUrl };
   }
 }

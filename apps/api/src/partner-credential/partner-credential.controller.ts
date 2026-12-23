@@ -5,6 +5,7 @@ import { JwtTenantAuthGuard } from "../auth/guards/jwt-tenant-auth.guard";
 import { PermissionGuard } from "../auth/guards/permission.guard";
 import { TenantJwtPayload } from "../auth/types";
 import { CreatePartnerCredentialDto } from "./dto/create-partner-credential.dto";
+import { CreateReplacementPartnerCredentialDto } from "./dto/create-replacement-partner-credential.dto";
 import { PartnerCredentialService } from "./partner-credential.service";
 
 /**
@@ -23,6 +24,19 @@ export class PartnerCredentialController {
   @RequirePermission("partnerCredential:create")
   create(@CurrentUser() user: TenantJwtPayload, @Body() dto: CreatePartnerCredentialDto) {
     return this.partnerCredentialService.create(user.laboratoryId, user.sub, dto);
+  }
+
+  /** A second key for the same partner (same group, so it keeps that
+   * partner's request history). The raw key is returned once, as for
+   * `create`. Another laboratory's credential id is a 404. */
+  @Post(":id/replacement")
+  @RequirePermission("partnerCredential:create")
+  createReplacement(
+    @CurrentUser() user: TenantJwtPayload,
+    @Param("id") id: string,
+    @Body() dto: CreateReplacementPartnerCredentialDto,
+  ) {
+    return this.partnerCredentialService.createReplacement(user.laboratoryId, user.sub, id, dto);
   }
 
   @Get()

@@ -14,11 +14,17 @@ const FONT_WAIT_MS = 8_000;
  * and the DOM has stopped changing. If an image fails to load, or the QR
  * never appears, it sets `data-render-ready="false"` plus a short
  * `data-render-problem` — so a certificate is never archived with a
- * missing photo, logo or QR without anyone knowing.
+ * missing photo, logo or QR without anyone knowing. An empty page is a
+ * problem too. `notPrinted` reports "not-printed": this laboratory has no
+ * such sheet, and there is nothing to archive.
  */
-export function RenderReady({ expectQr }: { expectQr: boolean }) {
+export function RenderReady({ expectQr, notPrinted = false }: { expectQr: boolean; notPrinted?: boolean }) {
   useEffect(() => {
     const root = document.documentElement;
+    if (notPrinted) {
+      root.dataset.renderReady = "not-printed";
+      return;
+    }
     let finished = false;
     let settleTimer: ReturnType<typeof setTimeout> | undefined;
 
@@ -65,6 +71,11 @@ export function RenderReady({ expectQr }: { expectQr: boolean }) {
       if (expectQr && !images.some((image) => image.src.startsWith("data:image/"))) {
         return;
       }
+      const sheet = document.querySelector("[data-render-layout]");
+      if (!sheet || sheet.getBoundingClientRect().height < 1) {
+        finish(false, "the page came out empty");
+        return;
+      }
       finish(true);
     };
 
@@ -99,7 +110,7 @@ export function RenderReady({ expectQr }: { expectQr: boolean }) {
       document.removeEventListener("load", schedule, true);
       document.removeEventListener("error", schedule, true);
     };
-  }, [expectQr]);
+  }, [expectQr, notPrinted]);
 
   return null;
 }

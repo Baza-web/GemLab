@@ -130,6 +130,59 @@ h3 {
   height: 100vh;
 }
 
+/* ---------- Responsive nav (phone/narrow tablet) ----------
+   Below this width the sidebar used to stay permanently docked at its
+   full 248px, which (combined with .gl-main's own padding) left almost
+   no room for actual page content on a phone. It now sits off-canvas as
+   a slide-in drawer, toggled by .gl-sidebar-toggle in the topbar, with a
+   tap-to-close backdrop. Desktop/tablet behaviour (sticky, always-visible
+   sidebar) is unchanged above this breakpoint. */
+.gl-sidebar-toggle {
+  display: none;
+}
+
+.gl-sidebar-backdrop {
+  display: none;
+}
+
+@media (max-width: 860px) {
+  .gl-sidebar-toggle {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 38px;
+    height: 38px;
+    border-radius: var(--gl-radius-sm);
+    border: 1px solid var(--gl-border);
+    background: var(--gl-bg-elevated);
+    color: var(--gl-fg);
+    flex-shrink: 0;
+  }
+
+  .gl-sidebar {
+    position: fixed;
+    left: 0;
+    top: 0;
+    z-index: 50;
+    transform: translateX(-100%);
+    transition: transform 0.2s ease;
+    box-shadow: 0 0 0 100vmax rgba(0, 0, 0, 0); /* keeps the transition on its own layer */
+  }
+
+  .gl-shell.gl-sidebar-open .gl-sidebar {
+    transform: translateX(0);
+    box-shadow: 8px 0 24px rgba(0, 0, 0, 0.35);
+  }
+
+  .gl-shell.gl-sidebar-open .gl-sidebar-backdrop {
+    display: block;
+    position: fixed;
+    inset: 0;
+    background: rgba(5, 7, 12, 0.55);
+    z-index: 40;
+  }
+}
+
 .gl-sidebar-brand {
   display: flex;
   align-items: center;
@@ -333,6 +386,21 @@ h3 {
   margin-bottom: 1.5rem;
 }
 
+/* Certificate preview: the tick boxes + Print button stay reachable while
+   scrolling a tall stack of sheets — sticky just below the app's own
+   sticky topbar (74.78px tall; 76px below leaves a hairline gap so it
+   never visually merges with the topbar's own bottom border), with an
+   opaque background so sheet content scrolling underneath never shows
+   through. Hidden from print like the rest of .gl-page-header's
+   contents (the ancestor already carries [data-print-hide]). */
+.gl-sticky-actions {
+  position: sticky;
+  top: 76px;
+  z-index: 5;
+  background: var(--gl-bg);
+  padding: 0.4rem 0 0.75rem;
+}
+
 .gl-page-title {
   font-size: 1.4rem;
   font-weight: 700;
@@ -355,6 +423,19 @@ h3 {
   box-shadow: var(--gl-shadow-sm);
 }
 
+/* The sidebar nav doesn't collapse at narrow widths (a pre-existing,
+   app-wide limitation, not introduced here), which already leaves very
+   little width for .gl-main's content on a phone — stacking .gl-card's
+   full 1.4rem padding on top of that made inputs inside a card (e.g.
+   Find & Reprint's search box) render only a few px wide. Tightening the
+   card's own padding below this breakpoint is a safe, global win: no page
+   depends on the padding staying exactly 1.4rem on a phone. */
+@media (max-width: 480px) {
+  .gl-card {
+    padding: 0.85rem;
+  }
+}
+
 .gl-card-title {
   font-size: 1rem;
   font-weight: 700;
@@ -375,6 +456,13 @@ h3 {
   gap: 1.25rem;
   grid-template-columns: 1fr 1.5fr;
   align-items: start;
+}
+
+/* Let columns shrink below their longest dropdown option or link, so a long
+   customer name never pushes a form off the side of a phone. */
+.gl-grid > *,
+.gl-field-row > * {
+  min-width: 0;
 }
 
 @media (max-width: 860px) {
@@ -576,6 +664,8 @@ h3 {
 
 .gl-tabs {
   display: inline-flex;
+  flex-wrap: wrap;
+  max-width: 100%;
   background: var(--gl-surface-2);
   border: 1px solid var(--gl-border);
   border-radius: var(--gl-radius-sm);
@@ -909,10 +999,24 @@ tbody tr:last-child td {
     display: none !important;
   }
 
+  /* Forced page breaks (break-before/after) inside a flex or grid
+     formatting context are unreliably honoured by Chromium's print
+     pagination — it can insert a spurious trailing blank page for some
+     child counts and not others. .gl-shell/.gl-content are flex only for
+     the on-screen sidebar layout; with the sidebar removed above there is
+     a single remaining branch, so switching them to block for print is
+     visually identical and gives the certificate's own break-before/
+     break-after rules a plain block fragmentation context to work in. */
+  .gl-shell,
+  .gl-content {
+    display: block !important;
+  }
+
   .gl-content,
   .gl-main {
     padding: 0 !important;
     margin: 0 !important;
+    animation: none !important;
   }
 
   #qr-print-area {
@@ -933,6 +1037,18 @@ tbody tr:last-child td {
    dark gl-* app shell, since a printed lab certificate reads on paper —
    not as a web-app panel — regardless of the app's own theme.
    ===================================================================== */
+
+.gl-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
 
 .cert-doc-screen-wrap {
   background: #2a2a28;
@@ -1034,6 +1150,55 @@ tbody tr:last-child td {
 .cert-doc-badge-revoked {
   color: #a4302f;
   border-color: #a4302f;
+}
+
+/* Revoked-certificate watermark — shown on every printable layout
+ * (generic 4-type cert-doc, GRL Sapphire/Advanced paper sheets, PVC
+ * card front AND back) whenever certificate.status === "REVOKED", so a
+ * revoked certificate can never be reprinted looking like a valid one.
+ * `pointer-events: none` keeps it from blocking clicks on anything
+ * beneath it on screen; `position: absolute` + the parent's own
+ * `position: relative` (already true of every container this is used
+ * in) means it prints exactly where it appears on screen. */
+.cert-revoked-watermark {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+  z-index: 60;
+  overflow: hidden;
+}
+
+.cert-revoked-watermark span {
+  font-family: "Helvetica Neue", Arial, sans-serif;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  color: rgba(166, 32, 32, 0.4);
+  border: 0.5mm solid rgba(166, 32, 32, 0.4);
+  padding: 0.3em 0.7em;
+  transform: rotate(-28deg);
+  white-space: nowrap;
+  text-transform: uppercase;
+}
+
+.cert-revoked-watermark.size-generic span {
+  font-size: 34pt;
+}
+
+.cert-revoked-watermark.size-a4 span {
+  font-size: 58pt;
+}
+
+.cert-revoked-watermark.size-a6 span {
+  font-size: 30pt;
+}
+
+.cert-revoked-watermark.size-card span {
+  font-size: 11pt;
+  border-width: 0.35mm;
+  padding: 0.2em 0.5em;
 }
 
 .cert-doc-title-block {
@@ -1758,6 +1923,15 @@ html {
   color: #1b1b1b;
   font-family: "Lato", "Helvetica Neue", Arial, sans-serif;
   flex: none;
+  /* Reset: the on-screen board wrapper (.pvc-board-item, below) centers
+     its "Front"/"Back" caption, and text-align inherits by default — so
+     without this reset every piece of card text without its own explicit
+     text-align (the field grid, the terms heading, the contact block)
+     silently inherited "center" from that unrelated ancestor instead of
+     the mock's left alignment. The few elements that do want centering
+     (.pvc-scan, .pvc-gr, ...) already set their own text-align: center,
+     which still wins for themselves specifically. */
+  text-align: left;
 }
 
 .pvc-side * {
@@ -1939,8 +2113,23 @@ html {
 
 .pvc-cell {
   height: 5mm;
+  /* Grid items default to min-width: auto, which for nowrap content
+     equals its full max-content width — without this, a long unbreakable
+     value (e.g. "Modified brilliant / step cut, mixed") silently grows
+     the whole grid column to fit it instead of the cell constraining the
+     value, which then gets clipped by .pvc-side-clip's overflow:hidden at
+     print time rather than ever being measured as "too long". This is
+     what makes the shrink-to-fit measurement below meaningful at all. */
+  min-width: 0;
   border-bottom: 0.1mm solid rgba(216, 181, 38, 0.22);
-  overflow: hidden;
+  /* Not hidden: CardFieldCell's shrink-to-fit (PvcCard.tsx) already
+     shrinks and then wraps the value to fit this box in the normal case.
+     If a value is still too long even at the floor size wrapped to 2
+     lines, it's reported as "overflow" (preview toolbar warns staff) and
+     is still rendered in full here rather than silently clipped — a
+     slightly uneven grid in that rare case is preferable to a value a
+     customer can't fully read on their certificate. */
+  overflow: visible;
 }
 
 .pvc-cell span {
@@ -1955,26 +2144,46 @@ html {
 
 .pvc-cell b {
   display: block;
-  font-size: 5.9pt;
   font-weight: 500;
-  line-height: 2.65mm;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  line-height: 1.3;
+  /* font-size and white-space are set inline per field, computed by
+     CardFieldCell's shrink-to-fit measurement (PvcCard.tsx) — a value
+     must never render truncated with an ellipsis. */
 }
 
 .pvc-front .pvc-sig {
   left: 35mm;
-  top: 42.5mm;
-  width: 19mm;
-  height: 5.6mm;
-  object-fit: contain;
-  object-position: left bottom;
+  top: 42.2mm;
+  width: 24mm;
+  height: 7.2mm;
+  /* A <div>, not an <img> — the uploaded PNG is used as a CSS mask
+     (mask-image) over a solid cream fill rather than rendered as-is, so
+     any laboratory's signature (whatever ink colour it was scanned in)
+     reads as a clean, consistent cream mark against the card's dark
+     Noir background, matching the paper layouts' recolor-to-ink-colour
+     treatment of the same uploaded image. */
+  background: #f1e9d2;
+  -webkit-mask-size: contain;
+  mask-size: contain;
+  -webkit-mask-repeat: no-repeat;
+  mask-repeat: no-repeat;
+  -webkit-mask-position: left bottom;
+  mask-position: left bottom;
+  /* A clear margin round the ink. Without it a PDF shows a hairline where
+     the masked box ends. The size and position of the signature itself are
+     unchanged. */
+  box-sizing: content-box;
+  margin: -0.4mm;
+  padding: 0.2mm;
+  border: 0.2mm solid transparent;
+  background-clip: padding-box;
+  -webkit-mask-origin: content-box;
+  mask-origin: content-box;
 }
 
 .pvc-front .pvc-reverse {
   right: 4.5mm;
-  top: 45.6mm;
+  top: 46.4mm;
   font-size: 3.7pt;
   font-style: italic;
   color: #cfc6ab;
@@ -1983,7 +2192,7 @@ html {
 
 .pvc-front .pvc-sign {
   left: 35mm;
-  top: 48.5mm;
+  top: 49.6mm;
   font-size: 3.7pt;
   line-height: 1.4;
   white-space: nowrap;
@@ -2041,12 +2250,23 @@ html {
   left: 3.8mm;
   top: 3.5mm;
   width: 38.6mm;
+  /* Bounded to exactly the space above .pvc-badgeplate (top: 41.9mm) and
+     clipped, rather than left to flow freely — every child of .pvc-side
+     is position:absolute (no normal-flow height), so without this the
+     last paragraph could silently render underneath the white partner-
+     logo strip instead of being pushed by it. */
+  height: 38.4mm;
+  overflow: hidden;
 }
 
 .pvc-back .pvc-terms h4 {
   font-size: 6.3pt;
   letter-spacing: 0.02em;
-  margin-bottom: 0.8mm;
+  /* Full margin, not just margin-bottom — the UA default margin-top
+     (1.33em on h4) otherwise still applies and silently pushes every
+     paragraph below it down, eating into the fixed-height box above and
+     clipping the last line against .pvc-badgeplate. */
+  margin: 0 0 0.8mm;
   color: #d8b526;
 }
 
@@ -2054,7 +2274,10 @@ html {
   font-size: 3.7pt;
   line-height: 1.15;
   text-align: justify;
-  margin-bottom: 0.55mm;
+  /* Full margin, not just margin-bottom — see .pvc-terms h4 above; the
+     UA default margin-top (1em) on every <p> compounds across all the
+     CARD_TERMS_CONDENSED paragraphs. */
+  margin: 0 0 0.55mm;
 }
 
 .pvc-back .pvc-badgeplate {
@@ -2081,6 +2304,9 @@ html {
   font-size: 3.4pt;
   line-height: 1.35;
   color: #cfc6ab;
+  /* It's a <p> — without this the UA default margin (1em top and
+     bottom) applies on top of its absolute `top` offset. */
+  margin: 0;
 }
 
 @media print {
@@ -2097,6 +2323,7 @@ html {
     overflow: hidden;
     break-after: page;
     page-break-after: always;
+    page: pvc-card;
   }
 
   .pvc-print-page-last {
@@ -2111,5 +2338,596 @@ html {
   .pvc-side-clip {
     border-radius: 0;
     box-shadow: none;
+  }
+}
+
+/* =====================================================================
+   GRL's 3 paper certificates (Sapphire Report / Advanced Report /
+   Terms & Limitation), ported from the lab's own measured reference
+   (docs/reference-certificates/report-design/reports.mjs) rather than
+   redesigned: positions in mm, Times New Roman throughout, each sheet at
+   its real printed size. "grl-" prefix only to avoid colliding with the
+   app's other classes — structurally and numerically this is a straight
+   port of that file's css. */
+
+.grl-sheet-group + .grl-sheet-group {
+  margin-top: 1.75rem;
+}
+
+.grl-sheet-heading {
+  font-size: 0.78rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  color: var(--gl-muted, #9aa0ae);
+  text-transform: uppercase;
+  margin-bottom: 0.5rem;
+}
+
+.grl-sheet-wrap {
+  overflow: hidden;
+  background: #e9e7df;
+  padding: 1px;
+  width: fit-content;
+  max-width: 100%;
+}
+
+/* One shared on-screen scale (px per mm) for every paper sheet, so their
+   relative sizes on screen are true to their real printed sizes — chosen
+   to fit the widest sheet ever shown (Terms, A4 landscape, 297mm) inside
+   the preview column at common viewport widths. The PVC card is a
+   physically tiny object and uses its own much larger scale so it stays
+   readable; its heading says "shown enlarged" so the mismatch reads as
+   intentional, not a sizing bug. */
+.grl-sheet-wrap-sapphire,
+.grl-sheet-wrap-advanced,
+.grl-sheet-wrap-terms {
+  zoom: 0.86;
+}
+
+.grl-page {
+  position: relative;
+  background: #fff;
+  color: #111;
+  font-family: "Times New Roman", Tinos, "Liberation Serif", Times, serif;
+  overflow: hidden;
+  flex: none;
+}
+
+.grl-page > * {
+  position: absolute;
+}
+
+.grl-bubbles {
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+/* Sapphire Report: A4 portrait, 1 page */
+.grl-sapphire {
+  width: 210mm;
+  height: 297mm;
+}
+.grl-sapphire .grl-logo {
+  left: 82.9mm;
+  top: 9mm;
+  width: 44.6mm;
+}
+.grl-sapphire .grl-photo {
+  left: 92mm;
+  top: 33mm;
+  width: 26mm;
+  height: 29mm;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+}
+.grl-sapphire .grl-photo img {
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+}
+/* Screen-only "no photo" placeholder — never printed (data-print-hide),
+   so a certificate without a photo prints with that area simply left
+   blank, same as the reference layout, rather than an apologetic caption
+   on an official document. Shared by both reports since both position
+   .grl-photo in their own ".grl-sapphire .grl-photo" / ".grl-advanced
+   .grl-photo" rules above/below — this only adds the empty-state look. */
+.grl-photo-empty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  border: 0.3mm dashed #c9bd98;
+  border-radius: 1mm;
+  background: rgba(201, 189, 152, 0.08);
+}
+.grl-photo-empty span {
+  font-size: 4.6pt;
+  line-height: 1.3;
+  color: #8a7f5f;
+  padding: 1mm;
+}
+
+.grl-sapphire .grl-photonote {
+  left: 0;
+  right: 0;
+  top: 64.7mm;
+  text-align: center;
+  font-size: 5.6pt;
+  line-height: 2.3mm;
+}
+.grl-sapphire .grl-title {
+  left: 0;
+  right: 0;
+  top: 79.5mm;
+  text-align: center;
+  font-size: 18.5pt;
+  letter-spacing: 0.43em;
+  padding-left: 0.43em;
+  white-space: nowrap;
+}
+.grl-sapphire .grl-titlerule {
+  left: 86mm;
+  width: 38.6mm;
+  top: 89.2mm;
+  border-top: 0.25mm solid #c9c9c9;
+}
+.grl-sapphire .grl-head {
+  width: 60mm;
+  text-align: center;
+  font-size: 10.7pt;
+  line-height: 4.55mm;
+  letter-spacing: 0.03em;
+}
+.grl-sapphire .grl-head b {
+  display: block;
+}
+.grl-sapphire .grl-h1 {
+  left: 17.6mm;
+  top: 99.6mm;
+}
+.grl-sapphire .grl-h2 {
+  left: 79.4mm;
+  top: 99.4mm;
+}
+.grl-sapphire .grl-h3 {
+  left: 136.8mm;
+  top: 98.8mm;
+}
+.grl-sapphire .grl-rows {
+  left: 33.6mm;
+  width: 141.8mm;
+  top: 120mm;
+}
+.grl-sapphire .grl-row {
+  display: flex;
+  align-items: baseline;
+  height: 7.06mm;
+  font-size: 11.6pt;
+  letter-spacing: 0.045em;
+  white-space: nowrap;
+}
+.grl-sapphire .grl-row b {
+  text-align: left;
+}
+.grl-sapphire .grl-row i {
+  flex: 1;
+  min-width: 6mm;
+  margin: 0 0.3mm;
+  height: 0.5mm;
+  background: radial-gradient(circle, #222 0.16mm, transparent 0.2mm) 0 0/1.02mm 0.5mm repeat-x;
+}
+.grl-sapphire .grl-row span {
+  text-align: left;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 105mm;
+}
+.grl-sapphire .grl-gap {
+  height: 7.06mm;
+}
+.grl-sapphire .grl-reverse {
+  left: 0;
+  right: 0;
+  top: 217mm;
+  text-align: center;
+  font-size: 9.1pt;
+  font-style: italic;
+  letter-spacing: 0.02em;
+}
+.grl-sapphire .grl-sig {
+  left: 42.4mm;
+  width: 34mm;
+  top: 229.6mm;
+  height: 10mm;
+  /* Same CSS-mask recolor treatment as the PVC Card's .pvc-sig (see
+     globals.css PVC Card section) — the uploaded PNG is used purely as
+     a mask shape over a solid ink-colour fill, so any laboratory's
+     signature reads in the report's own ink colour regardless of how
+     it was originally scanned. */
+  background: #121630;
+  -webkit-mask-size: contain;
+  mask-size: contain;
+  -webkit-mask-repeat: no-repeat;
+  mask-repeat: no-repeat;
+  -webkit-mask-position: center bottom;
+  mask-position: center bottom;
+  /* A clear margin round the ink. Without it a PDF shows a hairline where
+     the masked box ends. The size and position of the signature itself are
+     unchanged. */
+  box-sizing: content-box;
+  margin: -0.4mm;
+  padding: 0.2mm;
+  border: 0.2mm solid transparent;
+  background-clip: padding-box;
+  -webkit-mask-origin: content-box;
+  mask-origin: content-box;
+}
+.grl-sapphire .grl-gemmologist {
+  left: 34.4mm;
+  width: 50mm;
+  top: 244.4mm;
+  text-align: center;
+  font-size: 7.1pt;
+  line-height: 2.95mm;
+}
+.grl-sapphire .grl-gemmologist span {
+  display: block;
+  font-size: 8.1pt;
+  line-height: 3.9mm;
+}
+.grl-sapphire .grl-qr {
+  left: 143.6mm;
+  top: 240.5mm;
+  width: 19.6mm;
+  height: 19.6mm;
+}
+.grl-sapphire .grl-badges {
+  left: 45.6mm;
+  top: 268.6mm;
+  width: 130.4mm;
+}
+.grl-sapphire .grl-address {
+  left: 0;
+  right: 0;
+  top: 290.8mm;
+  text-align: center;
+  font-size: 7.5pt;
+  white-space: nowrap;
+}
+
+/* Advanced Report: DL portrait, 99 x 210 mm (one panel of the tri-fold), 1 page */
+.grl-advanced {
+  width: 99mm;
+  height: 210mm;
+}
+.grl-advanced .grl-logo {
+  left: 32.4mm;
+  top: 7.6mm;
+  width: 35mm;
+}
+.grl-advanced .grl-title {
+  left: 0;
+  right: 0;
+  top: 35.3mm;
+  text-align: center;
+  font-size: 12.7pt;
+  letter-spacing: 0.43em;
+  padding-left: 0.43em;
+  white-space: nowrap;
+}
+.grl-advanced .grl-titlerule {
+  left: 30.3mm;
+  width: 38.4mm;
+  top: 42.7mm;
+  border-top: 0.2mm solid #8a8a8a;
+}
+.grl-advanced .grl-ratinglabel {
+  left: 0;
+  right: 0;
+  top: 48.9mm;
+  text-align: center;
+  font-size: 6.3pt;
+  font-weight: 700;
+}
+.grl-advanced .grl-diamond {
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.grl-advanced .grl-rating {
+  left: 0;
+  right: 0;
+  top: 54.2mm;
+  text-align: center;
+  font-size: 26pt;
+  line-height: 10.6mm;
+}
+.grl-advanced .grl-ratingword {
+  left: 0;
+  right: 0;
+  top: 64.9mm;
+  text-align: center;
+  font-size: 8.4pt;
+}
+.grl-advanced .grl-date {
+  left: 0;
+  right: 0;
+  top: 80.5mm;
+  text-align: center;
+  font-size: 5.4pt;
+}
+.grl-advanced .grl-photo {
+  left: 36mm;
+  top: 93.6mm;
+  width: 27mm;
+  height: 31mm;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+}
+.grl-advanced .grl-photo img {
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+}
+.grl-advanced .grl-side {
+  width: 34mm;
+  top: 102.6mm;
+  text-align: center;
+  font-size: 6.3pt;
+  line-height: 3.4mm;
+}
+.grl-advanced .grl-side b {
+  display: block;
+  font-size: 9pt;
+  line-height: 4.2mm;
+}
+.grl-advanced .grl-side-l {
+  left: 2.2mm;
+}
+.grl-advanced .grl-side-r {
+  left: 60.2mm;
+}
+.grl-advanced .grl-value {
+  left: 0;
+  right: 0;
+  top: 131.5mm;
+  text-align: center;
+  font-size: 14.1pt;
+}
+.grl-advanced .grl-valueline {
+  left: 0;
+  right: 0;
+  top: 138mm;
+  text-align: center;
+  font-size: 10.9pt;
+  white-space: nowrap;
+}
+.grl-advanced .grl-valuenote {
+  left: 0;
+  right: 0;
+  top: 143.6mm;
+  text-align: center;
+  font-size: 7.2pt;
+}
+.grl-advanced .grl-sig-r {
+  left: 66.2mm;
+  width: 22mm;
+  top: 152.4mm;
+  height: 6.5mm;
+  background: #121630;
+  -webkit-mask-size: contain;
+  mask-size: contain;
+  -webkit-mask-repeat: no-repeat;
+  mask-repeat: no-repeat;
+  -webkit-mask-position: center bottom;
+  mask-position: center bottom;
+  /* A clear margin round the ink. Without it a PDF shows a hairline where
+     the masked box ends. The size and position of the signature itself are
+     unchanged. */
+  box-sizing: content-box;
+  margin: -0.4mm;
+  padding: 0.2mm;
+  border: 0.2mm solid transparent;
+  background-clip: padding-box;
+  -webkit-mask-origin: content-box;
+  mask-origin: content-box;
+}
+.grl-advanced .grl-sigline {
+  top: 160.9mm;
+  width: 24.8mm;
+  height: 0.3mm;
+  background: radial-gradient(circle, #111 0.12mm, transparent 0.15mm) 0 0/0.62mm 0.3mm repeat-x;
+}
+.grl-advanced .grl-sigline-l {
+  left: 10.8mm;
+}
+.grl-advanced .grl-sigline-r {
+  left: 64.4mm;
+}
+.grl-advanced .grl-signer {
+  top: 162.4mm;
+  width: 44mm;
+  text-align: center;
+  font-size: 4.8pt;
+  line-height: 2.1mm;
+  white-space: normal;
+}
+.grl-advanced .grl-signer-l {
+  left: 0.9mm;
+  /* authorizedBy is free text — never force a single unbroken line: wrap
+     inside the block and clamp to 3 lines with an ellipsis rather than
+     overflow past the block (and into the gemmologist block on the
+     right). Scoped to -l only: the fixed, trusted gemmologist text in
+     -r is 4 short lines ("( Gemmologist )" + 3 name/credential lines)
+     and must never be clamped. */
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+}
+.grl-advanced .grl-signer-r {
+  left: 54.8mm;
+  font-size: 5.2pt;
+  line-height: 2.2mm;
+}
+.grl-advanced .grl-signer span {
+  display: block;
+  font-size: 6.1pt;
+  line-height: 2.7mm;
+}
+.grl-advanced .grl-qr {
+  left: 45.4mm;
+  top: 174.2mm;
+  width: 8mm;
+  height: 8mm;
+}
+.grl-advanced .grl-qrnote {
+  left: 0;
+  right: 0;
+  top: 183mm;
+  text-align: center;
+  font-size: 2.85pt;
+}
+.grl-advanced .grl-badges {
+  left: 18mm;
+  top: 191.2mm;
+  width: 64.6mm;
+}
+.grl-advanced .grl-address {
+  left: 0;
+  right: 0;
+  top: 202.2mm;
+  text-align: center;
+  font-size: 5pt;
+  line-height: 2.15mm;
+  white-space: nowrap;
+}
+
+/* Terms & Limitation: A4 landscape, tri-fold outside (terms panel 98.8mm + red cover 198.2mm), 1 page */
+.grl-terms {
+  width: 297mm;
+  height: 210mm;
+}
+.grl-terms .grl-panel {
+  left: 0;
+  top: 0;
+  width: 98.8mm;
+  height: 210mm;
+  padding: 7mm 6.2mm 0 6mm;
+}
+.grl-terms .grl-panel h1 {
+  position: static;
+  font-size: 10.6pt;
+  font-weight: 700;
+  margin: 0 0 2.7mm 0.8mm;
+}
+.grl-terms .grl-panel p {
+  position: static;
+  font-size: 6.32pt;
+  line-height: 2.376mm;
+  text-align: justify;
+  margin-bottom: 2.376mm;
+}
+.grl-terms .grl-cover {
+  left: 98.8mm;
+  top: 0;
+  width: 198.2mm;
+  height: 210mm;
+  object-fit: fill;
+}
+
+/* QR draft watermark, reused from .cert-doc-qr-watermark but needs to sit
+   correctly inside the much smaller .grl-qr box too. */
+.grl-qr {
+  position: relative;
+}
+.grl-qr img {
+  width: 100% !important;
+  height: 100% !important;
+  display: block;
+}
+.grl-qr .cert-doc-qr-watermark {
+  position: absolute;
+  inset: 0;
+}
+
+@media print {
+  .grl-sheet-wrap {
+    zoom: 1 !important;
+    background: none;
+    padding: 0;
+    overflow: visible;
+    max-width: none;
+  }
+
+  .grl-sheet-stack .grl-page {
+    break-before: page;
+    page-break-before: always;
+  }
+
+  .grl-sheet-stack > .grl-sheet-group:first-child .grl-page {
+    break-before: auto;
+    page-break-before: auto;
+  }
+
+  .grl-sheet-stack > .grl-sheet-group:last-child .grl-page {
+    break-after: avoid-page;
+    page-break-after: avoid;
+  }
+
+  /* .grl-sheet-group's margin-top is on-screen preview spacing only — each
+     .grl-page already force-breaks onto its own physical page above, so
+     left in place this stray margin adds extra flow height right at the
+     break boundary and Chromium fragments it off as a spurious trailing
+     blank page for some sheet counts (reproduced: always with exactly 2
+     sheets ticked, never with 1 or 3 — bisected down to this margin, not
+     any sheet's own content). */
+  .grl-sheet-group + .grl-sheet-group {
+    margin-top: 0 !important;
+  }
+
+  .grl-sheet-heading {
+    display: none;
+  }
+
+  .grl-sapphire {
+    page: grl-report-a4;
+  }
+  .grl-advanced {
+    page: grl-report-dl;
+  }
+  .grl-terms {
+    page: grl-report-terms;
+  }
+
+  @page {
+    size: A4 portrait;
+    margin: 0;
+  }
+
+  @page grl-report-a4 {
+    size: A4 portrait;
+    margin: 0;
+  }
+  @page grl-report-dl {
+    size: 99mm 210mm;
+    margin: 0;
+  }
+  @page grl-report-terms {
+    size: A4 landscape;
+    margin: 0;
+  }
+
+  /* Only one print job's sheets may appear in that job's output — the
+     Print button sets data-print-job on the page root right before
+     window.print() and clears it on "afterprint" (see page.tsx). */
+  [data-print-job="paper"] [data-print-job-scope="card"] {
+    display: none !important;
+  }
+  [data-print-job="card"] [data-print-job-scope="paper"] {
+    display: none !important;
   }
 }

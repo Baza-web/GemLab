@@ -1,14 +1,21 @@
 import type {
   Certificate,
   CertificatePreviewResponse,
+  CertificateRevocationReasonCategory,
   CertificateType,
   CertificateVerificationStats,
   Customer,
   Gemstone,
+  IssuedCertificateListResponse,
+  IssuedCertificateRow,
   JewelleryItem,
   Laboratory,
+  LaboratorySignature,
   Sample,
 } from "./types";
+// Added for Find & Reprint (appended, not merged into the import block
+// above, to avoid colliding with a parallel edit to that same block).
+import type { CertificatePrintHistory, CertificateSearchResponse } from "./types";
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_GEMLABOS_API_BASE_URL ?? "http://localhost:4000/api/v1";
 const TOKEN_STORAGE_KEY = "gemlabos.accessToken";
@@ -46,6 +53,28 @@ export function clearToken(): void {
   } catch {
     // Nothing to clean up if storage was never available.
   }
+}
+
+/** Reads the `permissions` claim out of the stored JWT, purely to decide
+ * whether to show a button that would otherwise 403 (e.g. Revoke, Owner/
+ * Admin only) — this is a UI convenience, NOT an access-control boundary:
+ * the server's own PermissionGuard is what actually enforces it on every
+ * request, same as nav-link visibility never being the real gate. No
+ * signature verification, since nothing here is a trust decision. */
+export function getCurrentPermissions(): string[] {
+  const token = getToken();
+  if (!token) return [];
+  try {
+    const [, payload] = token.split(".");
+    const decoded = JSON.parse(atob(payload.replace(/-/g, "+").replace(/_/g, "/")));
+    return Array.isArray(decoded.permissions) ? decoded.permissions : [];
+  } catch {
+    return [];
+  }
+}
+
+export function hasPermission(permission: string): boolean {
+  return getCurrentPermissions().includes(permission);
 }
 
 async function authFetch<T>(path: string, init?: RequestInit): Promise<T> {
@@ -92,6 +121,35 @@ export async function login(
 
 export function fetchMyLaboratory(): Promise<Laboratory> {
   return authFetch<Laboratory>("/laboratory/me");
+}
+
+export async function fetchLaboratorySignature(): Promise<LaboratorySignature | null> {
+  const res = await authFetch<{ signature: LaboratorySignature | null }>("/laboratory/signature");
+  return res.signature;
+}
+
+export async function uploadLaboratorySignature(file: File): Promise<LaboratorySignature | null> {
+  const token = getToken();
+  const formData = new FormData();
+  formData.append("file", file);
+  // No Content-Type header here — the browser sets the multipart
+  // boundary itself; authFetch's default JSON Content-Type would break
+  // the upload if applied to a FormData body.
+  const res = await fetch(`${API_BASE_URL}/laboratory/signature`, {
+    method: "POST",
+    headers: token ? { Authorization: `Bearer ${token}` } : undefined,
+    body: formData,
+  });
+  if (!res.ok) {
+    const body = await res.json().catch(() => ({ message: res.statusText }));
+    throw new ApiError(res.status, body.message ?? `Request failed with status ${res.status}`);
+  }
+  const data: { signature: LaboratorySignature | null } = await res.json();
+  return data.signature;
+}
+
+export function deleteLaboratorySignature(): Promise<{ removed: boolean }> {
+  return authFetch<{ removed: boolean }>("/laboratory/signature", { method: "DELETE" });
 }
 
 export function fetchSamples(): Promise<Sample[]> {
@@ -190,4 +248,147 @@ export function fetchCertificateVerificationStats(id: string): Promise<Certifica
  * (before issuance) as well as an ISSUED one. */
 export function fetchCertificatePreview(id: string): Promise<CertificatePreviewResponse> {
   return authFetch<CertificatePreviewResponse>(`/certificates/${id}/preview`);
+}
+
+/** Backs the "Find & Reprint" screen — tenant-scoped, case-insensitive
+ * substring search over the certificate number and reference number.
+ * `q` must be at least 3 characters (enforced server-side too). */
+export function searchCertificates(q: string): Promise<CertificateSearchResponse> {
+  return authFetch<CertificateSearchResponse>(`/certificates/search?q=${encodeURIComponent(q)}`);
+}
+
+/** Logged by the Preview screen right before it opens the print dialog on
+ * an ISSUED certificate — best-effort; a failed call must not block
+ * printing (the caller catches/logs, never surfaces this to the user). */
+export function recordCertificatePrintEvent(
+  id: string,
+  input: { layouts: string[]; includedTerms: boolean },
+): Promise<void> {
+  return authFetch<void>(`/certificates/${id}/print-events`, {
+    method: "POST",
+    body: JSON.stringify(input),
+  });
+}
+
+/** "Printed N times · last on <date> by <name>" — shown on both Find &
+ * Reprint's result view and the Preview screen's header for an ISSUED
+ * certificate. */
+export function fetchCertificatePrintHistory(id: string): Promise<CertificatePrintHistory> {
+  return authFetch<CertificatePrintHistory>(`/certificates/${id}/print-events`);
+}
+
+/** Issued Certificates list — Issued -> Printed -> Checked -> Dispatched.
+ * Its own tiny API surface, separate from every other certificate
+ * function above (see `/dashboard/certificates/issued`). */
+export function fetchIssuedCertificates(params?: {
+  stage?: string;
+  q?: string;
+}): Promise<IssuedCertificateListResponse> {
+  const search = new URLSearchParams();
+  if (params?.stage) search.set("stage", params.stage);
+  if (params?.q) search.set("q", params.q);
+  const qs = search.toString();
+  return authFetch<IssuedCertificateListResponse>(`/issued-certificates${qs ? `?${qs}` : ""}`);
+}
+
+export function fetchIssuedCertificate(id: string): Promise<IssuedCertificateRow> {
+  return authFetch<IssuedCertificateRow>(`/issued-certificates/${id}`);
+}
+
+export function checkIssuedCertificate(id: string, note?: string): Promise<IssuedCertificateRow> {
+  return authFetch<IssuedCertificateRow>(`/issued-certificates/${id}/check`, {
+    method: "POST",
+    body: JSON.stringify({ note }),
+  });
+}
+
+export function dispatchIssuedCertificate(id: string, note?: string): Promise<IssuedCertificateRow> {
+  return authFetch<IssuedCertificateRow>(`/issued-certificates/${id}/dispatch`, {
+    method: "POST",
+    body: JSON.stringify({ note }),
+  });
+}
+
+export function reportIssuedCertificateProblem(id: string, note: string): Promise<IssuedCertificateRow> {
+  return authFetch<IssuedCertificateRow>(`/issued-certificates/${id}/problem`, {
+    method: "POST",
+    body: JSON.stringify({ note }),
+  });
+}
+
+/** Final and irreversible — see CertificateService.revoke. Owner/Admin
+ * only (`certificate:revoke`); the server 403s anyone else regardless of
+ * what the UI shows. */
+export function revokeCertificate(
+  id: string,
+  reasonCategory: CertificateRevocationReasonCategory,
+  reason: string,
+): Promise<Certificate> {
+  return authFetch<Certificate>(`/certificates/${id}/revoke`, {
+    method: "POST",
+    body: JSON.stringify({ reasonCategory, reason }),
+  });
+}
+
+/* ---------- Partner API v1: access keys and certification requests ---------- */
+
+import type {
+  AcceptPartnerSubmissionInput,
+  IssuedPartnerCredential,
+  PartnerCredential,
+  PartnerScope,
+  PartnerSubmission,
+  PartnerSubmissionStatus,
+} from "./types";
+
+/** Permissions carried by the signed-in user's token. Used only to decide
+ * what to *show* — every route checks the permission again on the server. */
+export function currentPermissions(): string[] {
+  const token = getToken();
+  if (!token) return [];
+  try {
+    const payload = token.split(".")[1];
+    const json = atob(payload.replace(/-/g, "+").replace(/_/g, "/"));
+    const parsed = JSON.parse(json) as { permissions?: unknown };
+    return Array.isArray(parsed.permissions) ? parsed.permissions.filter((p): p is string => typeof p === "string") : [];
+  } catch {
+    return [];
+  }
+}
+
+export function fetchPartnerCredentials(): Promise<PartnerCredential[]> {
+  return authFetch<PartnerCredential[]>("/partner-credentials");
+}
+
+/** The response is the only time the raw key is ever returned. */
+export function issuePartnerCredential(input: { name: string; scopes: PartnerScope[] }): Promise<IssuedPartnerCredential> {
+  return authFetch<IssuedPartnerCredential>("/partner-credentials", { method: "POST", body: JSON.stringify(input) });
+}
+
+/** A second key for the same partner: it keeps that partner's request
+ * history. The existing key keeps working until it is revoked. */
+export function issueReplacementPartnerCredential(id: string): Promise<IssuedPartnerCredential> {
+  return authFetch<IssuedPartnerCredential>(`/partner-credentials/${id}/replacement`, {
+    method: "POST",
+    body: JSON.stringify({}),
+  });
+}
+
+export function revokePartnerCredential(id: string): Promise<PartnerCredential> {
+  return authFetch<PartnerCredential>(`/partner-credentials/${id}`, { method: "DELETE" });
+}
+
+export function fetchPartnerSubmissions(status?: PartnerSubmissionStatus): Promise<PartnerSubmission[]> {
+  return authFetch<PartnerSubmission[]>(`/partner-submissions${status ? `?status=${status}` : ""}`);
+}
+
+export function acceptPartnerSubmission(id: string, input: AcceptPartnerSubmissionInput): Promise<PartnerSubmission> {
+  return authFetch<PartnerSubmission>(`/partner-submissions/${id}/accept`, { method: "POST", body: JSON.stringify(input) });
+}
+
+export function rejectPartnerSubmission(id: string, reason: string): Promise<PartnerSubmission> {
+  return authFetch<PartnerSubmission>(`/partner-submissions/${id}/reject`, {
+    method: "POST",
+    body: JSON.stringify({ reason }),
+  });
 }

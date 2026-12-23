@@ -28,6 +28,7 @@ describe("Certificate module (e2e)", () => {
   let tokenA: string;
   let tokenB: string;
   let readOnlyTokenA: string;
+  let noPermTokenA: string;
   let gemstoneAId: string;
   let gemstoneBId: string;
   let jewelleryAId: string;
@@ -69,6 +70,7 @@ describe("Certificate module (e2e)", () => {
       "gemstone:create",
     ]);
     const readOnlyRoleId = await grantRole(laboratory.id, "TEST_READ_ONLY", ["certificate:read"]);
+    const noPermRoleId = await grantRole(laboratory.id, "TEST_NO_CERT_PERM", ["gemstone:create"]);
 
     const fullToken = await createUserAndLogin(laboratory.id, slug, "owner@example.com", password, fullRoleId);
     const readOnlyToken = await createUserAndLogin(
@@ -77,6 +79,13 @@ describe("Certificate module (e2e)", () => {
       "readonly@example.com",
       password,
       readOnlyRoleId,
+    );
+    const noPermToken = await createUserAndLogin(
+      laboratory.id,
+      slug,
+      "nopermission@example.com",
+      password,
+      noPermRoleId,
     );
 
     const sample = await prisma.sample.create({
@@ -104,6 +113,7 @@ describe("Certificate module (e2e)", () => {
       laboratoryId: laboratory.id,
       fullToken,
       readOnlyToken,
+      noPermToken,
       gemstoneId: gemstone.id,
       jewelleryItemId: jewelleryItem.id,
     };
@@ -126,6 +136,7 @@ describe("Certificate module (e2e)", () => {
     tokenA = labA.fullToken;
     tokenB = labB.fullToken;
     readOnlyTokenA = labA.readOnlyToken;
+    noPermTokenA = labA.noPermToken;
     gemstoneAId = labA.gemstoneId;
     gemstoneBId = labB.gemstoneId;
     jewelleryAId = labA.jewelleryItemId;
@@ -620,6 +631,207 @@ describe("Certificate module (e2e)", () => {
       const auto = await issue(tokenA, await createDraft(tokenA, gemstoneAId));
       expect(auto.status).toBe(201);
       expect(sequenceOf(auto.body.certificateNumber)).toBe(nextSequence + 1);
+    });
+  });
+
+  describe("search (Find & Reprint)", () => {
+    let searchCertId: string;
+    let searchCertNumber: string;
+    let searchDraftId: string;
+
+    beforeAll(async () => {
+      const draft = await request(app.getHttpServer())
+        .post("/api/v1/certificates")
+        .set("Authorization", `Bearer ${tokenA}`)
+        .send({
+          type: "GEMSTONE_IDENTIFICATION",
+          gemstoneId: gemstoneAId,
+          data: { species: "Sapphire", referenceNumber: `REF-FIND-${runId}` },
+        });
+      expect(draft.status).toBe(201);
+
+      const issued = await request(app.getHttpServer())
+        .post(`/api/v1/certificates/${draft.body.id}/issue`)
+        .set("Authorization", `Bearer ${tokenA}`);
+      expect(issued.status).toBe(201);
+      searchCertId = issued.body.id;
+      searchCertNumber = issued.body.certificateNumber;
+
+      const stillDraft = await request(app.getHttpServer())
+        .post("/api/v1/certificates")
+        .set("Authorization", `Bearer ${tokenA}`)
+        .send({
+          type: "GEMSTONE_IDENTIFICATION",
+          gemstoneId: gemstoneAId,
+          data: { species: "Sapphire", referenceNumber: `REF-NEVERFOUND-${runId}` },
+        });
+      expect(stillDraft.status).toBe(201);
+      searchDraftId = stillDraft.body.id;
+    });
+
+    it("rejects a search under 3 characters", async () => {
+      const res = await request(app.getHttpServer())
+        .get("/api/v1/certificates/search")
+        .query({ q: "AB" })
+        .set("Authorization", `Bearer ${tokenA}`);
+      expect(res.status).toBe(400);
+    });
+
+    it("rejects a search over 40 characters", async () => {
+      const res = await request(app.getHttpServer())
+        .get("/api/v1/certificates/search")
+        .query({ q: "A".repeat(41) })
+        .set("Authorization", `Bearer ${tokenA}`);
+      expect(res.status).toBe(400);
+    });
+
+    it("finds an exact certificate-number match (case-insensitive) as exactMatch", async () => {
+      const res = await request(app.getHttpServer())
+        .get("/api/v1/certificates/search")
+        .query({ q: searchCertNumber.toLowerCase() })
+        .set("Authorization", `Bearer ${tokenA}`);
+      expect(res.status).toBe(200);
+      expect(res.body.exactMatch).toBeTruthy();
+      expect(res.body.exactMatch.id).toBe(searchCertId);
+    });
+
+    it("finds a partial certificate-number match in the matches list", async () => {
+      const partial = searchCertNumber.slice(0, searchCertNumber.length - 2);
+      const res = await request(app.getHttpServer())
+        .get("/api/v1/certificates/search")
+        .query({ q: partial })
+        .set("Authorization", `Bearer ${tokenA}`);
+      expect(res.status).toBe(200);
+      expect(res.body.exactMatch).toBeNull();
+      expect(res.body.matches.some((m: { id: string }) => m.id === searchCertId)).toBe(true);
+    });
+
+    it("finds a certificate by its referenceNumber substring", async () => {
+      const res = await request(app.getHttpServer())
+        .get("/api/v1/certificates/search")
+        .query({ q: `find-${runId}` })
+        .set("Authorization", `Bearer ${tokenA}`);
+      expect(res.status).toBe(200);
+      expect(res.body.matches.some((m: { id: string }) => m.id === searchCertId)).toBe(true);
+    });
+
+    it("never returns a DRAFT certificate (it has no certificateNumber yet)", async () => {
+      const res = await request(app.getHttpServer())
+        .get("/api/v1/certificates/search")
+        .query({ q: `neverfound-${runId}` })
+        .set("Authorization", `Bearer ${tokenA}`);
+      expect(res.status).toBe(200);
+      expect(res.body.matches.some((m: { id: string }) => m.id === searchDraftId)).toBe(false);
+    });
+
+    it("gives Lab B an empty result for Lab A's certificate number — indistinguishable from nonexistent", async () => {
+      const res = await request(app.getHttpServer())
+        .get("/api/v1/certificates/search")
+        .query({ q: searchCertNumber })
+        .set("Authorization", `Bearer ${tokenB}`);
+      expect(res.status).toBe(200);
+      expect(res.body.exactMatch).toBeNull();
+      expect(res.body.matches).toEqual([]);
+    });
+
+    it("gives an identical empty shape for a number that never existed at all", async () => {
+      const res = await request(app.getHttpServer())
+        .get("/api/v1/certificates/search")
+        .query({ q: `TOTALLY-MADE-UP-${runId}` })
+        .set("Authorization", `Bearer ${tokenA}`);
+      expect(res.status).toBe(200);
+      expect(res.body.exactMatch).toBeNull();
+      expect(res.body.matches).toEqual([]);
+    });
+
+    it("rejects search for a role with no certificate:read permission", async () => {
+      const res = await request(app.getHttpServer())
+        .get("/api/v1/certificates/search")
+        .query({ q: searchCertNumber })
+        .set("Authorization", `Bearer ${noPermTokenA}`);
+      expect(res.status).toBe(403);
+    });
+
+    it("rejects an unauthenticated search", async () => {
+      const res = await request(app.getHttpServer())
+        .get("/api/v1/certificates/search")
+        .query({ q: searchCertNumber });
+      expect(res.status).toBe(401);
+    });
+
+    it("names who issued it (findOneOrThrow includes issuedByUser)", async () => {
+      const res = await request(app.getHttpServer())
+        .get(`/api/v1/certificates/${searchCertId}`)
+        .set("Authorization", `Bearer ${tokenA}`);
+      expect(res.status).toBe(200);
+      expect(res.body.issuedByUser.fullName).toBeTruthy();
+    });
+
+    it("includes a subjectSummary built from the linked gemstone", async () => {
+      const res = await request(app.getHttpServer())
+        .get("/api/v1/certificates/search")
+        .query({ q: searchCertNumber })
+        .set("Authorization", `Bearer ${tokenA}`);
+      expect(res.status).toBe(200);
+      expect(res.body.exactMatch.subjectSummary).toContain("Sapphire");
+    });
+
+    describe("print events", () => {
+      it("records a print event for an ISSUED certificate", async () => {
+        const res = await request(app.getHttpServer())
+          .post(`/api/v1/certificates/${searchCertId}/print-events`)
+          .set("Authorization", `Bearer ${tokenA}`)
+          .send({ layouts: ["sapphire", "advanced"], includedTerms: true });
+        expect(res.status).toBe(201);
+        expect(res.body.layouts).toEqual(["sapphire", "advanced"]);
+      });
+
+      it("rejects a spoofed laboratoryId/userId in the body — the DTO has no such fields and forbidNonWhitelisted rejects them outright, rather than silently trusting them", async () => {
+        const res = await request(app.getHttpServer())
+          .post(`/api/v1/certificates/${searchCertId}/print-events`)
+          .set("Authorization", `Bearer ${tokenA}`)
+          .send({
+            layouts: ["sapphire"],
+            includedTerms: true,
+            laboratoryId: "some-other-lab",
+            userId: "some-other-user",
+          });
+        expect(res.status).toBe(400);
+      });
+
+      it("rejects logging a print for a DRAFT certificate", async () => {
+        const res = await request(app.getHttpServer())
+          .post(`/api/v1/certificates/${searchDraftId}/print-events`)
+          .set("Authorization", `Bearer ${tokenA}`)
+          .send({ layouts: ["sapphire"], includedTerms: false });
+        expect(res.status).toBe(400);
+      });
+
+      it("404s (not 403/201) when Lab B tries to log a print for Lab A's certificate", async () => {
+        const res = await request(app.getHttpServer())
+          .post(`/api/v1/certificates/${searchCertId}/print-events`)
+          .set("Authorization", `Bearer ${tokenB}`)
+          .send({ layouts: ["sapphire"], includedTerms: false });
+        expect(res.status).toBe(404);
+      });
+
+      it("returns print history with the correct count and most recent event", async () => {
+        const res = await request(app.getHttpServer())
+          .get(`/api/v1/certificates/${searchCertId}/print-events`)
+          .set("Authorization", `Bearer ${tokenA}`);
+        expect(res.status).toBe(200);
+        expect(res.body.count).toBe(1);
+        expect(res.body.lastPrintedAt).toBeTruthy();
+        expect(res.body.events[0].layouts).toEqual(["sapphire", "advanced"]);
+        expect(res.body.events[0].userName).toBeTruthy();
+      });
+
+      it("404s when Lab B reads Lab A's print history", async () => {
+        const res = await request(app.getHttpServer())
+          .get(`/api/v1/certificates/${searchCertId}/print-events`)
+          .set("Authorization", `Bearer ${tokenB}`);
+        expect(res.status).toBe(404);
+      });
     });
   });
 });

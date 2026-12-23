@@ -15,6 +15,7 @@ import { MAX_BACKUP_ATTEMPTS } from "../src/drive-backup/backup-backoff";
 import { CertificateBackupWorker } from "../src/drive-backup/certificate-backup.worker";
 import { DRIVE_OAUTH_CALLBACK_PATH } from "../src/drive-backup/drive-backup.config";
 import { inspectPdf } from "../src/drive-backup/pdf-inspect";
+import { CertificatePdfRenderer } from "../src/drive-backup/certificate-pdf-renderer.service";
 import { RenderTokenService } from "../src/drive-backup/render-token.service";
 import { PrismaService } from "../src/prisma/prisma.service";
 import { StorageService } from "../src/storage/storage.service";
@@ -150,7 +151,7 @@ describe("Google Drive backup (e2e)", () => {
 
     const certificatePermissions = ["certificate:read", "certificate:create", "certificate:issue"];
     // The top laboratory role: everything staff can do, plus managing the Drive connection.
-    const ownerRoleId = await grantRole(laboratory.id, "TEST_OWNER", [...certificatePermissions, "driveBackup:manage"]);
+    const ownerRoleId = await grantRole(laboratory.id, "TEST_OWNER", [...certificatePermissions, "driveBackup:manage", "laboratory:update"]);
     // May view and issue certificates — but not manage the connection.
     const staffRoleId = await grantRole(laboratory.id, "TEST_STAFF", certificatePermissions);
     // May not even view certificates.
@@ -1330,6 +1331,39 @@ describe("Google Drive backup (e2e)", () => {
         expect(unknownLayout.status).toBe(404);
       }, 120_000);
 
+      it("puts the laboratory's own signature on the three certificate layouts, inline, and never on the terms page", async () => {
+        const renderTokens = app.get(RenderTokenService);
+        // Synthetic 1x1 PNG, never a real signature.
+        const png = Buffer.from(
+          "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==",
+          "base64",
+        );
+        const inline = `data:image/png;base64,${png.toString("base64")}`;
+        const renderHtml = async (tenant: Tenant, certificateId: string, layout: string) => {
+          const res = await fetch(`${gemlabosUrl}/render/certificates/${certificateId}?layout=${layout}`, {
+            headers: { "x-render-token": renderTokens.mint(certificateId, tenant.laboratoryId) },
+          });
+          expect(res.status).toBe(200);
+          return res.text();
+        };
+
+        const upload = await request(server())
+          .post("/api/v1/laboratory/signature")
+          .set(auth(labA.ownerToken))
+          .attach("file", png, { filename: "signature.png", contentType: "image/png" });
+        expect(upload.status).toBe(201);
+
+        const signed = await issueCertificate(labA);
+        for (const layout of ["SAPPHIRE", "ADVANCED", "PVC_CARD"]) {
+          expect(await renderHtml(labA, signed.id, layout)).toContain(inline);
+        }
+        expect(await renderHtml(labA, signed.id, "TERMS")).not.toContain(inline);
+
+        // Another laboratory without a signature gets none, not Lab A's.
+        const other = await issueCertificate(labB);
+        expect(await renderHtml(labB, other.id, "SAPPHIRE")).not.toContain(inline);
+      }, 180_000);
+
       it("uploads one PDF per printed layout, each a real PDF of the right paper size", async () => {
         issued = await issueCertificate(labA);
         await prisma.certificateBackup.updateMany({
@@ -1350,7 +1384,8 @@ describe("Google Drive backup (e2e)", () => {
           `${base}/${number} - Advanced Report.pdf`,
           `${base}/${number} - PVC Card.pdf`,
           `${base}/${number} - Sapphire Report.pdf`,
-          `${base}/${number} - Terms & Limitation.pdf`,
+          // No Terms & Limitation: that sheet is GRL's own text, and this
+          // laboratory isn't GRL (GRL itself is the next test).
         ]);
 
         const pdf = (label: string) => {
@@ -1369,11 +1404,9 @@ describe("Google Drive backup (e2e)", () => {
 
         const advanced = pdf("Advanced Report");
         expect(advanced.pages).toBe(1);
-        isA4(advanced.pageSizesMm[0]);
-
-        const terms = pdf("Terms & Limitation");
-        expect(terms.pages).toBe(1);
-        isA4(terms.pageSizesMm[0]);
+        // GRL's Advanced Report is a tall 99 x 210 mm slip.
+        expect(advanced.pageSizesMm[0].widthMm).toBeCloseTo(99, 0);
+        expect(advanced.pageSizesMm[0].heightMm).toBeCloseTo(210, 0);
 
         // The Sapphire Report is one A4 sheet by design. Whether its content
         // fits on that sheet depends on the preview component's own CSS and
@@ -1399,7 +1432,7 @@ describe("Google Drive backup (e2e)", () => {
 
         // The raw record lists the PDFs with checksums of what was uploaded.
         const record = readJson(labA, number);
-        expect(record.files.pdfs.map((entry: { layout: string }) => entry.layout)).toEqual(["SAPPHIRE", "ADVANCED", "TERMS", "PVC_CARD"]);
+        expect(record.files.pdfs.map((entry: { layout: string }) => entry.layout)).toEqual(["SAPPHIRE", "ADVANCED", "PVC_CARD"]);
         for (const entry of record.files.pdfs as Array<{ path: string; sha256: string }>) {
           expect(entry.sha256).toBe(sha256(fake.find(labA.account.sub, `${base}/${entry.path}`)?.content as Buffer));
         }
@@ -1407,6 +1440,38 @@ describe("Google Drive backup (e2e)", () => {
         const status = await request(server()).get("/api/v1/drive-backup/status").set(auth(labA.ownerToken));
         expect(status.body.pdfUnavailableReason).toBeNull();
       }, 240_000);
+
+      it("prints GRL's Terms & Limitation, A4 landscape, for GRL", async () => {
+        const slug = "gem-research-lab-ceylon";
+        const seeded = await prisma.laboratory.findUnique({ where: { slug } });
+        const grl =
+          seeded ??
+          (await prisma.laboratory.create({ data: { name: "Gem Research Laboratory", slug, country: "LK", timezone: "UTC" } }));
+        const certificate = await prisma.certificate.create({
+          data: {
+            laboratoryId: grl.id,
+            type: "GEMSTONE_IDENTIFICATION",
+            status: "ISSUED",
+            certificateNumber: `E2E-TERMS-${runId}`,
+            issuedAt: new Date(),
+            data: { species: "Corundum" },
+            qrIdentifier: { create: { qrCode: `e2e-terms-${runId}` } },
+          },
+        });
+        try {
+          const renderer = app.get(CertificatePdfRenderer);
+          const layout = (await renderer.layoutsFor("GEMSTONE_IDENTIFICATION")).find((entry) => entry.key === "TERMS");
+          const rendered = await renderer.render({ id: certificate.id, laboratoryId: grl.id }, layout!);
+          expect(rendered?.warning).toBeNull();
+          expect(rendered?.pdf.length).toBeGreaterThan(20_000);
+          expect(rendered?.info.pages).toBe(1);
+          expect(rendered?.info.pageSizesMm[0].widthMm).toBeCloseTo(297, 0);
+          expect(rendered?.info.pageSizesMm[0].heightMm).toBeCloseTo(210, 0);
+        } finally {
+          await prisma.certificate.delete({ where: { id: certificate.id } });
+          if (!seeded) await prisma.laboratory.delete({ where: { id: grl.id } });
+        }
+      }, 180_000);
 
       it("updates the PDFs in place on a re-run instead of adding copies", async () => {
         const base = folderPath(labA, issued.certificateNumber);
