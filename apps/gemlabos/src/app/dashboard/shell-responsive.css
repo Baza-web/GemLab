@@ -1,0 +1,83 @@
+/* Small-screen layout for the GemlabOS shell.
+ *
+ * globals.css lays the shell out as a fixed 248px sidebar beside the page,
+ * which leaves about 127px for the page on a 375px phone. Below 860px the
+ * sidebar becomes a header instead: the laboratory name and sign-out on one
+ * row, the navigation as a horizontally scrolling strip under it. Nothing
+ * here applies above 860px.
+ */
+@media (max-width: 860px) {
+  .gl-shell {
+    flex-direction: column;
+  }
+
+  .gl-sidebar {
+    width: 100%;
+    height: auto;
+    position: static;
+    border-right: 0;
+    border-bottom: 1px solid var(--gl-border-soft);
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas:
+      "brand signout"
+      "nav nav";
+    align-items: center;
+  }
+
+  .gl-sidebar-brand {
+    grid-area: brand;
+    padding: 0.75rem 1rem;
+    min-width: 0;
+  }
+
+  .gl-sidebar-footer {
+    grid-area: signout;
+    border-top: 0;
+    padding: 0.5rem 1rem 0.5rem 0;
+  }
+
+  .gl-signout {
+    width: auto;
+    min-height: 44px;
+    white-space: nowrap;
+  }
+
+  .gl-sidebar-nav {
+    grid-area: nav;
+    flex-direction: row;
+    overflow-x: auto;
+    overflow-y: hidden;
+    padding: 0 0.75rem 0.6rem;
+    gap: 0.35rem;
+    scrollbar-width: thin;
+  }
+
+  .gl-nav-section-label {
+    display: none;
+  }
+
+  .gl-nav-item {
+    flex: 0 0 auto;
+    min-height: 44px;
+    white-space: nowrap;
+  }
+
+  .gl-nav-item.active::before {
+    left: 0.7rem;
+    right: 0.7rem;
+    top: auto;
+    bottom: 0;
+    width: auto;
+    height: 3px;
+  }
+
+  .gl-topbar {
+    position: static;
+    padding: 0.85rem 1rem;
+  }
+
+  .gl-main {
+    padding: 1rem;
+  }
+}

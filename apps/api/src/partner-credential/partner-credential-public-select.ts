@@ -7,6 +7,7 @@ export const PARTNER_CREDENTIAL_PUBLIC_SELECT = {
   id: true,
   name: true,
   keyPrefix: true,
+  partnerGroupId: true,
   scopes: true,
   revokedAt: true,
   lastUsedAt: true,

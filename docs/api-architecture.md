@@ -54,14 +54,19 @@ data, not for interactive tenant/platform users:
   route), Owner/Admin only. `POST` issues a new credential and returns the
   raw key exactly once; `GET` lists issued credentials (never the raw key
   or its hash); `DELETE /:id` soft-revokes one (cross-tenant 404, never
-  403, never a hard delete).
+  403, never a hard delete). `POST /:id/replacement` issues a further key
+  for the same partner as an existing one (same permission as `POST`,
+  cross-tenant 404); a key from plain `POST` is always a new partner.
+  Partners of one laboratory cannot see each other's certification
+  requests — see `docs/partner-api.md` "Partners and keys".
 - `/api/v1/partner/*` — **partner-authenticated**: `PartnerAuthGuard`
   (the `partner-api-key` Passport strategy), never `JwtTenantAuthGuard`.
   Auth scheme: `Authorization: ApiKey <rawkey>` — a deliberately different
   scheme word from `Bearer` (used by tenant/platform JWTs) so the two auth
   types are never confused by a client, a proxy, or a log line. Each
   credential carries an explicit `scopes` allow-list, checked per-route
-  (Phase 0 ships exactly one: `partner:ping`, used by
+  by `PartnerScopeGuard` (four scopes as of Partner API v1 — see
+  `docs/partner-api.md`; Phase 0 shipped only `partner:ping`, used by
   `GET /api/v1/partner/me`). A revoked key and a key that never existed
   both return the same generic `401 Unauthorized` with no distinguishing
   detail — matching how `AuthService`/`PlatformAuthService` already
@@ -70,6 +75,19 @@ data, not for interactive tenant/platform users:
   this repo has no implemented global exception filter yet that would let
   a stable `{ code, message, details? }` body distinguish the two cases
   cleanly, so Phase 0 follows the existing convention instead of inventing
-  a new one. Phase 0 ships auth plumbing and the one smoke-test route only —
-  no sample/gemstone/certificate submission endpoints under `/partner/*`
-  yet; those are a later, explicitly deferred phase.
+  a new one. Phase 0 shipped auth plumbing and the one smoke-test route
+  only.
+- **Partner API v1** adds certificate lookup
+  (`GET /partner/certificates/:number`, `POST /partner/certificates/status`)
+  and certification requests (`/partner/submissions`), a per-key rate
+  limit (60/minute, `429` + `Retry-After`), a 64 KB body cap on
+  `/api/v1/partner/*` only, and one error shape
+  (`{ statusCode, error, message }`, `message` always a single string) for
+  every refusal on those routes, applied by a controller-level filter
+  rather than a global one. The contract, the per-type field mapping and
+  the operator notes are in **`docs/partner-api.md`**, which is the
+  canonical reference for this namespace.
+- `/api/v1/partner-submissions` — **tenant-authenticated** like any other
+  staff route: the laboratory's side of a certification request (queue,
+  accept, reject), gated by `partnerSubmission:read` /
+  `partnerSubmission:manage` (`docs/permission-matrix.md`).

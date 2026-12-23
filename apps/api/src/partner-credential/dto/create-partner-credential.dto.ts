@@ -1,13 +1,23 @@
-import { IsString, MinLength } from "class-validator";
+import { ArrayMinSize, ArrayUnique, IsArray, IsIn, IsOptional, IsString, MaxLength, MinLength } from "class-validator";
+import { PARTNER_SCOPES } from "../partner-scopes";
 
 /**
- * Scopes are NOT client-suppliable in Phase 0 — every issued credential is
- * fixed to `PHASE_0_PARTNER_SCOPES` (currently just `["partner:ping"]`).
- * A later phase can add a `scopes` field here once there is more than one
- * scope worth choosing between (docs/architecture.md §6).
+ * `scopes` is optional: omitted means every scope in `PARTNER_SCOPES`
+ * (DEFAULT_PARTNER_SCOPES). When supplied it must be a non-empty list of
+ * known scopes — an unknown scope is a 400, never silently dropped, so a
+ * typo can't produce a key that quietly lacks what the issuer meant to
+ * grant.
  */
 export class CreatePartnerCredentialDto {
   @IsString()
   @MinLength(2)
+  @MaxLength(120)
   name!: string;
+
+  @IsOptional()
+  @IsArray()
+  @ArrayMinSize(1)
+  @ArrayUnique()
+  @IsIn(PARTNER_SCOPES, { each: true })
+  scopes?: string[];
 }

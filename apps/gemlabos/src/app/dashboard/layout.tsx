@@ -6,6 +6,8 @@ import { usePathname, useRouter } from "next/navigation";
 import {
   FileCheck2,
   Gem,
+  Inbox,
+  KeyRound,
   LayoutDashboard,
   LogOut,
   Menu,
@@ -20,6 +22,7 @@ import {
 } from "lucide-react";
 import { clearToken, fetchMyLaboratory, getToken } from "../../lib/api";
 import type { Laboratory } from "../../lib/types";
+import "./shell-responsive.css";
 
 const NAV_ITEMS = [
   { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard, exact: true },
@@ -35,6 +38,8 @@ const NAV_ITEMS = [
   { href: "/dashboard/certificates/issued", label: "Issued Certificates", icon: PackageCheck, exact: false },
   { href: "/dashboard/certificates", label: "Issue Certificates", icon: FileCheck2, exact: false },
   { href: "/dashboard/qr-management", label: "QR Management", icon: QrCode, exact: false },
+  { href: "/dashboard/partner-requests", label: "Partner requests", icon: Inbox, exact: false },
+  { href: "/dashboard/partner-access", label: "Partner access", icon: KeyRound, exact: false },
   { href: "/dashboard/settings", label: "Settings", icon: Settings, exact: false },
 ] as const;
 
