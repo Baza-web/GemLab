@@ -13,11 +13,12 @@ import { PrismaService } from "../src/prisma/prisma.service";
  * Dispatched) — real Postgres, no mocks. Covers: stage computed from
  * CertificatePrintEvent + CertificateHandlingEvent (never a stored
  * status), strict forward-only ordering (can't check before printing,
- * can't dispatch before checking, can't double-dispatch), the
+ * can't dispatch before checking, can't double-dispatch), the open-problem
+ * banner (and how it blocks dispatch and re-opens Check), concurrent
+ * dispatch safety, print-history ordering, the list cap, the
  * certificate:read vs certificate:handle permission split (tested
  * directly against a role that only has certificate:read, not inferred
- * from a nav array), tenant isolation (404 not 403 cross-lab), and the
- * side-channel problem report that never advances the stage.
+ * from a nav array), and tenant isolation (404 not 403 cross-lab).
  */
 describe("Certificate handling / Issued Certificates (e2e)", () => {
   let app: INestApplication;
@@ -106,6 +107,13 @@ describe("Certificate handling / Issued Certificates (e2e)", () => {
     return issue.body.id as string;
   }
 
+  async function printCertificate(token: string, id: string) {
+    await request(app.getHttpServer())
+      .post(`/api/v1/certificates/${id}/print-events`)
+      .set("Authorization", `Bearer ${token}`)
+      .send({ layouts: ["PVC_CARD"], includedTerms: true });
+  }
+
   beforeAll(async () => {
     const moduleRef = await Test.createTestingModule({ imports: [AppModule] }).compile();
     app = moduleRef.createNestApplication();
@@ -147,9 +155,10 @@ describe("Certificate handling / Issued Certificates (e2e)", () => {
       .get("/api/v1/issued-certificates")
       .set("Authorization", `Bearer ${tokenA}`);
     expect(res.status).toBe(200);
-    const row = res.body.find((r: { id: string }) => r.id === certId);
+    const row = res.body.certificates.find((r: { id: string }) => r.id === certId);
     expect(row.stage).toBe("ISSUED");
     expect(row.printCount).toBe(0);
+    expect(row.openProblem).toBeNull();
   });
 
   it("rejects checking a certificate that hasn't been printed yet", async () => {
@@ -181,10 +190,7 @@ describe("Certificate handling / Issued Certificates (e2e)", () => {
   });
 
   it("stage becomes PRINTED once a print event is logged", async () => {
-    await request(app.getHttpServer())
-      .post(`/api/v1/certificates/${certId}/print-events`)
-      .set("Authorization", `Bearer ${tokenA}`)
-      .send({ layouts: ["PVC_CARD"], includedTerms: true });
+    await printCertificate(tokenA, certId);
 
     const res = await request(app.getHttpServer())
       .get(`/api/v1/issued-certificates/${certId}`)
@@ -209,18 +215,9 @@ describe("Certificate handling / Issued Certificates (e2e)", () => {
       .send({ note: "Verified against the gemstone register" });
     expect(res.status).toBe(201);
     expect(res.body.stage).toBe("CHECKED");
+    expect(res.body.openProblem).toBeNull();
     expect(res.body.handlingEvents[0].type).toBe("CHECKED");
     expect(res.body.handlingEvents[0].note).toBe("Verified against the gemstone register");
-  });
-
-  it("reports a problem without changing the stage", async () => {
-    const res = await request(app.getHttpServer())
-      .post(`/api/v1/issued-certificates/${certId}/problem`)
-      .set("Authorization", `Bearer ${tokenA}`)
-      .send({ note: "Found a small scuff on the card edge" });
-    expect(res.status).toBe(201);
-    expect(res.body.stage).toBe("CHECKED");
-    expect(res.body.handlingEvents[0].type).toBe("PROBLEM_REPORTED");
   });
 
   it("rejects an empty problem report", async () => {
@@ -229,6 +226,43 @@ describe("Certificate handling / Issued Certificates (e2e)", () => {
       .set("Authorization", `Bearer ${tokenA}`)
       .send({ note: "x" });
     expect(res.status).toBe(400);
+  });
+
+  it("a problem reported after check opens it, without changing the stage, and blocks dispatch", async () => {
+    const res = await request(app.getHttpServer())
+      .post(`/api/v1/issued-certificates/${certId}/problem`)
+      .set("Authorization", `Bearer ${tokenA}`)
+      .send({ note: "Found a small scuff on the card edge" });
+    expect(res.status).toBe(201);
+    expect(res.body.stage).toBe("CHECKED");
+    expect(res.body.openProblem).not.toBeNull();
+    expect(res.body.openProblem.note).toBe("Found a small scuff on the card edge");
+
+    const dispatch = await request(app.getHttpServer())
+      .post(`/api/v1/issued-certificates/${certId}/dispatch`)
+      .set("Authorization", `Bearer ${tokenA}`)
+      .send({});
+    expect(dispatch.status).toBe(400);
+    expect(dispatch.body.message).toMatch(/check it again/i);
+  });
+
+  it("the certificate appears under the PROBLEM filter while the problem is open", async () => {
+    const res = await request(app.getHttpServer())
+      .get("/api/v1/issued-certificates?stage=PROBLEM")
+      .set("Authorization", `Bearer ${tokenA}`);
+    expect(res.status).toBe(200);
+    expect(res.body.certificates.some((r: { id: string }) => r.id === certId)).toBe(true);
+    expect(res.body.certificates.every((r: { openProblem: unknown }) => r.openProblem)).toBe(true);
+  });
+
+  it("re-checking closes the open problem and unblocks dispatch", async () => {
+    const res = await request(app.getHttpServer())
+      .post(`/api/v1/issued-certificates/${certId}/check`)
+      .set("Authorization", `Bearer ${tokenA}`)
+      .send({ note: "Re-verified, scuff is cosmetic only" });
+    expect(res.status).toBe(201);
+    expect(res.body.stage).toBe("CHECKED");
+    expect(res.body.openProblem).toBeNull();
   });
 
   it("dispatches the certificate — stage becomes DISPATCHED", async () => {
@@ -240,18 +274,42 @@ describe("Certificate handling / Issued Certificates (e2e)", () => {
     expect(res.body.stage).toBe("DISPATCHED");
   });
 
-  it("rejects dispatching again (already dispatched) and rejects re-checking too", async () => {
-    const dispatchAgain = await request(app.getHttpServer())
+  it("rejects dispatching again (already dispatched)", async () => {
+    const res = await request(app.getHttpServer())
       .post(`/api/v1/issued-certificates/${certId}/dispatch`)
       .set("Authorization", `Bearer ${tokenA}`)
       .send({});
-    expect(dispatchAgain.status).toBe(400);
+    expect(res.status).toBe(400);
+  });
 
-    const checkAgain = await request(app.getHttpServer())
+  it("rejects re-checking a dispatched certificate that has no open problem", async () => {
+    const res = await request(app.getHttpServer())
       .post(`/api/v1/issued-certificates/${certId}/check`)
       .set("Authorization", `Bearer ${tokenA}`)
       .send({});
-    expect(checkAgain.status).toBe(400);
+    expect(res.status).toBe(400);
+  });
+
+  it("a problem reported after dispatch opens it without changing the stage", async () => {
+    const res = await request(app.getHttpServer())
+      .post(`/api/v1/issued-certificates/${certId}/problem`)
+      .set("Authorization", `Bearer ${tokenA}`)
+      .send({ note: "Client reports the card arrived with a bent corner" });
+    expect(res.status).toBe(201);
+    expect(res.body.stage).toBe("DISPATCHED");
+    expect(res.body.openProblem).not.toBeNull();
+  });
+
+  it("a Check is still allowed on a dispatched certificate specifically to close its open problem", async () => {
+    const res = await request(app.getHttpServer())
+      .post(`/api/v1/issued-certificates/${certId}/check`)
+      .set("Authorization", `Bearer ${tokenA}`)
+      .send({ note: "Called the client — the card was fine, bent envelope only" });
+    expect(res.status).toBe(201);
+    // Still DISPATCHED — closing a post-dispatch problem never re-opens
+    // or rewinds the stage.
+    expect(res.body.stage).toBe("DISPATCHED");
+    expect(res.body.openProblem).toBeNull();
   });
 
   it("filters the list by stage", async () => {
@@ -259,8 +317,8 @@ describe("Certificate handling / Issued Certificates (e2e)", () => {
       .get("/api/v1/issued-certificates?stage=DISPATCHED")
       .set("Authorization", `Bearer ${tokenA}`);
     expect(res.status).toBe(200);
-    expect(res.body.every((r: { stage: string }) => r.stage === "DISPATCHED")).toBe(true);
-    expect(res.body.some((r: { id: string }) => r.id === certId)).toBe(true);
+    expect(res.body.certificates.every((r: { stage: string }) => r.stage === "DISPATCHED")).toBe(true);
+    expect(res.body.certificates.some((r: { id: string }) => r.id === certId)).toBe(true);
   });
 
   it("404s (not 403) when Lab B fetches Lab A's issued certificate", async () => {
@@ -283,6 +341,97 @@ describe("Certificate handling / Issued Certificates (e2e)", () => {
       .get("/api/v1/issued-certificates")
       .set("Authorization", `Bearer ${tokenB}`);
     expect(res.status).toBe(200);
-    expect(res.body).toHaveLength(0);
+    expect(res.body.certificates).toHaveLength(0);
+  });
+
+  it("lastPrintedAt reflects the most recent print by timestamp, not row/insertion order", async () => {
+    const printOrderCertId = await createIssuedCertificate(tokenA, gemstoneAId);
+
+    // Insert the FIRST print event (so it's first in physical/insertion
+    // order), then retroactively move its createdAt far into the past —
+    // decoupling insertion order from timestamp order on purpose. The
+    // SECOND print event (inserted after, so last in insertion order)
+    // keeps its real, much later createdAt. Only an explicit
+    // `orderBy: createdAt desc` gets `lastPrintedAt` right here; relying
+    // on whatever unordered order Postgres happens to return would most
+    // likely surface the (insertion-first, now dated) wrong one.
+    const firstPrint = await prisma.certificatePrintEvent.create({
+      data: { laboratoryId: labAId, certificateId: printOrderCertId, layouts: ["PVC_CARD"], includedTerms: true },
+    });
+    await prisma.certificatePrintEvent.update({
+      where: { id: firstPrint.id },
+      data: { createdAt: new Date("2020-01-01T00:00:00Z") },
+    });
+    const secondPrint = await prisma.certificatePrintEvent.create({
+      data: { laboratoryId: labAId, certificateId: printOrderCertId, layouts: ["PVC_CARD"], includedTerms: true },
+    });
+
+    const res = await request(app.getHttpServer())
+      .get(`/api/v1/issued-certificates/${printOrderCertId}`)
+      .set("Authorization", `Bearer ${tokenA}`);
+    expect(res.status).toBe(200);
+    expect(res.body.printCount).toBe(2);
+    expect(new Date(res.body.lastPrintedAt).getTime()).toBe(secondPrint.createdAt.getTime());
+  });
+
+  it("two concurrent dispatch requests never both succeed", async () => {
+    const concurrentCertId = await createIssuedCertificate(tokenA, gemstoneAId);
+    await printCertificate(tokenA, concurrentCertId);
+    await request(app.getHttpServer())
+      .post(`/api/v1/issued-certificates/${concurrentCertId}/check`)
+      .set("Authorization", `Bearer ${tokenA}`)
+      .send({});
+
+    const [first, second] = await Promise.all([
+      request(app.getHttpServer())
+        .post(`/api/v1/issued-certificates/${concurrentCertId}/dispatch`)
+        .set("Authorization", `Bearer ${tokenA}`)
+        .send({ note: "Request A" }),
+      request(app.getHttpServer())
+        .post(`/api/v1/issued-certificates/${concurrentCertId}/dispatch`)
+        .set("Authorization", `Bearer ${tokenA}`)
+        .send({ note: "Request B" }),
+    ]);
+
+    const statuses = [first.status, second.status].sort();
+    expect(statuses).toEqual([201, 400]);
+
+    const dispatchCount = await prisma.certificateHandlingEvent.count({
+      where: { certificateId: concurrentCertId, type: "DISPATCHED" },
+    });
+    expect(dispatchCount).toBe(1);
+  });
+
+  it("the unfiltered list is capped at 200, and a search still finds an older match beyond the cap", async () => {
+    const bulkPrefix = `BULK-${runId}`;
+    await prisma.certificate.createMany({
+      data: Array.from({ length: 205 }, (_, i) => ({
+        laboratoryId: labAId,
+        certificateNumber: `${bulkPrefix}-${String(i).padStart(4, "0")}`,
+        type: "GEMSTONE_IDENTIFICATION" as const,
+        status: "ISSUED" as const,
+        data: {},
+        issuedAt: new Date(Date.now() - i * 1000),
+      })),
+    });
+
+    const unfiltered = await request(app.getHttpServer())
+      .get("/api/v1/issued-certificates")
+      .set("Authorization", `Bearer ${tokenA}`);
+    expect(unfiltered.status).toBe(200);
+    expect(unfiltered.body.truncated).toBe(true);
+    expect(unfiltered.body.certificates.length).toBeLessThanOrEqual(200);
+    expect(unfiltered.body.total).toBeGreaterThan(200);
+
+    // The 200th-oldest bulk row almost certainly fell outside the cap —
+    // search must still find it.
+    const searched = await request(app.getHttpServer())
+      .get(`/api/v1/issued-certificates?q=${bulkPrefix}-0204`)
+      .set("Authorization", `Bearer ${tokenA}`);
+    expect(searched.status).toBe(200);
+    expect(searched.body.truncated).toBe(false);
+    expect(searched.body.certificates.some((r: { certificateNumber: string }) => r.certificateNumber === `${bulkPrefix}-0204`)).toBe(
+      true,
+    );
   });
 });

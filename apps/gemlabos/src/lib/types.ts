@@ -300,4 +300,17 @@ export interface IssuedCertificateRow {
   lastPrintedAt: string | null;
   handlingEvents: CertificateHandlingEvent[];
   stage: IssuedCertificateStage;
+  /** The newest PROBLEM_REPORTED event, when it's more recent than the
+   * newest CHECKED event (i.e. nobody has looked at the certificate again
+   * since) — independent of `stage`: a problem reported after DISPATCHED
+   * still shows here without the stage moving. Null once a Check closes it. */
+  openProblem: CertificateHandlingEvent | null;
+}
+
+export interface IssuedCertificateListResponse {
+  certificates: IssuedCertificateRow[];
+  /** True when the unfiltered (no search) list was capped at the newest
+   * 200 issued certificates — a search (`q`) is never capped. */
+  truncated: boolean;
+  total: number;
 }

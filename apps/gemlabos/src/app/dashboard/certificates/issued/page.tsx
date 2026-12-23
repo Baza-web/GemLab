@@ -17,7 +17,14 @@ import {
   type IssuedCertificateStage,
 } from "../../../../lib/types";
 
-const STAGE_FILTERS: Array<IssuedCertificateStage | "ALL"> = ["ALL", "ISSUED", "PRINTED", "CHECKED", "DISPATCHED"];
+const STAGE_FILTERS: Array<IssuedCertificateStage | "ALL" | "PROBLEM"> = [
+  "ALL",
+  "ISSUED",
+  "PRINTED",
+  "CHECKED",
+  "DISPATCHED",
+  "PROBLEM",
+];
 
 function stageBadgeClass(stage: IssuedCertificateStage): string {
   if (stage === "DISPATCHED") return "gl-badge gl-badge-issued";
@@ -38,10 +45,12 @@ type OpenAction = { rowId: string; kind: "check" | "dispatch" | "problem" } | nu
 
 export default function IssuedCertificatesPage() {
   const [rows, setRows] = useState<IssuedCertificateRow[]>([]);
+  const [truncated, setTruncated] = useState(false);
+  const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [forbidden, setForbidden] = useState(false);
-  const [stageFilter, setStageFilter] = useState<IssuedCertificateStage | "ALL">("ALL");
+  const [stageFilter, setStageFilter] = useState<IssuedCertificateStage | "ALL" | "PROBLEM">("ALL");
   const [query, setQuery] = useState("");
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [openAction, setOpenAction] = useState<OpenAction>(null);
@@ -55,7 +64,11 @@ export default function IssuedCertificatesPage() {
       stage: stageFilter === "ALL" ? undefined : stageFilter,
       q: query.trim().length >= 2 ? query.trim() : undefined,
     })
-      .then(setRows)
+      .then((res) => {
+        setRows(res.certificates);
+        setTruncated(res.truncated);
+        setTotal(res.total);
+      })
       .catch((err) => {
         if (err instanceof ApiError && err.status === 403) setForbidden(true);
         else setError(err instanceof ApiError ? err.message : "Failed to load issued certificates");
@@ -69,9 +82,15 @@ export default function IssuedCertificatesPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [stageFilter, query]);
 
+  // Counts are only meaningful for the currently-loaded (possibly capped
+  // or search-filtered) page of rows — shown as "of this view", not a
+  // claim about every issued certificate in the laboratory.
   const counts = useMemo(() => {
-    const c: Record<string, number> = { ALL: rows.length, ISSUED: 0, PRINTED: 0, CHECKED: 0, DISPATCHED: 0 };
-    for (const row of rows) c[row.stage] = (c[row.stage] ?? 0) + 1;
+    const c: Record<string, number> = { ALL: rows.length, ISSUED: 0, PRINTED: 0, CHECKED: 0, DISPATCHED: 0, PROBLEM: 0 };
+    for (const row of rows) {
+      c[row.stage] = (c[row.stage] ?? 0) + 1;
+      if (row.openProblem) c.PROBLEM += 1;
+    }
     return c;
   }, [rows]);
 
@@ -130,6 +149,12 @@ export default function IssuedCertificatesPage() {
         </div>
       ) : (
         <>
+          {truncated && (
+            <p className="gl-page-subtitle" style={{ marginBottom: "0.75rem" }}>
+              Showing the newest 200 of {total} issued certificates. Search by certificate number to find an older
+              one.
+            </p>
+          )}
           <div style={{ display: "flex", gap: "0.75rem", flexWrap: "wrap", alignItems: "center", marginBottom: "1.25rem" }}>
             <div className="gl-tabs">
               {STAGE_FILTERS.map((stage) => (
@@ -139,7 +164,7 @@ export default function IssuedCertificatesPage() {
                   className={`gl-tab${stageFilter === stage ? " active" : ""}`}
                   onClick={() => setStageFilter(stage)}
                 >
-                  {stage === "ALL" ? "All" : ISSUED_CERTIFICATE_STAGE_LABELS[stage]}
+                  {stage === "ALL" ? "All" : stage === "PROBLEM" ? "Problems" : ISSUED_CERTIFICATE_STAGE_LABELS[stage]}
                   {counts[stage] ? ` (${counts[stage]})` : ""}
                 </button>
               ))}
@@ -243,38 +268,61 @@ function RowGroup({
   onToggleExpand: () => void;
   onOpenAction: (kind: "check" | "dispatch" | "problem") => void;
 }) {
+  const hasOpenProblem = Boolean(row.openProblem);
   return (
-    <>
-      <tr>
-        <td>{row.certificateNumber ?? "—"}</td>
-        <td>{row.subjectSummary}</td>
-        <td>{CERTIFICATE_TYPE_LABELS[row.type]}</td>
-        <td>{formatDate(row.issuedAt)}</td>
-        <td>
-          {row.printCount > 0 ? `${row.printCount}× · ${formatDate(row.lastPrintedAt)}` : "Not printed yet"}
-        </td>
-        <td>
+    <tr>
+      <td>{row.certificateNumber ?? "—"}</td>
+      <td>{row.subjectSummary}</td>
+      <td>{CERTIFICATE_TYPE_LABELS[row.type]}</td>
+      <td>{formatDate(row.issuedAt)}</td>
+      <td>{row.printCount > 0 ? `${row.printCount}× · ${formatDate(row.lastPrintedAt)}` : "Not printed yet"}</td>
+      <td>
+        <div style={{ display: "flex", flexDirection: "column", gap: "0.3rem", alignItems: "flex-start" }}>
           <span className={stageBadgeClass(row.stage)}>{ISSUED_CERTIFICATE_STAGE_LABELS[row.stage]}</span>
-        </td>
-        <td style={{ display: "flex", gap: "0.4rem", flexWrap: "wrap", justifyContent: "flex-end" }}>
+          {hasOpenProblem && (
+            <span className="gl-badge gl-badge-revoked">
+              <AlertTriangle />
+              Problem
+            </span>
+          )}
+        </div>
+      </td>
+      {/* The flex layout lives on this inner div, not the <td> itself —
+       * setting display:flex directly on a table cell breaks its normal
+       * table-cell box model (border/vertical-align), which misaligned
+       * this cell against the rest of the row. */}
+      <td>
+        <div style={{ display: "flex", gap: "0.4rem", flexWrap: "wrap", justifyContent: "flex-end" }}>
           {row.stage === "PRINTED" && (
             <button type="button" className="gl-button-secondary gl-button-sm" onClick={() => onOpenAction("check")}>
               <ClipboardCheck />
               Check
             </button>
           )}
-          {row.stage === "CHECKED" && (
+          {row.stage === "CHECKED" && !hasOpenProblem && (
             <button type="button" className="gl-button-secondary gl-button-sm" onClick={() => onOpenAction("dispatch")}>
               <Send />
               Dispatch
             </button>
           )}
+          {row.stage === "CHECKED" && hasOpenProblem && (
+            <button type="button" className="gl-button-secondary gl-button-sm" onClick={() => onOpenAction("check")}>
+              <ClipboardCheck />
+              Re-check
+            </button>
+          )}
           {row.stage === "ISSUED" && <span style={{ fontSize: "0.78rem", color: "var(--gl-fg-faint)" }}>Print it first</span>}
-          {row.stage === "DISPATCHED" && (
+          {row.stage === "DISPATCHED" && !hasOpenProblem && (
             <span style={{ display: "inline-flex", alignItems: "center", gap: "0.3rem", color: "var(--gl-success)", fontSize: "0.8rem" }}>
               <CheckCircle2 style={{ width: 15, height: 15 }} />
               Done
             </span>
+          )}
+          {row.stage === "DISPATCHED" && hasOpenProblem && (
+            <button type="button" className="gl-button-secondary gl-button-sm" onClick={() => onOpenAction("check")}>
+              <ClipboardCheck />
+              Check
+            </button>
           )}
           <button type="button" className="gl-button-secondary gl-button-sm" onClick={() => onOpenAction("problem")}>
             <AlertTriangle />
@@ -285,9 +333,9 @@ function RowGroup({
               {expanded ? "Hide history" : "History"}
             </button>
           )}
-        </td>
-      </tr>
-    </>
+        </div>
+      </td>
+    </tr>
   );
 }
 
@@ -323,6 +371,21 @@ function RowPanel({
       <p style={{ fontSize: "0.78rem", color: "var(--gl-fg-muted)", marginBottom: "0.5rem", fontWeight: 600 }}>
         {row.certificateNumber ?? "This certificate"}
       </p>
+      {row.openProblem && (
+        <p
+          style={{
+            fontSize: "0.8rem",
+            color: "var(--gl-danger)",
+            marginBottom: "0.75rem",
+            display: "flex",
+            alignItems: "flex-start",
+            gap: "0.4rem",
+          }}
+        >
+          <AlertTriangle style={{ width: 15, height: 15, flexShrink: 0, marginTop: 2 }} />
+          Open problem: &quot;{row.openProblem.note}&quot; — check it again to close it.
+        </p>
+      )}
       {openAction && (
         <div style={{ display: "flex", flexWrap: "wrap", gap: "0.75rem", alignItems: "flex-start" }}>
           <textarea

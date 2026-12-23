@@ -5,6 +5,7 @@ import type {
   CertificateVerificationStats,
   Customer,
   Gemstone,
+  IssuedCertificateListResponse,
   IssuedCertificateRow,
   JewelleryItem,
   Laboratory,
@@ -253,12 +254,12 @@ export function fetchCertificatePrintHistory(id: string): Promise<CertificatePri
 export function fetchIssuedCertificates(params?: {
   stage?: string;
   q?: string;
-}): Promise<IssuedCertificateRow[]> {
+}): Promise<IssuedCertificateListResponse> {
   const search = new URLSearchParams();
   if (params?.stage) search.set("stage", params.stage);
   if (params?.q) search.set("q", params.q);
   const qs = search.toString();
-  return authFetch<IssuedCertificateRow[]>(`/issued-certificates${qs ? `?${qs}` : ""}`);
+  return authFetch<IssuedCertificateListResponse>(`/issued-certificates${qs ? `?${qs}` : ""}`);
 }
 
 export function fetchIssuedCertificate(id: string): Promise<IssuedCertificateRow> {
