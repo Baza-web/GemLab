@@ -53,6 +53,13 @@ The seed script creates:
 Credentials are printed to the console after seeding — change them
 immediately outside of local development.
 
+## Production deployment
+
+See [`DEPLOY.md`](DEPLOY.md): a step-by-step guide for installing GEM LABS
+with `docker-compose.prod.yml` (next to the Baza ERP on a shared server, or
+on a server of its own), creating the first accounts, updating, rolling
+back, backups and restores.
+
 ## Documentation
 
 Start with `docs/architecture.md`, then `docs/roadmap.md` for phase
