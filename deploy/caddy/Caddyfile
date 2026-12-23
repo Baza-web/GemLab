@@ -1,0 +1,83 @@
+# GEM LABS - reverse proxy with automatic HTTPS, for a server of GemLab's own
+# (DEPLOY.md, appendix A). Started only with the "proxy" compose profile.
+# On a server shared with the Baza ERP this file is NOT used - the ERP's
+# nginx does the job with deploy/nginx/gemlab.ssl.conf.
+#
+# Caddy obtains and renews Let's Encrypt certificates for the three
+# hostnames by itself, and redirects http:// to https://.
+{
+	# "email <ACME_EMAIL>" when ACME_EMAIL is set in .env (Let's Encrypt
+	# sends expiry warnings there); nothing otherwise.
+	{$CADDY_EMAIL_DIRECTIVE}
+	# Empty in production. CI sets "local_certs" to exercise this file
+	# without a public DNS name.
+	{$CADDY_GLOBAL_OPTIONS}
+}
+
+(gemlab_common) {
+	encode zstd gzip
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=()"
+		-Server
+		-X-Powered-By
+	}
+	# Never let a client-supplied copy of this internal Next.js header
+	# through (CVE-2025-29927 class of bugs).
+	request_header -x-middleware-subrequest
+}
+
+# Public site: landing page + certificate verification.
+{$WEB_HOST} {
+	import gemlab_common
+	header X-Frame-Options "DENY"
+	request_body {
+		max_size 1MB
+	}
+	reverse_proxy gemlab-web:3000
+}
+
+# GemlabOS: staff only. Not for search engines.
+{$GEMLABOS_HOST} {
+	import gemlab_common
+	header X-Frame-Options "SAMEORIGIN"
+	header X-Robots-Tag "noindex, nofollow"
+	request_body {
+		max_size 1MB
+	}
+	reverse_proxy gemlab-os:3001
+}
+
+# API. Two things live on this hostname:
+#   /api/...        the NestJS API
+#   /<bucket>/...   signed, short-lived download links for photos/documents
+#                   (read-only: uploads always go through the API)
+{$API_HOST} {
+	import gemlab_common
+	header X-Frame-Options "DENY"
+	header X-Robots-Tag "noindex, nofollow"
+
+	@files {
+		path /{$STORAGE_BUCKET}/*
+		method GET HEAD
+	}
+	handle @files {
+		# An uploaded file must never run as a page of this origin.
+		header Content-Security-Policy "default-src 'none'; sandbox"
+		reverse_proxy gemlab-minio:9000
+	}
+
+	handle /api/* {
+		# The API accepts uploads up to 25 MB; allow for form overhead.
+		request_body {
+			max_size 30MB
+		}
+		reverse_proxy gemlab-api:4000
+	}
+
+	handle {
+		respond "Not found" 404
+	}
+}

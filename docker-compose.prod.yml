@@ -1,0 +1,324 @@
+# GEM LABS - production stack (see DEPLOY.md).
+#
+#   docker compose -f docker-compose.prod.yml up -d --build
+#
+# Configuration comes from the `.env` file in this folder (copy
+# `.env.production.example` to `.env`). There are no default passwords in
+# this file: a missing secret stops `docker compose` with the message after
+# `:?` instead of starting something insecure.
+#
+# What is reachable from where
+#   - Nothing here publishes a port to the internet, except the optional
+#     `proxy` service (profile "proxy", own-server installs only).
+#   - On a server shared with the Baza ERP (the normal install) the ERP's
+#     nginx is the only door: it joins the `gemlab_edge` network and
+#     forwards the three hostnames to web / gemlabos / api.
+#   - postgres and redis sit on `gemlab_internal` only: no route in from the
+#     proxy, no route out to the internet.
+#   - minio is additionally on `gemlab_edge` for one reason: browsers
+#     download photos through short-lived signed URLs, which the proxy
+#     forwards (GET only, one bucket). Its console is switched off.
+#
+# Every name below is prefixed "gemlab" so nothing can collide with the ERP's
+# containers, volumes or networks on the same Docker host.
+name: gemlab
+
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "5"
+
+x-hardening: &hardening
+  security_opt:
+    - no-new-privileges:true
+
+services:
+  # --------------------------------------------------------------------------
+  # Data
+  # --------------------------------------------------------------------------
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    <<: *hardening
+    environment:
+      POSTGRES_USER: gemlab
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env (run ./scripts/generate-secrets.sh)}
+      POSTGRES_DB: gemlab
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    networks:
+      - internal
+    shm_size: 128m
+    mem_limit: ${POSTGRES_MEM_LIMIT:-512m}
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U gemlab -d gemlab"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 10s
+    logging: *default-logging
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    <<: *hardening
+    # The password is read from the environment inside the container, so it
+    # never appears in `docker inspect`'s command line or in `ps`.
+    command:
+      - sh
+      - -c
+      - exec redis-server --requirepass "$$REDIS_PASSWORD" --appendonly yes --maxmemory 96mb --maxmemory-policy noeviction
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?Set REDIS_PASSWORD in .env (run ./scripts/generate-secrets.sh)}
+      REDISCLI_AUTH: ${REDIS_PASSWORD:?Set REDIS_PASSWORD in .env (run ./scripts/generate-secrets.sh)}
+    volumes:
+      - redis_data:/data
+    networks:
+      - internal
+    mem_limit: ${REDIS_MEM_LIMIT:-160m}
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli ping | grep -q PONG"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    logging: *default-logging
+
+  minio:
+    # MinIO publishes images on quay.io only (Docker Hub's minio/minio is
+    # gone). Pinned: `latest` on a storage service is an unreviewed upgrade
+    # on every `pull`.
+    image: ${MINIO_IMAGE:-quay.io/minio/minio:RELEASE.2025-09-07T16-13-09Z}
+    restart: unless-stopped
+    <<: *hardening
+    command: server /data
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:?Set MINIO_ROOT_USER in .env}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:?Set MINIO_ROOT_PASSWORD in .env (run ./scripts/generate-secrets.sh)}
+      # No web console: nobody needs it, and it is one less login page.
+      MINIO_BROWSER: "off"
+      MINIO_UPDATE: "off"
+    volumes:
+      - minio_data:/data
+    networks:
+      internal: {}
+      edge:
+        aliases:
+          - gemlab-minio
+    mem_limit: ${MINIO_MEM_LIMIT:-512m}
+    healthcheck:
+      test: ["CMD", "mc", "ready", "local"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 5s
+    logging: *default-logging
+
+  # One-shot: creates the bucket (private - no anonymous access) and the
+  # API's own least-privilege storage user, then exits. Safe to re-run; it
+  # runs on every `up`. The API never holds MinIO's root credentials.
+  minio-init:
+    image: ${MINIO_MC_IMAGE:-quay.io/minio/mc:RELEASE.2025-08-13T08-35-41Z}
+    restart: "no"
+    <<: *hardening
+    depends_on:
+      minio:
+        condition: service_healthy
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:?Set MINIO_ROOT_USER in .env}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:?Set MINIO_ROOT_PASSWORD in .env (run ./scripts/generate-secrets.sh)}
+      STORAGE_BUCKET: ${STORAGE_BUCKET:-gemlab-files}
+      STORAGE_ACCESS_KEY_ID: ${STORAGE_ACCESS_KEY_ID:?Set STORAGE_ACCESS_KEY_ID in .env}
+      STORAGE_SECRET_ACCESS_KEY: ${STORAGE_SECRET_ACCESS_KEY:?Set STORAGE_SECRET_ACCESS_KEY in .env (run ./scripts/generate-secrets.sh)}
+    volumes:
+      - ./deploy/minio/init.sh:/init.sh:ro
+    entrypoint: ["/bin/sh", "/init.sh"]
+    networks:
+      - internal
+    logging: *default-logging
+
+  # --------------------------------------------------------------------------
+  # Applications
+  # --------------------------------------------------------------------------
+  api:
+    image: gemlab-api:${GEMLAB_IMAGE_TAG:-latest}
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile
+    restart: unless-stopped
+    <<: *hardening
+    cap_drop:
+      - ALL
+    # Reaps the processes headless Chromium leaves behind, forwards signals.
+    init: true
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      minio-init:
+        condition: service_completed_successfully
+    environment:
+      NODE_ENV: production
+      PORT: "4000"
+      DATABASE_URL: postgresql://gemlab:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env (run ./scripts/generate-secrets.sh)}@postgres:5432/gemlab?schema=public
+      REDIS_URL: redis://:${REDIS_PASSWORD:?Set REDIS_PASSWORD in .env (run ./scripts/generate-secrets.sh)}@redis:6379
+      JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET:?Set JWT_ACCESS_SECRET in .env (run ./scripts/generate-secrets.sh)}
+      JWT_REFRESH_SECRET: ${JWT_REFRESH_SECRET:?Set JWT_REFRESH_SECRET in .env (run ./scripts/generate-secrets.sh)}
+      JWT_PLATFORM_ACCESS_SECRET: ${JWT_PLATFORM_ACCESS_SECRET:?Set JWT_PLATFORM_ACCESS_SECRET in .env (run ./scripts/generate-secrets.sh)}
+      JWT_PLATFORM_REFRESH_SECRET: ${JWT_PLATFORM_REFRESH_SECRET:?Set JWT_PLATFORM_REFRESH_SECRET in .env (run ./scripts/generate-secrets.sh)}
+      JWT_ACCESS_TTL: ${JWT_ACCESS_TTL:-15m}
+      JWT_REFRESH_TTL: ${JWT_REFRESH_TTL:-30d}
+      # Object storage: the API talks to MinIO on the private network, and
+      # signs download links for the public address the proxy exposes.
+      STORAGE_ENDPOINT: http://minio:9000
+      STORAGE_PUBLIC_ENDPOINT: https://${API_HOST:?Set API_HOST in .env}
+      STORAGE_REGION: us-east-1
+      STORAGE_BUCKET: ${STORAGE_BUCKET:-gemlab-files}
+      STORAGE_ACCESS_KEY_ID: ${STORAGE_ACCESS_KEY_ID:?Set STORAGE_ACCESS_KEY_ID in .env}
+      STORAGE_SECRET_ACCESS_KEY: ${STORAGE_SECRET_ACCESS_KEY:?Set STORAGE_SECRET_ACCESS_KEY in .env (run ./scripts/generate-secrets.sh)}
+      # Exact browser origins only. http://gemlabos:3001 is the staff app's
+      # address *inside* Docker, used when this container's own headless
+      # Chromium renders a certificate for the Drive backup.
+      CORS_ORIGIN: https://${WEB_HOST:?Set WEB_HOST in .env},https://${GEMLABOS_HOST:?Set GEMLABOS_HOST in .env},http://gemlabos:3001
+      PUBLIC_VERIFICATION_BASE_URL: https://${WEB_HOST:?Set WEB_HOST in .env}/verify
+      # Only ever reached through a proxy on a private Docker network, so
+      # private-range peers may be believed about the visitor's address.
+      TRUST_PROXY: loopback, linklocal, uniquelocal
+      # Google Drive certificate backup (optional - docs/drive-backup.md).
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
+      GOOGLE_DRIVE_REDIRECT_URI: ${GOOGLE_DRIVE_REDIRECT_URI:-}
+      DRIVE_TOKEN_ENCRYPTION_KEY: ${DRIVE_TOKEN_ENCRYPTION_KEY:-}
+      GEMLABOS_BASE_URL: https://${GEMLABOS_HOST:?Set GEMLABOS_HOST in .env}
+      CHROMIUM_PATH: /usr/bin/chromium
+      RENDER_BASE_URL: http://gemlabos:3001
+    networks:
+      internal: {}
+      edge:
+        aliases:
+          - gemlab-api
+    # Chromium uses /dev/shm heavily; Docker's 64 MB default crashes tabs.
+    shm_size: 256m
+    mem_limit: ${API_MEM_LIMIT:-1g}
+    pids_limit: 512
+    logging: *default-logging
+
+  gemlabos:
+    image: gemlab-gemlabos:${GEMLAB_IMAGE_TAG:-latest}
+    build:
+      context: .
+      dockerfile: apps/gemlabos/Dockerfile
+      args:
+        NEXT_PUBLIC_GEMLABOS_API_BASE_URL: https://${API_HOST:?Set API_HOST in .env}/api/v1
+        NEXT_PUBLIC_SITE_URL: https://${WEB_HOST:?Set WEB_HOST in .env}
+    restart: unless-stopped
+    <<: *hardening
+    cap_drop:
+      - ALL
+    depends_on:
+      api:
+        condition: service_healthy
+    networks:
+      edge:
+        aliases:
+          - gemlab-os
+    mem_limit: ${GEMLABOS_MEM_LIMIT:-384m}
+    logging: *default-logging
+
+  web:
+    image: gemlab-web:${GEMLAB_IMAGE_TAG:-latest}
+    build:
+      context: .
+      dockerfile: apps/web/Dockerfile
+      args:
+        NEXT_PUBLIC_API_BASE_URL: https://${API_HOST:?Set API_HOST in .env}/api/v1
+        NEXT_PUBLIC_SITE_URL: https://${WEB_HOST:?Set WEB_HOST in .env}
+    restart: unless-stopped
+    <<: *hardening
+    cap_drop:
+      - ALL
+    depends_on:
+      api:
+        condition: service_healthy
+    environment:
+      # Verification pages are rendered on this server: ask the API directly
+      # over the private network (read at run time, not baked into the image).
+      API_INTERNAL_BASE_URL: http://gemlab-api:4000/api/v1
+    networks:
+      edge:
+        aliases:
+          - gemlab-web
+    mem_limit: ${WEB_MEM_LIMIT:-384m}
+    logging: *default-logging
+
+  # --------------------------------------------------------------------------
+  # Own-server installs only (DEPLOY.md, appendix): a reverse proxy with
+  # automatic HTTPS. Started only with `--profile proxy` / COMPOSE_PROFILES=proxy.
+  # On a server shared with the Baza ERP leave it off - the ERP's nginx
+  # already owns ports 80/443 and does this job (deploy/nginx/).
+  # --------------------------------------------------------------------------
+  proxy:
+    image: caddy:2.8-alpine
+    profiles: ["proxy"]
+    restart: unless-stopped
+    <<: *hardening
+    cap_drop:
+      - ALL
+    cap_add:
+      - NET_BIND_SERVICE
+    depends_on:
+      - api
+      - web
+      - gemlabos
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    environment:
+      WEB_HOST: ${WEB_HOST:?Set WEB_HOST in .env}
+      GEMLABOS_HOST: ${GEMLABOS_HOST:?Set GEMLABOS_HOST in .env}
+      API_HOST: ${API_HOST:?Set API_HOST in .env}
+      STORAGE_BUCKET: ${STORAGE_BUCKET:-gemlab-files}
+      CADDY_EMAIL_DIRECTIVE: ${ACME_EMAIL:+email ${ACME_EMAIL}}
+      CADDY_GLOBAL_OPTIONS: ${CADDY_GLOBAL_OPTIONS:-}
+    volumes:
+      - ./deploy/caddy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    networks:
+      edge:
+        # Containers that call a public hostname (the API's Chromium loading
+        # the staff app) reach the proxy directly instead of leaving the
+        # server and coming back in.
+        aliases:
+          - ${WEB_HOST:?Set WEB_HOST in .env}
+          - ${GEMLABOS_HOST:?Set GEMLABOS_HOST in .env}
+          - ${API_HOST:?Set API_HOST in .env}
+    mem_limit: 128m
+    logging: *default-logging
+
+networks:
+  # Private: no published ports and, being `internal`, no route to the
+  # internet either.
+  internal:
+    name: gemlab_internal
+    internal: true
+  # The one network a reverse proxy joins. Created once by hand
+  # (`docker network create gemlab_edge`, DEPLOY.md step 3) so that both
+  # this stack and the ERP's nginx can attach to it, whichever starts first.
+  edge:
+    name: gemlab_edge
+    external: true
+
+volumes:
+  postgres_data:
+    name: gemlab_postgres_data
+  redis_data:
+    name: gemlab_redis_data
+  minio_data:
+    name: gemlab_minio_data
+  caddy_data:
+    name: gemlab_caddy_data
+  caddy_config:
+    name: gemlab_caddy_config
