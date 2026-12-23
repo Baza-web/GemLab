@@ -148,6 +148,16 @@ jobs:
       - name: Start the ERP stand-in (nginx 1.27 on 80/443 + certbot, as the ERP runs them)
         run: |
           set -euo pipefail
+          # Some runner images come with a web server already listening: show it and stop it.
+          for port in 80 443; do
+            if sudo ss -Hltnp "sport = :$port" | grep -q .; then
+              echo "port $port is already in use on this runner:"; sudo ss -Hltnp "sport = :$port"
+              sudo systemctl stop apache2 nginx caddy haproxy 2>/dev/null || true
+              sudo fuser -k -n tcp "$port" 2>/dev/null || true
+              sleep 2
+            fi
+            if sudo ss -Hltnp "sport = :$port" | grep -q .; then echo "::error::port $port is still in use on the runner"; exit 1; fi
+          done
           mkdir -p "$ERP_DIR" "$RUNNER_TEMP/erp-cert"
           cp -r deploy/ci/erp-standin/. "$ERP_DIR/"
           mkdir -p "$ERP_DIR/nginx/conf.d" && mv "$ERP_DIR/nginx/app.conf" "$ERP_DIR/nginx/conf.d/app.conf"
