@@ -29,6 +29,28 @@ Phase 4/5. For the first shipped slice, the Owner chose a smaller MVP:
   serves its data as JSON to the operations app and the public verification
   page. Rendering a signed, archived PDF is deferred to when the full
   pipeline below is built — issuance and verification do not depend on it.
+  A browser-rendered, browser-printed **Preview** (GemlabOS, works on a
+  DRAFT certificate too) fills this gap in the meantime: it reuses the
+  certificate's own `data` JSON and the subject's photos to render one of
+  the fixed layouts below and prints via the browser's own print dialog.
+  There is no server-side rendering, no stored/archived PDF file, and no
+  `CertificateTemplate`/`CertificateTemplateVersion` row behind it — those
+  stay target design, not built yet (see "Full target pipeline" below). A
+  DRAFT certificate's preview shows a watermarked placeholder QR that does
+  not and cannot resolve on the public verify endpoint, never a real
+  `QrIdentifier` before issuance (docs/qr-verification.md's hard rule #1).
+  For `GEMSTONE_IDENTIFICATION` specifically, Preview offers a choice
+  between the two original GRL layouts — **Sapphire Report** and
+  **Advanced Report** — both reading the exact same stored `data`, differing
+  only in which fields are shown; every other certificate type has exactly
+  one fixed preview layout. These layouts were designed fresh for this
+  slice (formal bordered frame, EB Garamond/Lato typography, laboratory
+  logo + accent color, a shared Terms & Limitations section on both
+  Gemstone Identification layouts) — they are **not** a pixel-faithful
+  recreation of GRL's real physical certificates, since no reference
+  artwork (photo/scan/PDF) was available at build time. If real reference
+  images are provided later, these layouts can be redone to match them
+  exactly.
 - **No ApprovalModule workflow yet.** A certificate goes straight from
   `DRAFT` to `ISSUED` by the user with `certificate:issue` permission. The
   separation-of-duties / independent-review workflow (§27) is deferred to

@@ -66,6 +66,7 @@ describe("Certificate module (e2e)", () => {
       "certificate:read",
       "certificate:create",
       "certificate:issue",
+      "gemstone:create",
     ]);
     const readOnlyRoleId = await grantRole(laboratory.id, "TEST_READ_ONLY", ["certificate:read"]);
 
@@ -349,6 +350,100 @@ describe("Certificate module (e2e)", () => {
 
     it("rejects an unauthenticated verification-events request", async () => {
       const res = await request(app.getHttpServer()).get(`/api/v1/certificates/${draftId}/verification-events`);
+      expect(res.status).toBe(401);
+    });
+  });
+
+  /**
+   * GemlabOS certificate "Preview" screen — works for a DRAFT certificate
+   * (no QrIdentifier exists yet, per docs/qr-verification.md's hard rule)
+   * as well as an ISSUED one, and surfaces the subject's photos with a
+   * fresh signed URL, never the raw storageKey.
+   */
+  describe("preview (certificate preview screen)", () => {
+    let gemstonePreviewDraftId: string;
+    let photoDocumentId: string;
+
+    it("creates a fresh DRAFT gemstone certificate with an attached photo", async () => {
+      const draft = await request(app.getHttpServer())
+        .post("/api/v1/certificates")
+        .set("Authorization", `Bearer ${tokenA}`)
+        .send({ type: "GEMSTONE_IDENTIFICATION", gemstoneId: gemstoneAId, data: { species: "Sapphire" } });
+      expect(draft.status).toBe(201);
+      gemstonePreviewDraftId = draft.body.id;
+
+      const document = await prisma.document.create({
+        data: {
+          laboratoryId: labAId,
+          category: "PHOTO",
+          storageKey: `fixtures/${runId}-preview-photo.jpg`,
+          originalFilename: "preview.jpg",
+          contentType: "image/jpeg",
+          sizeBytes: 2048,
+        },
+      });
+      photoDocumentId = document.id;
+
+      const attach = await request(app.getHttpServer())
+        .post(`/api/v1/gemstones/${gemstoneAId}/photos`)
+        .set("Authorization", `Bearer ${tokenA}`)
+        .send({ documentId: document.id });
+      expect(attach.status).toBe(201);
+    });
+
+    it("previews a DRAFT certificate: no qrIdentifier yet, photo carries a signed URL, never a raw storageKey", async () => {
+      const res = await request(app.getHttpServer())
+        .get(`/api/v1/certificates/${gemstonePreviewDraftId}/preview`)
+        .set("Authorization", `Bearer ${tokenA}`);
+      expect(res.status).toBe(200);
+      expect(res.body.certificate.id).toBe(gemstonePreviewDraftId);
+      expect(res.body.certificate.status).toBe("DRAFT");
+      expect(res.body.certificate.qrIdentifier).toBeNull();
+      expect(res.body.subject.kind).toBe("GEMSTONE");
+      expect(res.body.subject.number).toContain("FIX-G-");
+      expect(res.body.subject.photos).toHaveLength(1);
+      expect(res.body.subject.photos[0].id).toBe(photoDocumentId);
+      expect(res.body.subject.photos[0].url).toEqual(expect.stringContaining("http"));
+      expect(res.body.subject.photos[0].storageKey).toBeUndefined();
+    });
+
+    it("previews an ISSUED certificate with its real qrIdentifier present", async () => {
+      const res = await request(app.getHttpServer())
+        .get(`/api/v1/certificates/${draftId}/preview`)
+        .set("Authorization", `Bearer ${tokenA}`);
+      expect(res.status).toBe(200);
+      expect(res.body.certificate.status).toBe("ISSUED");
+      expect(res.body.certificate.qrIdentifier.qrCode).toBe(issuedQrCode);
+    });
+
+    it("previews a certificate linked to a jewellery item with no photos", async () => {
+      const jewelleryDraft = await request(app.getHttpServer())
+        .post("/api/v1/certificates")
+        .set("Authorization", `Bearer ${tokenA}`)
+        .send({
+          type: "JEWELLERY_APPRAISAL",
+          jewelleryItemId: jewelleryAId,
+          data: { metalType: "18K Yellow Gold", grossWeightGrams: 5.2 },
+        });
+      expect(jewelleryDraft.status).toBe(201);
+
+      const res = await request(app.getHttpServer())
+        .get(`/api/v1/certificates/${jewelleryDraft.body.id}/preview`)
+        .set("Authorization", `Bearer ${tokenA}`);
+      expect(res.status).toBe(200);
+      expect(res.body.subject.kind).toBe("JEWELLERY");
+      expect(res.body.subject.photos).toEqual([]);
+    });
+
+    it("returns 404 (not 403) when Lab B requests Lab A's preview", async () => {
+      const res = await request(app.getHttpServer())
+        .get(`/api/v1/certificates/${gemstonePreviewDraftId}/preview`)
+        .set("Authorization", `Bearer ${tokenB}`);
+      expect(res.status).toBe(404);
+    });
+
+    it("rejects an unauthenticated preview request", async () => {
+      const res = await request(app.getHttpServer()).get(`/api/v1/certificates/${gemstonePreviewDraftId}/preview`);
       expect(res.status).toBe(401);
     });
   });

@@ -5,6 +5,7 @@ import { Certificate, CertificateStatus, Prisma } from "@prisma/client";
 import { PrismaService } from "../prisma/prisma.service";
 import { GemstoneService } from "../gemstone/gemstone.service";
 import { JewelleryService } from "../jewellery/jewellery.service";
+import { DocumentService } from "../document/document.service";
 import { CERTIFICATE_DATA_DTO_BY_TYPE } from "./certificate-data-dto-map";
 import { CreateCertificateDto } from "./dto/create-certificate.dto";
 import { generateQrToken } from "./qr-token";
@@ -25,6 +26,7 @@ export class CertificateService {
     private readonly prisma: PrismaService,
     private readonly gemstoneService: GemstoneService,
     private readonly jewelleryService: JewelleryService,
+    private readonly documentService: DocumentService,
   ) {}
 
   async createDraft(laboratoryId: string, createdByUserId: string, dto: CreateCertificateDto) {
@@ -133,6 +135,65 @@ export class CertificateService {
       grouped
         .filter((row): row is typeof row & { certificateId: string } => row.certificateId !== null)
         .map((row) => [row.certificateId, row._count._all]),
+    );
+  }
+
+  /**
+   * Backs the GemlabOS certificate "Preview" screen: the certificate
+   * itself plus its subject's identifying number and photos, each with a
+   * fresh signed download URL (never a raw storage key — same convention
+   * as every other Document read in this codebase). Works for a DRAFT
+   * certificate too — a certificate can be previewed before issuance;
+   * it simply has no `qrIdentifier` yet, and the frontend renders a
+   * watermarked placeholder QR for that case rather than this endpoint
+   * fabricating one (docs/qr-verification.md's hard rule: a QrIdentifier
+   * is created only at the ISSUED transition, never earlier, not even for
+   * display purposes).
+   */
+  async getPreview(laboratoryId: string, id: string) {
+    const certificate = await this.findOneOrThrow(laboratoryId, id);
+
+    let subject: {
+      kind: "GEMSTONE" | "JEWELLERY";
+      number: string;
+      label: string;
+      photos: { id: string; url: string; originalFilename: string }[];
+    } | null = null;
+
+    if (certificate.gemstoneId) {
+      const gemstone = await this.gemstoneService.findOneOrThrow(laboratoryId, certificate.gemstoneId);
+      subject = {
+        kind: "GEMSTONE",
+        number: gemstone.gemstoneNumber,
+        label: [gemstone.variety, gemstone.species].filter(Boolean).join(" ") || gemstone.species,
+        photos: await this.signPhotos(laboratoryId, gemstone.photos),
+      };
+    } else if (certificate.jewelleryItemId) {
+      const item = await this.jewelleryService.findOneOrThrow(laboratoryId, certificate.jewelleryItemId);
+      subject = {
+        kind: "JEWELLERY",
+        number: item.jewelleryNumber,
+        label: item.description,
+        photos: await this.signPhotos(laboratoryId, item.photos),
+      };
+    }
+
+    return { certificate, subject };
+  }
+
+  /** Fresh signed URL per photo (docs/security-plan.md — never a raw
+   * storage key, never a long-lived/public URL). Presigning is a local
+   * crypto computation (no network round trip), so doing it per-photo
+   * here is cheap even for several photos. */
+  private async signPhotos(
+    laboratoryId: string,
+    photos: { id: string; originalFilename: string }[],
+  ): Promise<{ id: string; url: string; originalFilename: string }[]> {
+    return Promise.all(
+      photos.map(async (photo) => {
+        const { url } = await this.documentService.getWithSignedUrl(laboratoryId, photo.id);
+        return { id: photo.id, url, originalFilename: photo.originalFilename };
+      }),
     );
   }
 

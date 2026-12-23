@@ -159,6 +159,49 @@ export interface CertificateVerificationStats {
   events: VerificationEventSummary[];
 }
 
+/** A `Gemstone`/`JewelleryItem` photo, carrying a fresh signed download
+ * URL (never a raw storage key) — see `fetchCertificatePreview`. */
+export interface CertificatePreviewPhoto {
+  id: string;
+  url: string;
+  originalFilename: string;
+}
+
+export interface CertificatePreviewSubject {
+  kind: "GEMSTONE" | "JEWELLERY";
+  number: string;
+  label: string;
+  photos: CertificatePreviewPhoto[];
+}
+
+/** Backs the certificate "Preview" screen — the certificate itself plus
+ * its subject's identifying number and photos. `subject` is `null` only
+ * if the certificate somehow has neither a gemstoneId nor a
+ * jewelleryItemId, which the create form never allows. */
+export interface CertificatePreviewResponse {
+  certificate: Certificate;
+  subject: CertificatePreviewSubject | null;
+}
+
+/** The two selectable printed layouts for a `GEMSTONE_IDENTIFICATION`
+ * certificate (GRL's original "Sapphire Report" / "Advanced Report"
+ * designs, same underlying data — docs/certificate-engine.md). Every
+ * other certificate type has exactly one fixed layout, so this choice
+ * never applies to them. */
+export type GemstoneReportLayout = "SAPPHIRE" | "ADVANCED";
+
+/** Fields unique to the Advanced Report layout — GRL Rating, appraisal,
+ * and the named signatory. Everything else in
+ * `CERTIFICATE_FIELDS_BY_TYPE.GEMSTONE_IDENTIFICATION` is shared by both
+ * the Sapphire Report and the Advanced Report layouts. */
+export const ADVANCED_REPORT_ONLY_FIELD_KEYS = new Set([
+  "grlRating",
+  "ratingLabel",
+  "appraisedValue",
+  "appraisedValueCurrency",
+  "authorizedBy",
+]);
+
 export function certificateBadgeClass(status: CertificateStatus): string {
   if (status === "ISSUED" || status === "AMENDED") return "gl-badge gl-badge-issued";
   if (status === "REVOKED" || status === "SUPERSEDED" || status === "CANCELLED") return "gl-badge gl-badge-revoked";

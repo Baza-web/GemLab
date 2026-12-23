@@ -1,5 +1,6 @@
 import type {
   Certificate,
+  CertificatePreviewResponse,
   CertificateType,
   CertificateVerificationStats,
   Customer,
@@ -177,4 +178,10 @@ export function fetchCertificate(id: string): Promise<Certificate> {
 /** Backs the "QR Management" per-certificate detail/analytics page. */
 export function fetchCertificateVerificationStats(id: string): Promise<CertificateVerificationStats> {
   return authFetch<CertificateVerificationStats>(`/certificates/${id}/verification-events`);
+}
+
+/** Backs the certificate "Preview" screen — works for a DRAFT certificate
+ * (before issuance) as well as an ISSUED one. */
+export function fetchCertificatePreview(id: string): Promise<CertificatePreviewResponse> {
+  return authFetch<CertificatePreviewResponse>(`/certificates/${id}/preview`);
 }

@@ -725,6 +725,104 @@ from the existing Certificates page.
       increment (no new submission/business-logic endpoints were in
       scope).
 
+## Status: Certificate Preview & Print (GemlabOS) (complete)
+
+A "Preview" screen for certificates: fill in the data (already-existing
+flow on the Issue Certificates page), click Preview, see it fully
+populated with real data, photos and QR, then Print. Per
+`docs/certificate-engine.md`'s MVP decision, this is a browser-rendered,
+browser-printed document — no server-side PDF rendering, no stored/
+archived file, no `CertificateTemplate` model, no template editor; those
+stay target design for Phase 4/5.
+
+### Done
+- [x] New `GET /api/v1/certificates/:id/preview` route
+      (`apps/api/src/certificate/certificate.controller.ts`), gated by the
+      existing `certificate:read` permission — no new permission invented.
+      Works for a DRAFT certificate as well as an ISSUED one. Returns the
+      certificate and its subject (gemstone or jewellery item)'s
+      identifying number and photos, each with a fresh signed download
+      URL — never a raw storage key (same convention as every other
+      `Document` read in this codebase). `CertificateModule` now imports
+      `DocumentModule` for this.
+- [x] `apps/gemlabos/src/app/dashboard/certificates/preview/[id]/page.tsx`
+      + `preview/CertificateDocument.tsx`: a formal, print-first document
+      layout — outer bordered frame, laboratory logo + name, EB Garamond
+      serif headings paired with Lato body text (a deliberately
+      non-web-app, "lab certificate register" typographic choice), a
+      two-column fields table driven by the same
+      `CERTIFICATE_FIELDS_BY_TYPE` map the create form already uses (so
+      Preview can never drift from what the form actually collects),
+      subject photos, full-size QR + signature block footer.
+  - **`GEMSTONE_IDENTIFICATION`** gets a layout toggle between GRL's two
+    original designs — **Sapphire Report** (the base field set) and
+    **Advanced Report** (the same base fields plus GRL Rating, rating
+    label, appraised value/currency and named signatory) — both reading
+    the exact same stored `data`, both ending in a shared **Terms &
+    Limitations** section. Owner clarified ("Those 2. And limitation
+    color comes for all 3.") that these 2 are the only selectable
+    layouts; Terms & Limitations is not a third selectable layout, it's a
+    shared closing section with consistent accent-color styling across
+    both.
+  - The other 4 certificate types each get exactly one fixed layout (no
+    layout toggle shown), consistent with `certificate-engine.md`'s
+    "fixed layout per certificate type, branding only" MVP decision.
+  - A DRAFT certificate (no `QrIdentifier` yet) renders a visibly
+    watermarked placeholder QR ("PREVIEW — NOT ISSUED" ribbon, encoding a
+    non-resolving sentinel value, never a real verify URL) rather than
+    fabricating or reusing a real QR early — docs/qr-verification.md's
+    hard rule #1 (a `QrIdentifier` is created only at the ISSUED
+    transition) is never bent for display purposes. Once issued, the same
+    screen shows the real QR and verify URL.
+  - "Print" triggers `window.print()`; new `@media print` rules in
+    `globals.css` (A4 portrait `@page`, paper-white background regardless
+    of the app's dark theme, app chrome hidden via the same
+    `[data-print-hide]` convention the QR Management print view uses).
+  - Not a pixel-faithful recreation of GRL's real physical certificates —
+    no reference artwork (photo/scan/PDF) was available at build time;
+    designed fresh instead, documented as such in
+    `docs/certificate-engine.md` so it isn't mistaken for a real recreation.
+- [x] A "Preview" link added to every certificate row (DRAFT and ISSUED
+      alike) on the existing Issue Certificates page, routing into the new
+      screen.
+
+### Test evidence
+- `apps/api/test/certificate.e2e-spec.ts`: 6 new tests (24/24 in this
+  file) — previews a fresh DRAFT certificate with a real attached photo
+  (signed URL present, `qrIdentifier` null, raw `storageKey` never
+  returned); previews an already-ISSUED certificate and confirms its real
+  `qrIdentifier` is present; previews a jewellery-linked certificate with
+  no photos; cross-tenant 404 (not 403); unauthenticated 401.
+- Full e2e suite (`apps/api/test/*.e2e-spec.ts`, real Postgres 16 + a real
+  S3-compatible store): **143/143 passing** (137 pre-existing + 6 new).
+  Unit suite: **5/5 passing**, unchanged.
+- `pnpm -r typecheck`, `pnpm -r lint`, `pnpm -r build` all clean across all
+  4 workspace packages. No schema change, so no migration was needed.
+- Live, end-to-end against the real seeded GRL tenant: uploaded a real
+  photo and attached it to a gemstone, drove the actual GemlabOS dev
+  server with Playwright — logged in as `owner@grl.lk`, confirmed the
+  Sapphire Report and Advanced Report previews of the same certificate
+  render identical base data with different layouts (including the photo
+  and a real QR/verify URl since that certificate was already issued),
+  confirmed a Diamond Grading preview uses its one fixed layout with no
+  layout toggle shown, and confirmed a still-DRAFT certificate's preview
+  shows the watermarked placeholder QR and "Not yet issued" rather than a
+  real QR. Screenshots saved under `.agent-screenshots/` (gitignored, not
+  committed): `preview-sapphire-report.png`, `preview-advanced-report.png`,
+  `preview-diamond-grading.png`, `preview-draft-watermark.png`.
+
+### Next up
+- [ ] The full target pipeline (headless-Chromium server-side PDF
+      rendering, `CertificateTemplate`/`CertificateTemplateVersion`,
+      visual field-mapping editor, BullMQ render job, signed/archived PDF
+      storage) remains Phase 4/5 — **explicitly deferred**, not built in
+      this slice, per `docs/certificate-engine.md`.
+- [ ] If the Owner provides real reference images of GRL's physical
+      certificates, the Sapphire Report / Advanced Report layouts should
+      be redone to match them pixel-faithfully, per the long-standing
+      intent in `docs/certificate-engine.md`'s "Original GRL designs are
+      the reference implementation" note.
+
 ## Environments
 
 | Environment | Status |

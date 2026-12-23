@@ -1,3 +1,9 @@
+/* Certificate document fonts (EB Garamond for formal headings, Lato for
+ * body/data — "Legal Professional" pairing: authoritative, trustworthy,
+ * matches a lab-certificate register rather than a web-app feel). Used
+ * only within .cert-doc; the rest of GemlabOS keeps its own UI fonts. */
+@import url("https://fonts.googleapis.com/css2?family=EB+Garamond:wght@400;500;600;700&family=Lato:wght@300;400;700&display=swap");
+
 :root {
   color-scheme: dark;
 
@@ -566,6 +572,38 @@ h3 {
   font-size: 0.8rem;
 }
 
+/* ---------- Tabs (certificate Preview layout picker) ---------- */
+
+.gl-tabs {
+  display: inline-flex;
+  background: var(--gl-surface-2);
+  border: 1px solid var(--gl-border);
+  border-radius: var(--gl-radius-sm);
+  padding: 0.2rem;
+  gap: 0.2rem;
+}
+
+.gl-tab {
+  background: transparent;
+  border: none;
+  color: var(--gl-fg-muted);
+  font-size: 0.8rem;
+  font-weight: 600;
+  padding: 0.45rem 0.85rem;
+  border-radius: calc(var(--gl-radius-sm) - 2px);
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+
+.gl-tab:hover {
+  color: var(--gl-fg);
+}
+
+.gl-tab.active {
+  background: linear-gradient(135deg, var(--gl-accent-strong), var(--gl-accent));
+  color: var(--gl-accent-contrast);
+}
+
 /* ---------- Badges / pills ---------- */
 
 .gl-badge {
@@ -884,5 +922,332 @@ tbody tr:last-child td {
   #qr-print-area .gl-card {
     border: none !important;
     box-shadow: none !important;
+  }
+}
+
+/* =====================================================================
+   Certificate document ("Preview" / print) — docs/certificate-engine.md's
+   MVP decision: one fixed, well-designed layout per certificate type,
+   branding only (laboratory logo + accent color), no template editor.
+   Deliberately its own light/paper-colored namespace, independent of the
+   dark gl-* app shell, since a printed lab certificate reads on paper —
+   not as a web-app panel — regardless of the app's own theme.
+   ===================================================================== */
+
+.cert-doc-screen-wrap {
+  background: #2a2a28;
+  padding: 2.5rem 1rem;
+  display: flex;
+  justify-content: center;
+}
+
+.cert-doc {
+  --cert-ink: #211d14;
+  --cert-muted: #6b6354;
+  --cert-paper: #fdfcf8;
+  --cert-accent: var(--gl-accent, #9c7a3c);
+  --cert-rule: #d8d0b8;
+
+  width: 210mm;
+  min-height: 297mm;
+  max-width: 100%;
+  background: var(--cert-paper);
+  color: var(--cert-ink);
+  font-family: "Lato", "Helvetica Neue", Arial, sans-serif;
+  box-shadow: 0 8px 40px rgba(0, 0, 0, 0.45);
+  padding: 14mm 16mm;
+  box-sizing: border-box;
+}
+
+.cert-doc * {
+  box-sizing: border-box;
+}
+
+.cert-doc-frame {
+  border: 1.5px solid var(--cert-accent);
+  padding: 10mm 12mm;
+  height: 100%;
+  position: relative;
+}
+
+.cert-doc-frame::before {
+  content: "";
+  position: absolute;
+  inset: 4px;
+  border: 1px solid var(--cert-rule);
+  pointer-events: none;
+}
+
+.cert-doc-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding-bottom: 0.85rem;
+  border-bottom: 2px solid var(--cert-accent);
+}
+
+.cert-doc-brand {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.cert-doc-logo {
+  width: 48px;
+  height: 48px;
+  object-fit: contain;
+}
+
+.cert-doc-labname {
+  font-family: "EB Garamond", Georgia, serif;
+  font-size: 1.35rem;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+}
+
+.cert-doc-labsub {
+  font-size: 0.72rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--cert-muted);
+}
+
+.cert-doc-badge {
+  font-family: "Lato", sans-serif;
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  padding: 0.3rem 0.7rem;
+  border: 1px solid var(--cert-accent);
+  color: var(--cert-accent);
+  border-radius: 999px;
+  white-space: nowrap;
+}
+
+.cert-doc-badge-draft {
+  color: #9a6b1f;
+  border-color: #9a6b1f;
+}
+
+.cert-doc-badge-revoked {
+  color: #a4302f;
+  border-color: #a4302f;
+}
+
+.cert-doc-title-block {
+  text-align: center;
+  margin: 1.4rem 0 1.1rem;
+}
+
+.cert-doc-title {
+  font-family: "EB Garamond", Georgia, serif;
+  font-size: 1.7rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  margin: 0;
+}
+
+.cert-doc-title-sub {
+  font-size: 0.78rem;
+  color: var(--cert-muted);
+  letter-spacing: 0.03em;
+  margin-top: 0.25rem;
+}
+
+.cert-doc-meta-row {
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  font-size: 0.8rem;
+  padding: 0.6rem 0;
+  margin-bottom: 0.9rem;
+  border-top: 1px solid var(--cert-rule);
+  border-bottom: 1px solid var(--cert-rule);
+}
+
+.cert-doc-meta-item .cert-doc-label {
+  display: block;
+}
+
+.cert-doc-meta-item .cert-doc-value {
+  font-weight: 700;
+}
+
+.cert-doc-label {
+  font-size: 0.66rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--cert-muted);
+}
+
+.cert-doc-section-title {
+  font-family: "EB Garamond", Georgia, serif;
+  font-size: 1rem;
+  font-weight: 600;
+  color: var(--cert-accent);
+  border-bottom: 1px solid var(--cert-accent);
+  padding-bottom: 0.3rem;
+  margin: 1.1rem 0 0.6rem;
+}
+
+.cert-doc-fields {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.86rem;
+}
+
+.cert-doc-fields td {
+  padding: 0.38rem 0.5rem;
+  border-bottom: 1px solid var(--cert-rule);
+  vertical-align: top;
+}
+
+.cert-doc-fields td:first-child {
+  width: 38%;
+  color: var(--cert-muted);
+  font-size: 0.72rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.cert-doc-fields td:last-child {
+  font-weight: 600;
+}
+
+.cert-doc-photos {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(26mm, 1fr));
+  gap: 0.6rem;
+  margin: 0.6rem 0 0.2rem;
+}
+
+.cert-doc-photo {
+  border: 1px solid var(--cert-rule);
+  padding: 2px;
+  background: #fff;
+}
+
+.cert-doc-photo img {
+  width: 100%;
+  height: 26mm;
+  object-fit: cover;
+  display: block;
+}
+
+.cert-doc-terms {
+  margin-top: 1.1rem;
+  padding: 0.75rem 0.9rem;
+  border: 1px solid var(--cert-rule);
+  background: rgba(0, 0, 0, 0.015);
+  font-size: 0.68rem;
+  line-height: 1.55;
+  color: var(--cert-muted);
+}
+
+.cert-doc-terms p {
+  margin: 0 0 0.5rem;
+}
+
+.cert-doc-terms p:last-child {
+  margin-bottom: 0;
+}
+
+.cert-doc-footer {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  gap: 1rem;
+  margin-top: 1.3rem;
+  padding-top: 0.9rem;
+  border-top: 1px solid var(--cert-rule);
+}
+
+.cert-doc-qr-block {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.35rem;
+}
+
+.cert-doc-qr-wrap {
+  position: relative;
+  border: 1px solid var(--cert-rule);
+  padding: 4px;
+  background: #fff;
+  width: 92px;
+  height: 92px;
+}
+
+.cert-doc-qr-watermark {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+}
+
+.cert-doc-qr-watermark span {
+  transform: rotate(-28deg);
+  font-family: "Lato", sans-serif;
+  font-weight: 700;
+  font-size: 0.62rem;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  color: #a4302f;
+  background: rgba(255, 255, 255, 0.78);
+  padding: 1px 5px;
+  border: 1px solid #a4302f;
+  white-space: nowrap;
+}
+
+.cert-doc-verify-url {
+  font-size: 0.6rem;
+  color: var(--cert-muted);
+  word-break: break-all;
+  max-width: 140px;
+}
+
+.cert-doc-signature {
+  text-align: right;
+}
+
+.cert-doc-signature-line {
+  width: 46mm;
+  border-bottom: 1px solid var(--cert-ink);
+  margin-bottom: 0.3rem;
+  height: 1.6rem;
+}
+
+.cert-doc-signature-name {
+  font-weight: 700;
+  font-size: 0.82rem;
+}
+
+.cert-doc-signature-role {
+  font-size: 0.68rem;
+  color: var(--cert-muted);
+}
+
+@media print {
+  .cert-doc-screen-wrap {
+    background: #fff !important;
+    padding: 0 !important;
+    display: block !important;
+  }
+
+  .cert-doc {
+    box-shadow: none !important;
+    width: auto;
+    min-height: 0;
+  }
+
+  @page {
+    size: A4 portrait;
+    margin: 10mm;
   }
 }

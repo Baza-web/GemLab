@@ -40,6 +40,15 @@ export class CertificateController {
     return this.certificateService.getVerificationStats(user.laboratoryId, id);
   }
 
+  /** Backs the GemlabOS certificate "Preview" screen — same
+   * `certificate:read` permission as every other read route here. Works
+   * for a DRAFT certificate too (see CertificateService.getPreview). */
+  @Get(":id/preview")
+  @RequirePermission("certificate:read")
+  preview(@CurrentUser() user: TenantJwtPayload, @Param("id") id: string) {
+    return this.certificateService.getPreview(user.laboratoryId, id);
+  }
+
   @Post(":id/issue")
   @RequirePermission("certificate:issue")
   issue(@CurrentUser() user: TenantJwtPayload, @Param("id") id: string) {

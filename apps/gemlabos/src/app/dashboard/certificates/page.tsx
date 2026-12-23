@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { Check, CircleCheck, Clock, Copy, FileCheck2, FileX2, QrCode as QrCodeIcon, Stamp } from "lucide-react";
+import { Check, CircleCheck, Clock, Copy, Eye, FileCheck2, FileX2, QrCode as QrCodeIcon, Stamp } from "lucide-react";
 import {
   ApiError,
   createCertificateDraft,
@@ -264,15 +264,24 @@ export default function CertificatesPage() {
                         {c.certificateNumber ?? "Not yet issued"}
                       </p>
 
-                      {c.status === "DRAFT" && (
-                        <button
-                          className="gl-button gl-button-sm"
-                          onClick={() => handleIssue(c.id)}
-                          disabled={issuingId === c.id}
+                      <div style={{ display: "flex", gap: "0.5rem", flexWrap: "wrap", marginBottom: "0.4rem" }}>
+                        {c.status === "DRAFT" && (
+                          <button
+                            className="gl-button gl-button-sm"
+                            onClick={() => handleIssue(c.id)}
+                            disabled={issuingId === c.id}
+                          >
+                            {issuingId === c.id ? "Issuing…" : "Issue certificate"}
+                          </button>
+                        )}
+                        <Link
+                          href={`/dashboard/certificates/preview/${c.id}`}
+                          className="gl-button-secondary gl-button-sm"
                         >
-                          {issuingId === c.id ? "Issuing…" : "Issue certificate"}
-                        </button>
-                      )}
+                          <Eye />
+                          Preview
+                        </Link>
+                      </div>
 
                       {verifyUrl && (
                         <div style={{ marginTop: "0.6rem" }}>
