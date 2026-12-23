@@ -136,6 +136,7 @@ model Laboratory {
   gemstones          Gemstone[]
   jewelleryItems     JewelleryItem[]
   certificates       Certificate[]
+  partnerSubmissions PartnerSubmission[]
   testingMethods     TestingMethod[]
   examinations       Examination[]
   partnerCredentials PartnerCredential[]
@@ -327,6 +328,10 @@ model Sample {
   custodyEvents  ChainOfCustodyEvent[]
   gemstones      Gemstone[]
   jewelleryItems JewelleryItem[]
+
+  // Set when this sample was registered from (or linked to) a partner
+  // certification request — see PartnerSubmission.
+  partnerSubmission PartnerSubmission?
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -796,10 +801,92 @@ model PartnerCredential {
 
   lastUsedAt DateTime? // best-effort, fire-and-forget updated on each authenticated request
 
+  submissions PartnerSubmission[]
+
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
   @@index([laboratoryId])
   @@index([keyPrefix])
   @@map("partner_credentials")
+}
+
+// ---------------------------------------------------------------------------
+// Partner API v1 — certification requests ("submissions") sent by a partner
+// (docs/partner-api.md). Tenant-scoped exactly like every other tenant
+// table: a required, indexed `laboratoryId`; a partner key only ever sees
+// its own laboratory's rows and another laboratory's row is
+// indistinguishable from a missing one (404).
+// ---------------------------------------------------------------------------
+
+/// REQUESTED → RECEIVED → CERTIFIED is the normal path. REJECTED (by the
+/// laboratory, reason required) and CANCELLED (by the partner, only while
+/// REQUESTED) are the other two end states. Transitions are enforced in
+/// PartnerSubmissionService with conditional writes — an illegal one is a
+/// 409, never a silent overwrite.
+enum PartnerSubmissionStatus {
+  REQUESTED
+  RECEIVED
+  CERTIFIED
+  REJECTED
+  CANCELLED
+}
+
+enum PartnerSubmissionItemKind {
+  GEMSTONE
+  JEWELLERY
+}
+
+/// A partner's request to have an item certified. The physical item still
+/// has to reach the laboratory; staff accept the request when it arrives,
+/// which registers (or links) a Sample through the normal intake service.
+/// `declared` holds the partner's own claims about the item (species,
+/// weight, ...) — never laboratory findings; it only pre-fills the intake
+/// form for staff to confirm.
+///
+/// "At most one open request per (laboratory, externalReference)" is
+/// enforced by the database, not just the service: the partial unique
+/// index `partner_submissions_open_external_reference_key` (status IN
+/// REQUESTED/RECEIVED) is created by hand in the migration SQL because
+/// Prisma's schema language cannot express a partial index.
+model PartnerSubmission {
+  id           String     @id @default(cuid())
+  laboratoryId String
+  laboratory   Laboratory @relation(fields: [laboratoryId], references: [id], onDelete: Cascade)
+
+  // The credential that sent the request. Credentials are only ever
+  // soft-revoked, so the only thing that removes one is removing its whole
+  // laboratory — which removes these rows too.
+  partnerCredentialId String
+  partnerCredential   PartnerCredential @relation(fields: [partnerCredentialId], references: [id], onDelete: Cascade)
+
+  externalReference        String // the partner's own reference, e.g. an ERP inventory number
+  itemKind                 PartnerSubmissionItemKind
+  requestedCertificateType CertificateType
+  description              String
+  declared                 Json                      @default("{}")
+  notes                    String?
+
+  status          PartnerSubmissionStatus @default(REQUESTED)
+  rejectionReason String?
+
+  // Set at RECEIVED. One sample backs at most one request.
+  sampleId String? @unique
+  sample   Sample? @relation(fields: [sampleId], references: [id], onDelete: SetNull)
+
+  // Last partner-visible certificate state seen for this request's sample:
+  // [["GRL-2026-000005","ISSUED"], ...] in issue order. When it differs
+  // from the live state the row is rewritten, which moves `updatedAt` so
+  // the change shows up in the partner's `updatedSince` poll (a new
+  // certificate, a revocation, ...). See PartnerSubmissionService.
+  certificateSnapshot Json @default("[]")
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([laboratoryId, updatedAt, id]) // partner `updatedSince` listing + cursor
+  @@index([laboratoryId, status, createdAt]) // staff "Partner requests" list by status
+  @@index([laboratoryId, externalReference])
+  @@index([partnerCredentialId])
+  @@map("partner_submissions")
 }
