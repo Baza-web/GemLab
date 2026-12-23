@@ -186,7 +186,12 @@ export class CertificateService {
   async findOneOrThrow(laboratoryId: string, id: string) {
     const certificate = await this.prisma.certificate.findFirst({
       where: { id, laboratoryId },
-      include: { qrIdentifier: true },
+      include: {
+        qrIdentifier: true,
+        // Only the name — "who issued it" for the Find & Reprint result
+        // view, never anything else about the staff account.
+        issuedByUser: { select: { id: true, fullName: true } },
+      },
     });
     if (!certificate) {
       throw new NotFoundException("Certificate not found");

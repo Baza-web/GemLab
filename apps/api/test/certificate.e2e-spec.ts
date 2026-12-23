@@ -584,6 +584,14 @@ describe("Certificate module (e2e)", () => {
       expect(res.status).toBe(401);
     });
 
+    it("names who issued it (findOneOrThrow includes issuedByUser)", async () => {
+      const res = await request(app.getHttpServer())
+        .get(`/api/v1/certificates/${searchCertId}`)
+        .set("Authorization", `Bearer ${tokenA}`);
+      expect(res.status).toBe(200);
+      expect(res.body.issuedByUser.fullName).toBeTruthy();
+    });
+
     it("includes a subjectSummary built from the linked gemstone", async () => {
       const res = await request(app.getHttpServer())
         .get("/api/v1/certificates/search")

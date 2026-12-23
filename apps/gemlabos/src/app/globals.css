@@ -130,6 +130,59 @@ h3 {
   height: 100vh;
 }
 
+/* ---------- Responsive nav (phone/narrow tablet) ----------
+   Below this width the sidebar used to stay permanently docked at its
+   full 248px, which (combined with .gl-main's own padding) left almost
+   no room for actual page content on a phone. It now sits off-canvas as
+   a slide-in drawer, toggled by .gl-sidebar-toggle in the topbar, with a
+   tap-to-close backdrop. Desktop/tablet behaviour (sticky, always-visible
+   sidebar) is unchanged above this breakpoint. */
+.gl-sidebar-toggle {
+  display: none;
+}
+
+.gl-sidebar-backdrop {
+  display: none;
+}
+
+@media (max-width: 860px) {
+  .gl-sidebar-toggle {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 38px;
+    height: 38px;
+    border-radius: var(--gl-radius-sm);
+    border: 1px solid var(--gl-border);
+    background: var(--gl-bg-elevated);
+    color: var(--gl-fg);
+    flex-shrink: 0;
+  }
+
+  .gl-sidebar {
+    position: fixed;
+    left: 0;
+    top: 0;
+    z-index: 50;
+    transform: translateX(-100%);
+    transition: transform 0.2s ease;
+    box-shadow: 0 0 0 100vmax rgba(0, 0, 0, 0); /* keeps the transition on its own layer */
+  }
+
+  .gl-shell.gl-sidebar-open .gl-sidebar {
+    transform: translateX(0);
+    box-shadow: 8px 0 24px rgba(0, 0, 0, 0.35);
+  }
+
+  .gl-shell.gl-sidebar-open .gl-sidebar-backdrop {
+    display: block;
+    position: fixed;
+    inset: 0;
+    background: rgba(5, 7, 12, 0.55);
+    z-index: 40;
+  }
+}
+
 .gl-sidebar-brand {
   display: flex;
   align-items: center;
@@ -368,6 +421,19 @@ h3 {
   border-radius: var(--gl-radius);
   padding: 1.4rem;
   box-shadow: var(--gl-shadow-sm);
+}
+
+/* The sidebar nav doesn't collapse at narrow widths (a pre-existing,
+   app-wide limitation, not introduced here), which already leaves very
+   little width for .gl-main's content on a phone — stacking .gl-card's
+   full 1.4rem padding on top of that made inputs inside a card (e.g.
+   Find & Reprint's search box) render only a few px wide. Tightening the
+   card's own padding below this breakpoint is a safe, global win: no page
+   depends on the padding staying exactly 1.4rem on a phone. */
+@media (max-width: 480px) {
+  .gl-card {
+    padding: 0.85rem;
+  }
 }
 
 .gl-card-title {

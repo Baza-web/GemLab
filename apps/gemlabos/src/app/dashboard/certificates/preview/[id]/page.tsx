@@ -3,9 +3,20 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useParams, usePathname, useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
-import { ArrowLeft, Printer } from "lucide-react";
-import { ApiError, fetchCertificatePreview, fetchMyLaboratory } from "../../../../../lib/api";
-import type { CertificatePreviewResponse, GemstoneReportLayout, Laboratory } from "../../../../../lib/types";
+import { ArrowLeft, ChevronDown, ChevronUp, Printer } from "lucide-react";
+import {
+  ApiError,
+  fetchCertificatePreview,
+  fetchCertificatePrintHistory,
+  fetchMyLaboratory,
+  recordCertificatePrintEvent,
+} from "../../../../../lib/api";
+import type {
+  CertificatePrintHistory,
+  CertificatePreviewResponse,
+  GemstoneReportLayout,
+  Laboratory,
+} from "../../../../../lib/types";
 import { CertificateDocument } from "../CertificateDocument";
 
 /** URL token <-> layout key — kept separate from the internal key so the
@@ -58,18 +69,31 @@ export default function CertificatePreviewPage() {
   const [includeTerms, setIncludeTerms] = useState(true);
   const [tickError, setTickError] = useState<string | null>(null);
   const [printStage, setPrintStage] = useState<PrintStage>("idle");
+  const [printHistory, setPrintHistory] = useState<CertificatePrintHistory | null>(null);
+  const [historyOpen, setHistoryOpen] = useState(false);
 
   const selectedLayouts = useMemo(() => parseLayoutsParam(searchParams.get("layouts")), [searchParams]);
+
+  const refreshPrintHistory = useCallback(() => {
+    fetchCertificatePrintHistory(params.id)
+      .then(setPrintHistory)
+      // Best-effort only — the "Printed N times" line simply doesn't show
+      // if this fails; it must never block viewing or printing.
+      .catch(() => {});
+  }, [params.id]);
 
   useEffect(() => {
     Promise.all([fetchCertificatePreview(params.id), fetchMyLaboratory()])
       .then(([previewRes, lab]) => {
         setPreview(previewRes);
         setLaboratory(lab);
+        if (previewRes.certificate.status === "ISSUED") {
+          refreshPrintHistory();
+        }
       })
       .catch((err) => setError(err instanceof ApiError ? err.message : "Failed to load certificate preview"))
       .finally(() => setLoading(false));
-  }, [params.id]);
+  }, [params.id, refreshPrintHistory]);
 
   const writeLayoutsToUrl = useCallback(
     (next: GemstoneReportLayout[]) => {
@@ -114,6 +138,20 @@ export default function CertificatePreviewPage() {
 
   const runPrintJob = useCallback(
     (job: "paper" | "card") => {
+      // Logged for an ISSUED certificate only, before the print dialog
+      // opens — best-effort and non-blocking: a failed log call must
+      // never stop a lab from actually printing the certificate.
+      if (preview?.certificate.status === "ISSUED") {
+        const jobLayouts =
+          job === "card" ? ["PVC_CARD"] : selectedLayouts.filter((l) => l !== "PVC_CARD");
+        recordCertificatePrintEvent(params.id, {
+          layouts: jobLayouts,
+          includedTerms: job === "paper" && includeTerms,
+        })
+          .then(refreshPrintHistory)
+          .catch((err) => console.error("Failed to record print event (printing continues anyway):", err));
+      }
+
       const root = document.documentElement;
       root.setAttribute("data-print-job", job);
       const onAfterPrint = () => {
@@ -124,7 +162,7 @@ export default function CertificatePreviewPage() {
       window.addEventListener("afterprint", onAfterPrint);
       window.print();
     },
-    [cardTicked],
+    [cardTicked, includeTerms, params.id, preview, refreshPrintHistory, selectedLayouts],
   );
 
   const handlePrintClick = useCallback(() => {
@@ -182,6 +220,41 @@ export default function CertificatePreviewPage() {
               ? "Tick any combination of certificates, then print — each shows exactly the data entered."
               : "This certificate type has one fixed printed layout."}
           </p>
+          {preview.certificate.status === "ISSUED" && printHistory && printHistory.count > 0 && (
+            <div style={{ marginTop: "0.5rem" }}>
+              <button
+                type="button"
+                onClick={() => setHistoryOpen((v) => !v)}
+                style={{
+                  display: "flex",
+                  alignItems: "center",
+                  gap: "0.3rem",
+                  fontSize: "0.82rem",
+                  color: "var(--gl-fg-muted)",
+                  background: "none",
+                  border: "none",
+                  padding: 0,
+                  cursor: "pointer",
+                }}
+              >
+                Printed {printHistory.count} time{printHistory.count === 1 ? "" : "s"}
+                {printHistory.lastPrintedAt && (
+                  <> · last on {new Date(printHistory.lastPrintedAt).toLocaleString()}</>
+                )}
+                {historyOpen ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
+              </button>
+              {historyOpen && (
+                <ul style={{ marginTop: "0.4rem", paddingLeft: "1.1rem", fontSize: "0.8rem", color: "var(--gl-fg-muted)" }}>
+                  {printHistory.events.map((event) => (
+                    <li key={event.id}>
+                      {new Date(event.createdAt).toLocaleString()} — {event.layouts.join(", ") || "—"} by{" "}
+                      {event.userName}
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          )}
         </div>
       </div>
 

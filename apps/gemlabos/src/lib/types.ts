@@ -135,6 +135,7 @@ export interface Certificate {
   jewelleryItemId: string | null;
   data: Record<string, unknown>;
   issuedAt: string | null;
+  issuedByUser?: { id: string; fullName: string } | null;
   qrIdentifier: QrIdentifier | null;
   createdAt: string;
   /** Total public verification lookups ever recorded against this
