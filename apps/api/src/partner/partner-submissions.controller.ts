@@ -39,13 +39,13 @@ export class PartnerSubmissionsController {
   @Get()
   @RequirePartnerScope("partner:submissions:read")
   findAll(@CurrentPartner() partner: PartnerAuthContext, @Query() query: ListPartnerSubmissionsQueryDto) {
-    return this.partnerSubmissionService.listForPartner(partner.laboratoryId, query);
+    return this.partnerSubmissionService.listForPartner(partner, query);
   }
 
   @Get(":id")
   @RequirePartnerScope("partner:submissions:read")
   findOne(@CurrentPartner() partner: PartnerAuthContext, @Param("id") id: string) {
-    return this.partnerSubmissionService.findOneForPartner(partner.laboratoryId, id);
+    return this.partnerSubmissionService.findOneForPartner(partner, id);
   }
 
   @Post(":id/cancel")

@@ -99,8 +99,8 @@ export class PartnerSubmissionService {
   // -------------------------------------------------------------------------
 
   /**
-   * Idempotent on (laboratory, externalReference) while an open request
-   * exists: a repeat returns that request (`created: false`) instead of
+   * Idempotent on (laboratory, partner, externalReference) while an open
+   * request exists: a repeat returns that request (`created: false`) instead of
    * making a second one. The find-then-insert below is only the fast path;
    * what actually guarantees it under concurrency is the partial unique
    * index `partner_submissions_open_external_reference_key` — the loser of
@@ -110,7 +110,7 @@ export class PartnerSubmissionService {
     partner: PartnerAuthContext,
     dto: CreatePartnerSubmissionDto,
   ): Promise<{ submission: PartnerSubmissionView; created: boolean }> {
-    const laboratoryId = partner.laboratoryId;
+    const { laboratoryId, partnerGroupId } = partner;
     const declared: Record<string, string | null> = {};
     for (const key of DECLARED_KEYS) {
       const value = dto.declared?.[key];
@@ -121,6 +121,7 @@ export class PartnerSubmissionService {
       const existing = await this.prisma.partnerSubmission.findFirst({
         where: {
           laboratoryId,
+          partnerGroupId,
           externalReference: dto.externalReference,
           status: { in: [...OPEN_PARTNER_SUBMISSION_STATUSES] },
         },
@@ -136,6 +137,7 @@ export class PartnerSubmissionService {
             data: {
               laboratoryId,
               partnerCredentialId: partner.credentialId,
+              partnerGroupId,
               externalReference: dto.externalReference,
               itemKind: dto.itemKind,
               requestedCertificateType: dto.requestedCertificateType,
@@ -156,6 +158,7 @@ export class PartnerSubmissionService {
               itemKind: row.itemKind,
               requestedCertificateType: row.requestedCertificateType,
               partnerCredentialId: partner.credentialId,
+              partnerGroupId,
             },
           });
           return row;
@@ -174,9 +177,9 @@ export class PartnerSubmissionService {
     throw new ConflictException("Another request for this externalReference is being created — retry");
   }
 
-  async findOneForPartner(laboratoryId: string, externalId: string): Promise<PartnerSubmissionView> {
-    await this.syncCertificateState(laboratoryId);
-    return toPartnerSubmissionView(await this.findRowForPartnerOrThrow(laboratoryId, externalId));
+  async findOneForPartner(partner: PartnerAuthContext, externalId: string): Promise<PartnerSubmissionView> {
+    await this.syncCertificateState(partner.laboratoryId);
+    return toPartnerSubmissionView(await this.findRowForPartnerOrThrow(partner, externalId));
   }
 
   /**
@@ -187,9 +190,10 @@ export class PartnerSubmissionService {
    * page is read.
    */
   async listForPartner(
-    laboratoryId: string,
+    partner: PartnerAuthContext,
     query: ListPartnerSubmissionsQueryDto,
   ): Promise<{ submissions: PartnerSubmissionView[]; nextCursor: string | null }> {
+    const { laboratoryId, partnerGroupId } = partner;
     await this.syncCertificateState(laboratoryId);
 
     const limit = query.limit ?? PARTNER_SUBMISSION_LIST_DEFAULT_LIMIT;
@@ -205,7 +209,7 @@ export class PartnerSubmissionService {
     }
 
     const rows = await this.prisma.partnerSubmission.findMany({
-      where: { laboratoryId, AND: filters },
+      where: { laboratoryId, partnerGroupId, AND: filters },
       orderBy: [{ updatedAt: "asc" }, { id: "asc" }],
       take: limit + 1,
       include: PARTNER_SUBMISSION_INCLUDE,
@@ -223,7 +227,7 @@ export class PartnerSubmissionService {
    * yet). Anything later is the laboratory's to close, so it is a 409. */
   async cancelFromPartner(partner: PartnerAuthContext, externalId: string): Promise<PartnerSubmissionView> {
     const laboratoryId = partner.laboratoryId;
-    const existing = await this.findRowForPartnerOrThrow(laboratoryId, externalId);
+    const existing = await this.findRowForPartnerOrThrow(partner, externalId);
 
     await this.prisma.$transaction(async (tx) => {
       const status = await this.lockAndReadStatus(tx, laboratoryId, existing.id);
@@ -244,14 +248,20 @@ export class PartnerSubmissionService {
       });
     });
 
-    return toPartnerSubmissionView(await this.findRowForPartnerOrThrow(laboratoryId, externalId));
+    return toPartnerSubmissionView(await this.findRowForPartnerOrThrow(partner, externalId));
   }
 
-  private async findRowForPartnerOrThrow(laboratoryId: string, externalId: string): Promise<PartnerSubmissionRow> {
+  /**
+   * The one lookup-by-id every partner route goes through. Scoped by the
+   * laboratory AND the partner (key group): a request that belongs to
+   * another laboratory, or to another partner of the same laboratory, is
+   * the same 404 as one that does not exist.
+   */
+  private async findRowForPartnerOrThrow(partner: PartnerAuthContext, externalId: string): Promise<PartnerSubmissionRow> {
     const id = fromPartnerSubmissionId(externalId);
     const row = id
       ? await this.prisma.partnerSubmission.findFirst({
-          where: { id, laboratoryId },
+          where: { id, laboratoryId: partner.laboratoryId, partnerGroupId: partner.partnerGroupId },
           include: PARTNER_SUBMISSION_INCLUDE,
         })
       : null;
@@ -619,7 +629,28 @@ export class PartnerSubmissionService {
       }
     }
 
-    return rows.map((row) => toStaffSubmissionView(row, row.sampleId ? (bySampleId.get(row.sampleId) ?? []) : []));
+    // A partner is named after its group's first key (whose id is the
+    // group id), so a request sent with a replacement key still shows
+    // under the same partner.
+    const groupIds = [...new Set(rows.map((row) => row.partnerGroupId))];
+    const groupNames = new Map<string, string>();
+    if (groupIds.length > 0) {
+      const firstKeys = await this.prisma.partnerCredential.findMany({
+        where: { laboratoryId, id: { in: groupIds } },
+        select: { id: true, name: true },
+      });
+      for (const key of firstKeys) {
+        groupNames.set(key.id, key.name);
+      }
+    }
+
+    return rows.map((row) =>
+      toStaffSubmissionView(
+        row,
+        row.sampleId ? (bySampleId.get(row.sampleId) ?? []) : [],
+        groupNames.get(row.partnerGroupId) ?? row.partnerCredential.name,
+      ),
+    );
   }
 
   /**

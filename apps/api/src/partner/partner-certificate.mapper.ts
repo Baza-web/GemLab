@@ -17,12 +17,12 @@ export const PARTNER_CERTIFICATE_SELECT = {
   data: true,
   laboratory: { select: { name: true } },
   gemstone: {
-    select: { sample: { select: { partnerSubmission: { select: { id: true } } } } },
+    select: { sample: { select: { partnerSubmission: { select: { id: true, partnerGroupId: true } } } } },
   },
   jewelleryItem: {
     select: {
       itemType: true,
-      sample: { select: { partnerSubmission: { select: { id: true } } } },
+      sample: { select: { partnerSubmission: { select: { id: true, partnerGroupId: true } } } },
     },
   },
 } satisfies Prisma.CertificateSelect;
@@ -175,8 +175,18 @@ function buildSubject(row: PartnerCertificateRow): PartnerCertificateSubject {
  * is written out by name; the database row is never spread into the
  * response. `verificationBaseUrl` is the public verification page base
  * (PUBLIC_VERIFICATION_BASE_URL, e.g. https://gemlab.baza-boutique.com/verify).
+ *
+ * `partnerGroupId` is the caller's partner. A certificate can be looked up
+ * by any key of the laboratory (its number is public on the verify page),
+ * but `submissionId` is only filled in for the partner whose request it
+ * answers — otherwise looking up a number would reveal that another
+ * partner has a request, and its id.
  */
-export function toPartnerCertificate(row: PartnerCertificateRow, verificationBaseUrl: string): PartnerCertificate {
+export function toPartnerCertificate(
+  row: PartnerCertificateRow,
+  verificationBaseUrl: string,
+  partnerGroupId: string,
+): PartnerCertificate {
   if (!row.certificateNumber) {
     // Unreachable through the lookup (it filters on issued statuses, and a
     // number is allocated at issue) — refuse rather than emit a half object.
@@ -190,7 +200,8 @@ export function toPartnerCertificate(row: PartnerCertificateRow, verificationBas
   // the row's own last-modified time is the closest recorded moment.
   const statusChangedAt = status === CertificateStatus.ISSUED ? issuedAt : row.updatedAt.toISOString();
 
-  const submission = row.gemstone?.sample?.partnerSubmission ?? row.jewelleryItem?.sample?.partnerSubmission ?? null;
+  const linked = row.gemstone?.sample?.partnerSubmission ?? row.jewelleryItem?.sample?.partnerSubmission ?? null;
+  const submission = linked && linked.partnerGroupId === partnerGroupId ? linked : null;
 
   return {
     certificateNumber: row.certificateNumber,

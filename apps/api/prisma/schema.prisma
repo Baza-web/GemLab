@@ -803,11 +803,22 @@ model PartnerCredential {
 
   submissions PartnerSubmission[]
 
+  // Which partner this key belongs to. A normally issued key starts a group
+  // of its own (the value is that key's own id); a replacement key joins the
+  // group of the key it replaces. Certification requests are visible only
+  // inside their group, so two unrelated businesses holding keys for the
+  // same laboratory never see each other's requests, while a business that
+  // rotates its key keeps its history (docs/partner-api.md "Partners and
+  // keys"). The default only guarantees the column is never shared by
+  // accident; the service sets the real value.
+  partnerGroupId String @default(cuid())
+
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
   @@index([laboratoryId])
   @@index([keyPrefix])
+  @@index([laboratoryId, partnerGroupId])
   @@map("partner_credentials")
 }
 
@@ -860,6 +871,11 @@ model PartnerSubmission {
   partnerCredentialId String
   partnerCredential   PartnerCredential @relation(fields: [partnerCredentialId], references: [id], onDelete: Cascade)
 
+  // The partner (key group) the request belongs to, copied from the
+  // credential when the request is created and never changed. Every
+  // partner-side read and write is scoped by (laboratoryId, partnerGroupId).
+  partnerGroupId String
+
   externalReference        String // the partner's own reference, e.g. an ERP inventory number
   itemKind                 PartnerSubmissionItemKind
   requestedCertificateType CertificateType
@@ -884,7 +900,7 @@ model PartnerSubmission {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  @@index([laboratoryId, updatedAt, id]) // partner `updatedSince` listing + cursor
+  @@index([laboratoryId, partnerGroupId, updatedAt, id]) // partner `updatedSince` listing + cursor
   @@index([laboratoryId, status, createdAt]) // staff "Partner requests" list by status
   @@index([laboratoryId, externalReference])
   @@index([partnerCredentialId])

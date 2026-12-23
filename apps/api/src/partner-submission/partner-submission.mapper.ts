@@ -124,7 +124,12 @@ export interface StaffSubmissionView {
   declared: DeclaredValues;
   notes: string | null;
   rejectionReason: string | null;
+  /** The key that sent the request. */
   partnerCredential: { id: string; name: string };
+  /** The partner (key group) the request belongs to. `name` is the name of
+   * the group's first key — the name staff gave the partner — so requests
+   * sent with a replacement key still read as the same partner. */
+  partner: { groupId: string; name: string };
   sample: {
     id: string;
     sampleNumber: string;
@@ -140,6 +145,7 @@ export interface StaffSubmissionView {
 export function toStaffSubmissionView(
   row: PartnerSubmissionRow,
   certificates: StaffSubmissionCertificate[],
+  partnerName: string,
 ): StaffSubmissionView {
   return {
     id: row.id,
@@ -152,6 +158,7 @@ export function toStaffSubmissionView(
     notes: row.notes,
     rejectionReason: row.rejectionReason,
     partnerCredential: { id: row.partnerCredential.id, name: row.partnerCredential.name },
+    partner: { groupId: row.partnerGroupId, name: partnerName },
     sample: row.sample
       ? {
           id: row.sample.id,

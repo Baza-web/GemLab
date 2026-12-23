@@ -211,6 +211,7 @@ describe("Partner API v1 — partner requests, laboratory side (e2e)", () => {
         notes: "Customer needs it by Friday",
         rejectionReason: null,
         partnerCredential: { id: expect.any(String), name: "BazaWeb ERP" },
+        partner: { groupId: expect.any(String), name: "BazaWeb ERP" },
         sample: null,
         certificates: [],
         createdAt: mine.body.createdAt,

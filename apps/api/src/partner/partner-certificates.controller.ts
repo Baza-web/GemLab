@@ -27,12 +27,12 @@ export class PartnerCertificatesController {
   @HttpCode(200)
   @RequirePartnerScope("partner:certificates:read")
   status(@CurrentPartner() partner: PartnerAuthContext, @Body() dto: CertificateStatusBatchDto) {
-    return this.partnerCertificateService.findStatuses(partner.laboratoryId, dto.certificateNumbers);
+    return this.partnerCertificateService.findStatuses(partner, dto.certificateNumbers);
   }
 
   @Get(":certificateNumber")
   @RequirePartnerScope("partner:certificates:read")
   findOne(@CurrentPartner() partner: PartnerAuthContext, @Param("certificateNumber") certificateNumber: string) {
-    return this.partnerCertificateService.findByNumberOrThrow(partner.laboratoryId, certificateNumber);
+    return this.partnerCertificateService.findByNumberOrThrow(partner, certificateNumber);
   }
 }

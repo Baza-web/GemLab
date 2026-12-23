@@ -2,6 +2,7 @@ import { ForbiddenException, Injectable, NotFoundException } from "@nestjs/commo
 import * as argon2 from "argon2";
 import { PrismaService } from "../prisma/prisma.service";
 import { CreatePartnerCredentialDto } from "./dto/create-partner-credential.dto";
+import { CreateReplacementPartnerCredentialDto } from "./dto/create-replacement-partner-credential.dto";
 import { PARTNER_CREDENTIAL_PUBLIC_SELECT } from "./partner-credential-public-select";
 import { derivePartnerKeyPrefix, generatePartnerRawKey } from "./partner-key";
 import { DEFAULT_PARTNER_SCOPES, PARTNER_SCOPES } from "./partner-scopes";
@@ -25,32 +26,105 @@ export class PartnerCredentialService {
    * it is never persisted and can never be retrieved again; only its
    * `keyPrefix` (clear text) and `hashedKey` (argon2id) are stored. If the
    * tenant loses the raw key, the only remedy is revoking this credential
-   * and issuing a new one. */
-  async create(laboratoryId: string, createdByUserId: string, dto: CreatePartnerCredentialDto) {
+   * and issuing a new one.
+   *
+   * A key issued here always starts a NEW partner (group): its
+   * `partnerGroupId` is its own id, so it sees no certification request
+   * created with any other key. To give an existing partner a new key that
+   * keeps its history, use `createReplacement`. */
+  create(laboratoryId: string, createdByUserId: string, dto: CreatePartnerCredentialDto) {
+    return this.issue(laboratoryId, createdByUserId, { name: dto.name, scopes: dto.scopes ?? DEFAULT_PARTNER_SCOPES });
+  }
+
+  /**
+   * Issues a second key for the partner that `sourceId` belongs to: the
+   * new key joins the same group, so it sees — and can cancel — that
+   * partner's existing certification requests. The source key is left
+   * exactly as it is (still active unless it was already revoked), so the
+   * partner can switch over before staff revoke the old one.
+   *
+   * Name and scopes default to the source key's: a replacement is the same
+   * partner with the same access unless staff say otherwise. Works for a
+   * revoked source too — a partner whose key was pulled after a leak still
+   * needs a way back to its own history.
+   */
+  async createReplacement(
+    laboratoryId: string,
+    createdByUserId: string,
+    sourceId: string,
+    dto: CreateReplacementPartnerCredentialDto,
+  ) {
+    // Cross-tenant id -> 404, like every other lookup here.
+    const source = await this.prisma.partnerCredential.findFirst({ where: { id: sourceId, laboratoryId } });
+    if (!source) {
+      throw new NotFoundException("Partner credential not found");
+    }
+    return this.issue(
+      laboratoryId,
+      createdByUserId,
+      { name: dto.name ?? source.name, scopes: dto.scopes ?? source.scopes },
+      { partnerGroupId: source.partnerGroupId, replacesCredentialId: source.id },
+    );
+  }
+
+  private async issue(
+    laboratoryId: string,
+    createdByUserId: string,
+    input: { name: string; scopes: readonly string[] },
+    replacement?: { partnerGroupId: string; replacesCredentialId: string },
+  ) {
     // Stored in the catalogue's own order whatever order the issuer sent,
-    // so two keys with the same grants always list identically.
-    const requested = new Set<string>(dto.scopes ?? DEFAULT_PARTNER_SCOPES);
+    // so two keys with the same grants always list identically. Anything
+    // not in the catalogue (possible only for a replacement copying an old
+    // row) is dropped rather than carried forward.
+    const requested = new Set<string>(input.scopes);
     const scopes = PARTNER_SCOPES.filter((scope) => requested.has(scope));
 
     const rawKey = generatePartnerRawKey();
     const keyPrefix = derivePartnerKeyPrefix(rawKey);
     const hashedKey = await argon2.hash(rawKey);
 
-    const credential = await this.prisma.partnerCredential.create({
-      data: {
-        laboratoryId,
-        name: dto.name,
-        keyPrefix,
-        hashedKey,
-        scopes,
-        createdByUserId,
-      },
-      select: PARTNER_CREDENTIAL_PUBLIC_SELECT,
+    const credential = await this.prisma.$transaction(async (tx) => {
+      const created = await tx.partnerCredential.create({
+        data: {
+          laboratoryId,
+          name: input.name,
+          keyPrefix,
+          hashedKey,
+          scopes,
+          createdByUserId,
+          ...(replacement ? { partnerGroupId: replacement.partnerGroupId } : {}),
+        },
+        select: PARTNER_CREDENTIAL_PUBLIC_SELECT,
+      });
+      if (replacement) {
+        return created;
+      }
+      // A new partner: the group is named after its first key. Done in the
+      // same transaction as the insert, so the key is never visible (or
+      // usable) with any other group id.
+      return tx.partnerCredential.update({
+        where: { id: created.id },
+        data: { partnerGroupId: created.id },
+        select: PARTNER_CREDENTIAL_PUBLIC_SELECT,
+      });
     });
 
-    await this.writeAuditLog(laboratoryId, createdByUserId, "partnerCredential.create", credential.id, {
-      after: { name: credential.name, keyPrefix: credential.keyPrefix, scopes: credential.scopes },
-    });
+    await this.writeAuditLog(
+      laboratoryId,
+      createdByUserId,
+      replacement ? "partnerCredential.createReplacement" : "partnerCredential.create",
+      credential.id,
+      {
+        after: {
+          name: credential.name,
+          keyPrefix: credential.keyPrefix,
+          scopes: credential.scopes,
+          partnerGroupId: credential.partnerGroupId,
+          ...(replacement ? { replacesCredentialId: replacement.replacesCredentialId } : {}),
+        },
+      },
+    );
 
     // The ONLY time the raw key is ever returned or exists outside this
     // function's stack — callers (the controller/e2e tests) must treat

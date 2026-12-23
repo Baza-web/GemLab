@@ -227,6 +227,7 @@ describe("Partner API v1 — submissions (e2e)", () => {
           data: {
             laboratoryId: labA.laboratoryId,
             partnerCredentialId: keyAId,
+            partnerGroupId: keyAId,
             externalReference,
             itemKind: "GEMSTONE",
             requestedCertificateType: "GEMSTONE_IDENTIFICATION",
@@ -263,13 +264,15 @@ describe("Partner API v1 — submissions (e2e)", () => {
         expect(inB.body.id).not.toBe(inA.body.id);
       });
 
-      it("a second key of the same laboratory shares the laboratory's reference space", async () => {
-        const secondKey = (await issuePartnerKey(app, labA.ownerToken, "ERP A (second key)")).rawKey;
+      it("a separately issued key of the same laboratory is another partner: its own reference space", async () => {
+        // (Keys of one partner — a key and its replacement — do share it:
+        // partner-groups.e2e-spec.ts.)
+        const secondKey = (await issuePartnerKey(app, labA.ownerToken, "Another business")).rawKey;
         const externalReference = ref("IDEM-KEYS");
         const first = await partnerClient(app, keyA).post("/submissions", body({ externalReference }));
         const viaSecondKey = await partnerClient(app, secondKey).post("/submissions", body({ externalReference }));
-        expect(viaSecondKey.status).toBe(200);
-        expect(viaSecondKey.body.id).toBe(first.body.id);
+        expect(viaSecondKey.status).toBe(201);
+        expect(viaSecondKey.body.id).not.toBe(first.body.id);
       });
     });
   });

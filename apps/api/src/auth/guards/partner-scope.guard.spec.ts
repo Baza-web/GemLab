@@ -14,7 +14,7 @@ function makeContext(user: unknown): ExecutionContext {
 }
 
 function makePartner(scopes: string[]): PartnerAuthContext {
-  return { laboratoryId: "lab-1", credentialId: "cred-1", credentialName: "ERP", scopes, authType: "partner" };
+  return { laboratoryId: "lab-1", credentialId: "cred-1", credentialName: "ERP", partnerGroupId: "cred-1", scopes, authType: "partner" };
 }
 
 function makeGuard(required: string | undefined) {
