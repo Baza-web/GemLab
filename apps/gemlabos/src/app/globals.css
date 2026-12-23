@@ -2055,8 +2055,23 @@ html {
 
 .pvc-cell {
   height: 5mm;
+  /* Grid items default to min-width: auto, which for nowrap content
+     equals its full max-content width — without this, a long unbreakable
+     value (e.g. "Modified brilliant / step cut, mixed") silently grows
+     the whole grid column to fit it instead of the cell constraining the
+     value, which then gets clipped by .pvc-side-clip's overflow:hidden at
+     print time rather than ever being measured as "too long". This is
+     what makes the shrink-to-fit measurement below meaningful at all. */
+  min-width: 0;
   border-bottom: 0.1mm solid rgba(216, 181, 38, 0.22);
-  overflow: hidden;
+  /* Not hidden: CardFieldCell's shrink-to-fit (PvcCard.tsx) already
+     shrinks and then wraps the value to fit this box in the normal case.
+     If a value is still too long even at the floor size wrapped to 2
+     lines, it's reported as "overflow" (preview toolbar warns staff) and
+     is still rendered in full here rather than silently clipped — a
+     slightly uneven grid in that rare case is preferable to a value a
+     customer can't fully read on their certificate. */
+  overflow: visible;
 }
 
 .pvc-cell span {
@@ -2071,12 +2086,11 @@ html {
 
 .pvc-cell b {
   display: block;
-  font-size: 5.9pt;
   font-weight: 500;
-  line-height: 2.65mm;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  line-height: 1.3;
+  /* font-size and white-space are set inline per field, computed by
+     CardFieldCell's shrink-to-fit measurement (PvcCard.tsx) — a value
+     must never render truncated with an ellipsis. */
 }
 
 .pvc-front .pvc-sig {
@@ -2157,6 +2171,13 @@ html {
   left: 3.8mm;
   top: 3.5mm;
   width: 38.6mm;
+  /* Bounded to exactly the space above .pvc-badgeplate (top: 41.9mm) and
+     clipped, rather than left to flow freely — every child of .pvc-side
+     is position:absolute (no normal-flow height), so without this the
+     last paragraph could silently render underneath the white partner-
+     logo strip instead of being pushed by it. */
+  height: 38.4mm;
+  overflow: hidden;
 }
 
 .pvc-back .pvc-terms h4 {
@@ -2317,6 +2338,28 @@ html {
   max-height: 100%;
   object-fit: contain;
 }
+/* Screen-only "no photo" placeholder — never printed (data-print-hide),
+   so a certificate without a photo prints with that area simply left
+   blank, same as the reference layout, rather than an apologetic caption
+   on an official document. Shared by both reports since both position
+   .grl-photo in their own ".grl-sapphire .grl-photo" / ".grl-advanced
+   .grl-photo" rules above/below — this only adds the empty-state look. */
+.grl-photo-empty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  border: 0.3mm dashed #c9bd98;
+  border-radius: 1mm;
+  background: rgba(201, 189, 152, 0.08);
+}
+.grl-photo-empty span {
+  font-size: 4.6pt;
+  line-height: 1.3;
+  color: #8a7f5f;
+  padding: 1mm;
+}
+
 .grl-sapphire .grl-photonote {
   left: 0;
   right: 0;

@@ -1,4 +1,4 @@
-import { Fragment } from "react";
+import { Fragment, useEffect, useState } from "react";
 import type { Certificate, CertificatePreviewPhoto, Laboratory } from "../../../../lib/types";
 import { QrCode } from "../QrCode";
 import { getGemstoneComments, getGemstoneValue, getGemstoneWeight } from "./gemstoneFieldFormat";
@@ -29,6 +29,73 @@ function linesOf(text: string): (string | JSX.Element)[] {
       {line}
     </Fragment>
   ));
+}
+
+/** The subject photo, or an explicit "no photo" state — a certificate
+ * genuinely without a photo used to render nothing at all here: on
+ * screen that reads as a layout bug (an unexplained blank gap), not as
+ * "there is deliberately no photo". The placeholder note only ever shows
+ * on screen (data-print-hide) — the printed certificate simply leaves
+ * the space blank, same as the reference layout without a photo, rather
+ * than printing an apologetic caption onto an official document. */
+function PhotoSlot({
+  heroPhoto,
+  note,
+  onPhotoStatusChange,
+  retryToken,
+}: {
+  heroPhoto: CertificatePreviewPhoto | undefined;
+  note?: boolean;
+  /** A photo exists but failed to load is a different, print-blocking
+   * state from "no photo on this certificate" (which stays printable) —
+   * reported up so the toolbar can warn staff and hold the Print button. */
+  onPhotoStatusChange?: (status: "loaded" | "error") => void;
+  /** Bumped by the toolbar's Retry button to force a fresh request for
+   * the same URL (remounts the <img> via `key`). */
+  retryToken?: number;
+}) {
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    setFailed(false);
+  }, [heroPhoto?.url, retryToken]);
+
+  if (heroPhoto) {
+    if (failed) {
+      // Never render the browser's broken-image icon or alt text on a
+      // document that might get printed — the toolbar banner (driven by
+      // onPhotoStatusChange) is the only visible error surface.
+      return null;
+    }
+    return (
+      <>
+        <div className="grl-photo">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            key={retryToken}
+            src={heroPhoto.url}
+            alt={heroPhoto.originalFilename}
+            onLoad={() => onPhotoStatusChange?.("loaded")}
+            onError={() => {
+              setFailed(true);
+              onPhotoStatusChange?.("error");
+            }}
+          />
+        </div>
+        {note && (
+          <div className="grl-photonote">
+            This photo is for representational purpose only.
+            <br />
+            Size and/ or the color of the gemstone may vary from original.
+          </div>
+        )}
+      </>
+    );
+  }
+  return (
+    <div className="grl-photo grl-photo-empty" data-print-hide="true">
+      <span>No photo on this certificate</span>
+    </div>
+  );
 }
 
 /** Faint cream discs behind the text — purely decorative, same coordinate
@@ -122,6 +189,8 @@ export function SapphireReportSheet({
   reportNumber,
   date,
   reference,
+  onPhotoStatusChange,
+  photoRetryToken,
 }: {
   certificate: Certificate;
   laboratory: Laboratory | null;
@@ -131,6 +200,8 @@ export function SapphireReportSheet({
   reportNumber: string;
   date: string;
   reference: string;
+  onPhotoStatusChange?: (status: "loaded" | "error") => void;
+  photoRetryToken?: number;
 }) {
   const grl = isGrlLaboratory(laboratory);
   const logoSrc = grl ? GRL_ASSETS.logoLockup : laboratory?.logoUrl ?? null;
@@ -142,19 +213,7 @@ export function SapphireReportSheet({
         // eslint-disable-next-line @next/next/no-img-element
         <img className="grl-logo" src={logoSrc} alt={`${laboratory?.name ?? "Laboratory"} logo`} />
       ) : null}
-      {heroPhoto ? (
-        <>
-          <div className="grl-photo">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src={heroPhoto.url} alt={heroPhoto.originalFilename} />
-          </div>
-          <div className="grl-photonote">
-            This photo is for representational purpose only.
-            <br />
-            Size and/ or the color of the gemstone may vary from original.
-          </div>
-        </>
-      ) : null}
+      <PhotoSlot heroPhoto={heroPhoto} note onPhotoStatusChange={onPhotoStatusChange} retryToken={photoRetryToken} />
       <div className="grl-title">SAPPHIRE REPORT</div>
       <div className="grl-titlerule" />
       <div className="grl-head grl-h1">
@@ -214,6 +273,8 @@ export function AdvancedReportSheet({
   heroPhoto,
   verifyUrl,
   date,
+  onPhotoStatusChange,
+  photoRetryToken,
 }: {
   certificate: Certificate;
   laboratory: Laboratory | null;
@@ -221,6 +282,8 @@ export function AdvancedReportSheet({
   heroPhoto: CertificatePreviewPhoto | undefined;
   verifyUrl: string | null;
   date: string;
+  onPhotoStatusChange?: (status: "loaded" | "error") => void;
+  photoRetryToken?: number;
 }) {
   const grl = isGrlLaboratory(laboratory);
   const logoSrc = grl ? GRL_ASSETS.logoLockup : laboratory?.logoUrl ?? null;
@@ -257,12 +320,7 @@ export function AdvancedReportSheet({
         </>
       )}
       <div className="grl-date">{date}</div>
-      {heroPhoto ? (
-        <div className="grl-photo">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={heroPhoto.url} alt={heroPhoto.originalFilename} />
-        </div>
-      ) : null}
+      <PhotoSlot heroPhoto={heroPhoto} onPhotoStatusChange={onPhotoStatusChange} retryToken={photoRetryToken} />
       <div className="grl-side grl-side-l">
         <b>Variety</b>
         {getGemstoneValue(data, "variety")}

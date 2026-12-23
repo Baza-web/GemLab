@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useParams, usePathname, useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { ArrowLeft, ChevronDown, ChevronUp, Printer } from "lucide-react";
@@ -68,9 +68,16 @@ export default function CertificatePreviewPage() {
   const [bleed, setBleed] = useState(false);
   const [includeTerms, setIncludeTerms] = useState(true);
   const [tickError, setTickError] = useState<string | null>(null);
+  const [cardOverflowFields, setCardOverflowFields] = useState<string[]>([]);
   const [printStage, setPrintStage] = useState<PrintStage>("idle");
   const [printHistory, setPrintHistory] = useState<CertificatePrintHistory | null>(null);
   const [historyOpen, setHistoryOpen] = useState(false);
+  // Separate from "no photo on this certificate" (which stays printable) —
+  // this is "there IS a photo but it failed to load", which must block
+  // printing until it's resolved, never silently print a broken image.
+  const [photoError, setPhotoError] = useState(false);
+  const [photoRetryToken, setPhotoRetryToken] = useState(0);
+  const docRef = useRef<HTMLDivElement>(null);
 
   const selectedLayouts = useMemo(() => parseLayoutsParam(searchParams.get("layouts")), [searchParams]);
 
@@ -136,8 +143,42 @@ export default function CertificatePreviewPage() {
     return "";
   }, [cardTicked, includeTerms, selectedLayouts]);
 
+  // Fires from each rendered copy's photo <img> (there can be more than
+  // one on screen at once — e.g. Sapphire + Card both ticked, same
+  // photo). Any copy reporting "loaded" clears the error; any copy
+  // reporting "error" sets it — they all load the same URL so in
+  // practice they agree, barring a transient blip.
+  const handlePhotoStatus = useCallback((status: "loaded" | "error") => {
+    setPhotoError(status === "error");
+  }, []);
+  const handlePhotoRetry = useCallback(() => {
+    setPhotoError(false);
+    setPhotoRetryToken((v) => v + 1);
+  }, []);
+
+  // Print must never fire while an image is still mid-fetch (a half
+  // -loaded photo/logo/QR can print blank) — wait for every <img> within
+  // the certificate document to report loaded (or errored; an error is
+  // surfaced separately via photoError and blocks the Print button
+  // itself, so this is just a safety net against a slow-but-working load).
+  const waitForImagesToLoad = useCallback(async () => {
+    const root = docRef.current;
+    if (!root) return;
+    const images = Array.from(root.querySelectorAll("img"));
+    await Promise.all(
+      images.map((img) => {
+        if (img.complete) return Promise.resolve();
+        return new Promise<void>((resolve) => {
+          img.addEventListener("load", () => resolve(), { once: true });
+          img.addEventListener("error", () => resolve(), { once: true });
+        });
+      }),
+    );
+  }, []);
+
   const runPrintJob = useCallback(
-    (job: "paper" | "card") => {
+    async (job: "paper" | "card") => {
+      await waitForImagesToLoad();
       // Logged for an ISSUED certificate only, before the print dialog
       // opens — best-effort and non-blocking: a failed log call must
       // never stop a lab from actually printing the certificate.
@@ -162,10 +203,13 @@ export default function CertificatePreviewPage() {
       window.addEventListener("afterprint", onAfterPrint);
       window.print();
     },
-    [cardTicked, includeTerms, params.id, preview, refreshPrintHistory, selectedLayouts],
+    [cardTicked, includeTerms, params.id, preview, refreshPrintHistory, selectedLayouts, waitForImagesToLoad],
   );
 
   const handlePrintClick = useCallback(() => {
+    // The stone photo exists but failed to load — never print a blank/
+    // broken slot where it should be; staff must retry first.
+    if (photoError) return;
     if (printStage === "await-card") {
       runPrintJob("card");
       return;
@@ -175,7 +219,7 @@ export default function CertificatePreviewPage() {
     } else if (cardTicked) {
       runPrintJob("card");
     }
-  }, [cardTicked, paperTicked, printStage, runPrintJob]);
+  }, [cardTicked, paperTicked, photoError, printStage, runPrintJob]);
 
   if (loading) {
     return (
@@ -312,7 +356,8 @@ export default function CertificatePreviewPage() {
             type="button"
             className="gl-button"
             onClick={handlePrintClick}
-            disabled={!paperTicked && !cardTicked}
+            disabled={(!paperTicked && !cardTicked) || photoError}
+            title={photoError ? "The stone photo could not be loaded — retry before printing" : undefined}
           >
             <Printer />
             {printStage === "await-card" ? "Print card" : "Print"}
@@ -323,8 +368,32 @@ export default function CertificatePreviewPage() {
             {tickError}
           </p>
         )}
+        {photoError && (
+          <p
+            className="gl-error"
+            style={{
+              margin: 0,
+              fontSize: "0.8rem",
+              display: "flex",
+              alignItems: "center",
+              gap: "0.6rem",
+              justifyContent: "flex-end",
+            }}
+          >
+            The stone photo could not be loaded. Try again before printing.
+            <button type="button" className="gl-button-secondary gl-button-sm" onClick={handlePhotoRetry}>
+              Retry
+            </button>
+          </p>
+        )}
         {isGemstoneType && printStage === "idle" && printSummary && (
           <p style={{ margin: 0, fontSize: "0.78rem", color: "var(--gl-muted)" }}>{printSummary}</p>
+        )}
+        {cardTicked && cardOverflowFields.length > 0 && (
+          <p className="gl-error" style={{ margin: 0, fontSize: "0.8rem", maxWidth: 420, textAlign: "right" }}>
+            {cardOverflowFields.join(", ")} {cardOverflowFields.length === 1 ? "is" : "are"} too long for the PVC
+            card at its smallest readable size — shorten the value or print a paper report instead.
+          </p>
         )}
       </div>
 
@@ -345,21 +414,28 @@ export default function CertificatePreviewPage() {
       )}
 
       {isGemstoneType ? (
-        <CertificateDocument
-          certificate={preview.certificate}
-          subject={preview.subject}
-          laboratory={laboratory}
-          selectedLayouts={selectedLayouts}
-          includeTerms={includeTerms}
-          bleed={bleed}
-        />
-      ) : (
-        <div className="cert-doc-screen-wrap">
+        <div ref={docRef}>
           <CertificateDocument
             certificate={preview.certificate}
             subject={preview.subject}
             laboratory={laboratory}
             selectedLayouts={selectedLayouts}
+            includeTerms={includeTerms}
+            bleed={bleed}
+            onCardFieldsOverflowing={setCardOverflowFields}
+            onPhotoStatusChange={handlePhotoStatus}
+            photoRetryToken={photoRetryToken}
+          />
+        </div>
+      ) : (
+        <div className="cert-doc-screen-wrap" ref={docRef}>
+          <CertificateDocument
+            certificate={preview.certificate}
+            subject={preview.subject}
+            laboratory={laboratory}
+            selectedLayouts={selectedLayouts}
+            onPhotoStatusChange={handlePhotoStatus}
+            photoRetryToken={photoRetryToken}
           />
         </div>
       )}

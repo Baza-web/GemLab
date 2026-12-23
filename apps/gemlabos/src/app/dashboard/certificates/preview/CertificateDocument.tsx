@@ -1,3 +1,4 @@
+import { useState } from "react";
 import {
   CERTIFICATE_FIELDS_BY_TYPE,
   CERTIFICATE_TYPE_LABELS,
@@ -70,15 +71,23 @@ function AppraisedValueRow({ data }: { data: Record<string, unknown> }) {
   );
 }
 
+function GalleryPhoto({ photo }: { photo: CertificatePreviewSubject["photos"][number] }) {
+  const [failed, setFailed] = useState(false);
+  if (failed) return null; // never a broken-image icon on a printable document
+  return (
+    <div className="cert-doc-photo">
+      {/* eslint-disable-next-line @next/next/no-img-element -- signed S3 URL, no next/image remote-pattern config for it */}
+      <img src={photo.url} alt={photo.originalFilename} onError={() => setFailed(true)} />
+    </div>
+  );
+}
+
 function PhotoGallery({ photos }: { photos: CertificatePreviewSubject["photos"] }) {
   if (photos.length === 0) return null;
   return (
     <div className="cert-doc-photos">
       {photos.map((photo) => (
-        <div className="cert-doc-photo" key={photo.id}>
-          {/* eslint-disable-next-line @next/next/no-img-element -- signed S3 URL, no next/image remote-pattern config for it */}
-          <img src={photo.url} alt={photo.originalFilename} />
-        </div>
+        <GalleryPhoto photo={photo} key={photo.id} />
       ))}
     </div>
   );
@@ -189,6 +198,9 @@ export function CertificateDocument({
   includeTerms = true,
   bleed = false,
   signatureUrl,
+  onCardFieldsOverflowing,
+  onPhotoStatusChange,
+  photoRetryToken,
 }: {
   certificate: Certificate;
   subject: CertificatePreviewSubject | null;
@@ -207,6 +219,17 @@ export function CertificateDocument({
    * `undefined` renders an empty slot, same as before a signature was
    * ever configured. */
   signatureUrl?: string;
+  /** PVC Card only: field labels that still don't fit the card even
+   * shrunk to the floor size and wrapped — lets the preview toolbar warn
+   * staff before they print rather than the value ever being cut off. */
+  onCardFieldsOverflowing?: (labels: string[]) => void;
+  /** The stone photo (any layout) exists but failed to load — a
+   * different, print-blocking state from "no photo on this certificate"
+   * (which stays printable). Reported up so the toolbar can warn staff
+   * and hold the Print button until it's retried successfully. */
+  onPhotoStatusChange?: (status: "loaded" | "error") => void;
+  /** Bumped by the toolbar's Retry button. */
+  photoRetryToken?: number;
 }) {
   const data = certificate.data as Record<string, unknown>;
   const verifyUrl = certificate.qrIdentifier ? `${SITE_URL}/verify/qr/${certificate.qrIdentifier.qrCode}` : null;
@@ -243,6 +266,8 @@ export function CertificateDocument({
                         reportNumber={reportNumber}
                         date={date}
                         reference={reference}
+                        onPhotoStatusChange={onPhotoStatusChange}
+                        photoRetryToken={photoRetryToken}
                       />
                     ) : (
                       <AdvancedReportSheet
@@ -252,6 +277,8 @@ export function CertificateDocument({
                         heroPhoto={heroPhoto}
                         verifyUrl={verifyUrl}
                         date={date}
+                        onPhotoStatusChange={onPhotoStatusChange}
+                        photoRetryToken={photoRetryToken}
                       />
                     )}
                   </div>
@@ -280,6 +307,9 @@ export function CertificateDocument({
               verifyUrl={verifyUrl}
               signatureUrl={certificate.qrIdentifier ? signatureUrl : undefined}
               bleed={bleed}
+              onOverflowingFields={onCardFieldsOverflowing}
+              onPhotoStatusChange={onPhotoStatusChange}
+              photoRetryToken={photoRetryToken}
             />
           </div>
         )}
