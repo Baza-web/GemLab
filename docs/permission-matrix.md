@@ -189,6 +189,13 @@ Partner credentials themselves are unchanged from Phase 0
 only). What is new is that issuing takes a `scopes` list — see
 `docs/partner-api.md` "Scopes".
 
+`POST /api/v1/partner-credentials/:id/replacement` (issue a replacement
+key for the same partner) needs `partnerCredential:create`, the same
+permission as issuing and revoking; it adds no permission of its own.
+`partnerSubmission:read` shows a laboratory's staff the requests of all
+its partners. Isolation between partners applies to partner keys, not to
+staff — see `docs/partner-api.md` "Partners and keys".
+
 There is still no permission that maps to the partner key itself: a
 partner key is not a user and holds scopes, not permissions. It can never
 reach a staff route, and a staff token can never reach `/api/v1/partner/*`.

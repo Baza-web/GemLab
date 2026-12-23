@@ -54,7 +54,11 @@ data, not for interactive tenant/platform users:
   route), Owner/Admin only. `POST` issues a new credential and returns the
   raw key exactly once; `GET` lists issued credentials (never the raw key
   or its hash); `DELETE /:id` soft-revokes one (cross-tenant 404, never
-  403, never a hard delete).
+  403, never a hard delete). `POST /:id/replacement` issues a further key
+  for the same partner as an existing one (same permission as `POST`,
+  cross-tenant 404); a key from plain `POST` is always a new partner.
+  Partners of one laboratory cannot see each other's certification
+  requests — see `docs/partner-api.md` "Partners and keys".
 - `/api/v1/partner/*` — **partner-authenticated**: `PartnerAuthGuard`
   (the `partner-api-key` Passport strategy), never `JwtTenantAuthGuard`.
   Auth scheme: `Authorization: ApiKey <rawkey>` — a deliberately different
