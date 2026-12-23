@@ -49,6 +49,9 @@ if [ "${NODE_ENV:-}" = "production" ]; then
     esac
   done
 
+  [ "${#STORAGE_SECRET_ACCESS_KEY}" -ge 16 ] || die "STORAGE_SECRET_ACCESS_KEY is too short (it must be at least 16 characters)." \
+    "Generate fresh values with ./scripts/generate-secrets.sh"
+
   # A token signed for one purpose must never verify for another
   # (docs/security-plan.md): all four secrets must differ.
   distinct="$(printf '%s\n%s\n%s\n%s\n' \

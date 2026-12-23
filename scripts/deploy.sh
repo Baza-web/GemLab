@@ -78,13 +78,13 @@ step "Starting GEM LABS"
 dc up -d --no-build --remove-orphans
 
 step "Waiting for the apps to become healthy (up to 5 minutes)"
-if ! wait_healthy 300 postgres redis minio api gemlabos web; then
+if ! wait_healthy 300 postgres redis storage api gemlabos web; then
   say ""
   say "Last lines from the API log:"
   dc logs --tail 40 api || true
   die "GEM LABS did not become healthy. See DEPLOY.md > Troubleshooting. To return to the version that was running before:  ./scripts/rollback.sh"
 fi
-ok "postgres, redis, minio, api, gemlabos and web are healthy"
+ok "postgres, redis, storage, api, gemlabos and web are healthy"
 
 # Old, now-unreferenced build layers (not the ':previous' images).
 docker image prune -f >/dev/null 2>&1 || true

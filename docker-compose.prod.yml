@@ -15,9 +15,9 @@
 #     forwards the three hostnames to web / gemlabos / api.
 #   - postgres and redis sit on `gemlab_internal` only: no route in from the
 #     proxy, no route out to the internet.
-#   - minio is additionally on `gemlab_edge` for one reason: browsers
+#   - storage is additionally on `gemlab_edge` for one reason: browsers
 #     download photos through short-lived signed URLs, which the proxy
-#     forwards (GET only, one bucket). Its console is switched off.
+#     forwards (GET only, one bucket). It has no web console.
 #
 # Every name below is prefixed "gemlab" so nothing can collide with the ERP's
 # containers, volumes or networks on the same Docker host.
@@ -84,59 +84,40 @@ services:
       retries: 20
     logging: *default-logging
 
-  minio:
-    # MinIO publishes images on quay.io only (Docker Hub's minio/minio is
-    # gone). Pinned: `latest` on a storage service is an unreviewed upgrade
-    # on every `pull`.
-    image: ${MINIO_IMAGE:-quay.io/minio/minio:RELEASE.2025-09-07T16-13-09Z}
+  # S3-compatible file storage (photos, documents): Versity S3 Gateway in
+  # front of an ordinary directory. Objects are plain files under
+  # /data/buckets/<bucket>/, their details (content type, ...) under
+  # /data/meta/ - which is what makes backup and restore a simple file copy.
+  # (MinIO, which development used, no longer publishes container images.)
+  # Private by design: no bucket policy is ever set, so only requests signed
+  # with the key below are answered; anonymous requests get 403.
+  storage:
+    image: ${STORAGE_IMAGE:-versity/versitygw:v1.12.0}
     restart: unless-stopped
     <<: *hardening
-    command: server /data
+    cap_drop:
+      - ALL
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - mkdir -p /data/buckets /data/meta && exec /usr/local/bin/versitygw --port :7070 --health /health --quiet posix --sidecar /data/meta /data/buckets
     environment:
-      MINIO_ROOT_USER: ${MINIO_ROOT_USER:?Set MINIO_ROOT_USER in .env}
-      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:?Set MINIO_ROOT_PASSWORD in .env (run ./scripts/generate-secrets.sh)}
-      # No web console: nobody needs it, and it is one less login page.
-      MINIO_BROWSER: "off"
-      MINIO_UPDATE: "off"
+      # Read by the gateway from the environment - never on a command line.
+      ROOT_ACCESS_KEY: ${STORAGE_ACCESS_KEY_ID:?Set STORAGE_ACCESS_KEY_ID in .env}
+      ROOT_SECRET_KEY: ${STORAGE_SECRET_ACCESS_KEY:?Set STORAGE_SECRET_ACCESS_KEY in .env (run ./scripts/generate-secrets.sh)}
     volumes:
-      - minio_data:/data
+      - storage_data:/data
     networks:
       internal: {}
       edge:
         aliases:
-          - gemlab-minio
-    mem_limit: ${MINIO_MEM_LIMIT:-512m}
+          - gemlab-storage
+    mem_limit: ${STORAGE_MEM_LIMIT:-256m}
     healthcheck:
-      test: ["CMD", "mc", "ready", "local"]
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:7070/health"]
       interval: 5s
       timeout: 5s
       retries: 20
       start_period: 5s
-    logging: *default-logging
-
-  # One-shot: creates the bucket (private - no anonymous access) and the
-  # API's own least-privilege storage user, then exits. Safe to re-run; it
-  # runs on every `up`. The API never holds MinIO's root credentials.
-  minio-init:
-    # The server image ships the `mc` client too, so the set-up job (and the
-    # backup/restore scripts, which reuse this service) need no second image.
-    image: ${MINIO_IMAGE:-quay.io/minio/minio:RELEASE.2025-09-07T16-13-09Z}
-    restart: "no"
-    <<: *hardening
-    depends_on:
-      minio:
-        condition: service_healthy
-    environment:
-      MINIO_ROOT_USER: ${MINIO_ROOT_USER:?Set MINIO_ROOT_USER in .env}
-      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:?Set MINIO_ROOT_PASSWORD in .env (run ./scripts/generate-secrets.sh)}
-      STORAGE_BUCKET: ${STORAGE_BUCKET:-gemlab-files}
-      STORAGE_ACCESS_KEY_ID: ${STORAGE_ACCESS_KEY_ID:?Set STORAGE_ACCESS_KEY_ID in .env}
-      STORAGE_SECRET_ACCESS_KEY: ${STORAGE_SECRET_ACCESS_KEY:?Set STORAGE_SECRET_ACCESS_KEY in .env (run ./scripts/generate-secrets.sh)}
-    volumes:
-      - ./deploy/minio/init.sh:/init.sh:ro
-    entrypoint: ["/bin/sh", "/init.sh"]
-    networks:
-      - internal
     logging: *default-logging
 
   # --------------------------------------------------------------------------
@@ -158,8 +139,8 @@ services:
         condition: service_healthy
       redis:
         condition: service_healthy
-      minio-init:
-        condition: service_completed_successfully
+      storage:
+        condition: service_healthy
     environment:
       NODE_ENV: production
       PORT: "4000"
@@ -171,9 +152,10 @@ services:
       JWT_PLATFORM_REFRESH_SECRET: ${JWT_PLATFORM_REFRESH_SECRET:?Set JWT_PLATFORM_REFRESH_SECRET in .env (run ./scripts/generate-secrets.sh)}
       JWT_ACCESS_TTL: ${JWT_ACCESS_TTL:-15m}
       JWT_REFRESH_TTL: ${JWT_REFRESH_TTL:-30d}
-      # Object storage: the API talks to MinIO on the private network, and
-      # signs download links for the public address the proxy exposes.
-      STORAGE_ENDPOINT: http://minio:9000
+      # Object storage: the API talks to the gateway on the private network,
+      # and signs download links for the public address the proxy exposes.
+      # The API creates its bucket on first start.
+      STORAGE_ENDPOINT: http://storage:7070
       STORAGE_PUBLIC_ENDPOINT: https://${API_HOST:?Set API_HOST in .env}
       STORAGE_REGION: us-east-1
       STORAGE_BUCKET: ${STORAGE_BUCKET:-gemlab-files}
@@ -318,8 +300,8 @@ volumes:
     name: gemlab_postgres_data
   redis_data:
     name: gemlab_redis_data
-  minio_data:
-    name: gemlab_minio_data
+  storage_data:
+    name: gemlab_storage_data
   caddy_data:
     name: gemlab_caddy_data
   caddy_config:

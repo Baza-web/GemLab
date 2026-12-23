@@ -66,7 +66,7 @@
 	handle @files {
 		# An uploaded file must never run as a page of this origin.
 		header Content-Security-Policy "default-src 'none'; sandbox"
-		reverse_proxy gemlab-minio:9000
+		reverse_proxy gemlab-storage:7070
 	}
 
 	handle /api/* {

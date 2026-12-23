@@ -10,6 +10,7 @@
 #
 #   db/gemlab-db-YYYY-MM-DD_HHMMSS.dump   PostgreSQL dump (pg_dump custom format)
 #   files/current/                        every uploaded file, as plain files
+#                                         (buckets/) with their details (meta/)
 #   files/snapshots/YYYY-MM-DD/           that day's view of the files (hard
 #                                         links: a snapshot costs almost no space)
 #   config/gemlab.env                     copy of .env (the secrets a restore needs)
@@ -66,27 +67,18 @@ say "    database: $db_file ($(du -h "$db_file" | cut -f1))"
 
 # --- uploaded files ------------------------------------------------------------
 if [ "$db_only" = 0 ]; then
-  bucket="$(env_value STORAGE_BUCKET)"; bucket="${bucket:-gemlab-files}"
-  # A throw-away MinIO client container on the private network; it runs as
-  # the calling user so the files it writes belong to you, not to root.
-  # (The script below runs inside the container; its variables are the container's.)
-  # shellcheck disable=SC2016
-  dc run --rm --no-deps -T \
-      --user "$(id -u):$(id -g)" \
-      -e MC_CONFIG_DIR=/tmp/.mc \
-      -e GEMLAB_BUCKET="$bucket" \
-      -v "$BACKUP_DIR/files/current:/backup" \
-      --entrypoint /bin/sh minio-init -c '
-        set -eu
-        mc alias set gemlab http://minio:9000 "$MINIO_ROOT_USER" "$MINIO_ROOT_PASSWORD" >/dev/null
-        mc mirror --quiet --overwrite --preserve "gemlab/$GEMLAB_BUCKET" /backup
-      ' || die "Copying the uploaded files failed. The database dump above was written; the file copy is incomplete."
+  # Storage keeps every object as an ordinary file (buckets/) next to its
+  # stored details such as the content type (meta/): a file copy is a
+  # complete backup. Objects appear atomically and are never modified, so
+  # copying while the lab is working is safe.
+  dc exec -T storage tar -C /data -cf - buckets meta | tar -C "$BACKUP_DIR/files/current" -xf - \
+    || die "Copying the uploaded files failed. The database dump above was written; the file copy is incomplete."
 
   # Dated snapshot. Files are never modified once uploaded, so hard links
   # are a faithful copy that costs no extra space.
   rm -rf "$BACKUP_DIR/files/snapshots/$today"
   cp -al "$BACKUP_DIR/files/current" "$BACKUP_DIR/files/snapshots/$today"
-  file_count="$(find "$BACKUP_DIR/files/current" -type f | wc -l)"
+  file_count="$(find "$BACKUP_DIR/files/current/buckets" -type f -not -path '*/.vgwlocks/*' | wc -l)"
   say "    files:    $BACKUP_DIR/files/snapshots/$today ($file_count files)"
 
   # The secrets a restore on a new server needs (notably

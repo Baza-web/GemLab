@@ -84,7 +84,7 @@ run_health() {
   expect_status "public verification search page" 200 "$WEB_URL/verify"
   expect_status "GemlabOS login page" 200 "$GEMLABOS_URL/login"
   expect_status "API host serves nothing outside /api and the file bucket" 404 "$API_URL/"
-  expect_status "storage admin/health endpoints are not exposed" 404 "$API_URL/minio/health/live"
+  expect_status "storage admin/health endpoints are not exposed" 404 "$API_URL/health"
   expect_status "unknown certificate number is answered, not an error" 200 "$WEB_URL/verify/NO-SUCH-CERTIFICATE"
 
   local url
@@ -135,7 +135,7 @@ need() {  # description, value
 }
 
 check_certificate() {  # number, qr, photo-sha (may be empty)
-  local number="$1" qr="$2" photo_sha="$3" body page photo_url got_sha
+  local number="$1" qr="$2" photo_sha="$3" body page photo_url got_sha put_status
   body="$(c "$API_URL/api/v1/public/verify/$number")"
   if [ "$(printf '%s' "$body" | jq -r '.status')" = "VALID" ]; then pass "API verifies $number as VALID"
   else fail "API verification of $number: $(printf '%s' "$body" | jq -c '.' 2>/dev/null | cut -c1-200)"; fi
@@ -164,7 +164,12 @@ check_certificate() {  # number, qr, photo-sha (may be empty)
       if [ "${SMOKE_EXPECT_PRIVATE_BUCKET:-yes}" = "yes" ]; then
         expect_status "the same file WITHOUT its signature is refused" 403 "${photo_url%%\?*}"
         expect_status "the bucket cannot be listed anonymously" 403 "$API_URL/$(printf '%s' "${photo_url#"$API_URL"/}" | cut -d/ -f1)/"
-        expect_status "uploading straight to storage is refused" 403 -X PUT --data x "${photo_url%%\?*}.evil"
+        # Refused by the proxy (403/404/405 depending on which proxy) - never accepted.
+        put_status="$(status_of -X PUT --data x "${photo_url%%\?*}.evil")"
+        case "$put_status" in
+          403|404|405) pass "uploading straight to storage is refused ($put_status)" ;;
+          *) fail "uploading straight to storage: expected a refusal, got HTTP $put_status" ;;
+        esac
       fi
     fi
   fi

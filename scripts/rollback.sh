@@ -36,7 +36,7 @@ step "Restarting GEM LABS on the previous version"
 dc up -d --no-build
 
 step "Waiting for the apps to become healthy (up to 5 minutes)"
-if ! wait_healthy 300 postgres redis minio api gemlabos web; then
+if ! wait_healthy 300 postgres redis storage api gemlabos web; then
   dc logs --tail 40 api || true
   die "The previous version did not become healthy either. See DEPLOY.md > Troubleshooting."
 fi

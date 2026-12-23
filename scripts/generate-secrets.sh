@@ -28,7 +28,6 @@ generate() {
   cat <<EOT
 POSTGRES_PASSWORD=$(alnum 24)
 REDIS_PASSWORD=$(alnum 24)
-MINIO_ROOT_PASSWORD=$(alnum 24)
 STORAGE_SECRET_ACCESS_KEY=$(alnum 24)
 JWT_ACCESS_SECRET=$(token)
 JWT_REFRESH_SECRET=$(token)

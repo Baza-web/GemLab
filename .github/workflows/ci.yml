@@ -113,7 +113,7 @@ jobs:
       - uses: actions/checkout@v4
 
       - name: Shell scripts pass shellcheck
-        run: shellcheck -x scripts/*.sh deploy/ci/*.sh deploy/api/docker-entrypoint.sh deploy/api/gemlab-bootstrap deploy/minio/init.sh
+        run: shellcheck -x scripts/*.sh deploy/ci/*.sh deploy/api/docker-entrypoint.sh deploy/api/gemlab-bootstrap
 
       - name: Configuration - secrets are required, nothing but the proxy is published
         run: |
@@ -180,11 +180,8 @@ jobs:
 
       - name: Third-party images can be pulled (database, Redis, file storage)
         run: |
-          if ! docker compose -f docker-compose.prod.yml pull -q postgres redis minio minio-init; then
+          if ! docker compose -f docker-compose.prod.yml pull -q postgres redis storage; then
             echo "::error::a pinned third-party image could not be pulled"
-            image="$(docker compose -f docker-compose.prod.yml config --format json | jq -r '.services.minio.image')"
-            echo "Newest tags published for ${image%%:*}:"
-            skopeo list-tags "docker://${image%%:*}" | jq -r '.Tags[]' | sort | tail -n 8 || true
             exit 1
           fi
 
@@ -225,10 +222,10 @@ jobs:
           published="$(docker ps --filter label=com.docker.compose.project=gemlab --format '{{.Names}} {{.Ports}}' | grep -E '0\.0\.0\.0|\[::\]|->' || true)"
           [ -z "$published" ] || { echo "::error::published ports: $published"; exit 1; }
           echo "no GEM LABS container publishes a port"
-          for port in 3000 3001 4000 5432 6379 9000 9001; do
+          for port in 3000 3001 4000 5432 6379 7070; do
             if curl -s --max-time 2 -o /dev/null "http://127.0.0.1:$port/"; then echo "::error::port $port answers on the host"; exit 1; fi
           done
-          echo "app, database, Redis and MinIO ports do not answer on the host"
+          echo "app, database, Redis and storage ports do not answer on the host"
           deploy/ci/erp-check.sh "$ERP_DIR" "$ERP_CERT" "after GEM LABS started"
 
       - name: "Shared server: add the three hostnames over http"
@@ -334,7 +331,7 @@ jobs:
         run: |
           set -euo pipefail
           dc() { docker compose -f docker-compose.prod.yml "$@"; }
-          dc stop api gemlabos web minio
+          dc stop api gemlabos web storage
           (cd "$ERP_DIR" && docker compose exec -T nginx nginx -t && docker compose exec -T nginx nginx -s reload)
           # The hard case: nginx starting from cold while every GEM LABS upstream is gone.
           (cd "$ERP_DIR" && docker compose restart nginx)
@@ -363,7 +360,10 @@ jobs:
           dump="$(ls "$GEMLAB_BACKUP_DIR"/db/gemlab-db-*.dump | tail -n 1)"
           files="$GEMLAB_BACKUP_DIR/files/snapshots/$(date +%F)"
           test -s "$dump" && test -d "$files" && test -s "$GEMLAB_BACKUP_DIR/config/gemlab.env"
-          test "$(find "$files" -type f | wc -l)" -ge 1
+          test "$(find "$files/buckets" -type f -not -path '*/.vgwlocks/*' | wc -l)" -ge 1
+          # The stored photo is an ordinary file in the backup, byte for byte.
+          photo_sha="$(jq -r .photoSha256 "$SMOKE_STATE_FILE")"
+          find "$files/buckets" -type f -not -path '*/.vgwlocks/*' -exec sha256sum {} + | grep -q "^$photo_sha "
           test "$(stat -c %a "$dump")" = 600
 
           # The disaster: containers AND volumes gone.

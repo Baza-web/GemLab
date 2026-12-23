@@ -39,6 +39,9 @@ files_dir="${args[1]:-}"
 [ -s "$db_file" ] || die "Database dump not found or empty: $db_file"
 if [ -n "$files_dir" ]; then
   [ -d "$files_dir" ] || die "Files folder not found: $files_dir"
+  if [ ! -d "$files_dir/buckets" ] || [ ! -d "$files_dir/meta" ]; then
+    die "$files_dir is not a files backup (it has no buckets/ and meta/ folders). Use ~/gemlab-backups/files/current or one of files/snapshots/<date>."
+  fi
   files_dir="$(cd "$files_dir" && pwd)"
 fi
 
@@ -47,7 +50,7 @@ require_env_file
 BACKUP_DIR="${GEMLAB_BACKUP_DIR:-$HOME/gemlab-backups}"
 
 if [ -z "$(dc ps -q postgres 2>/dev/null)" ] || ! dc exec -T postgres pg_isready -U gemlab -d postgres >/dev/null 2>&1; then
-  die "The database container is not running. Start the stack first:  docker compose -f docker-compose.prod.yml up -d postgres minio"
+  die "The database container is not running. Start the stack first:  docker compose -f docker-compose.prod.yml up -d postgres storage"
 fi
 
 # Refuse a file that is not a readable dump BEFORE touching the live database.
@@ -88,27 +91,17 @@ ok "database restored from $(basename "$db_file")"
 
 if [ -n "$files_dir" ]; then
   step "Copying the files back into storage"
-  bucket="$(env_value STORAGE_BUCKET)"; bucket="${bucket:-gemlab-files}"
-  # minio-init first: on a brand-new server the bucket does not exist yet.
-  dc up -d minio
-  dc run --rm -T minio-init >/dev/null
-  # The script below runs inside the container; its variables are the container's.
-  # shellcheck disable=SC2016
-  dc run --rm --no-deps -T \
-      -e MC_CONFIG_DIR=/tmp/.mc \
-      -e GEMLAB_BUCKET="$bucket" \
-      -v "$files_dir:/backup:ro" \
-      --entrypoint /bin/sh minio-init -c '
-        set -eu
-        mc alias set gemlab http://minio:9000 "$MINIO_ROOT_USER" "$MINIO_ROOT_PASSWORD" >/dev/null
-        mc mirror --quiet --overwrite --preserve /backup "gemlab/$GEMLAB_BUCKET"
-      ' || die "Copying the files back failed. The database WAS restored; run the command again to retry the files."
+  dc up -d storage
+  wait_healthy 120 storage || die "The storage container did not become healthy. The database WAS restored; fix storage (docker compose logs storage) and run the command again."
+  # -o: the files become the storage service's own, whoever owned the backup copy.
+  tar -C "$files_dir" -cf - buckets meta | dc exec -T storage tar -C /data -xof - \
+    || die "Copying the files back failed. The database WAS restored; run the command again to retry the files."
   ok "files restored from $files_dir"
 fi
 
 step "Starting the apps"
 dc up -d --no-build
-if ! wait_healthy 300 postgres redis minio api gemlabos web; then
+if ! wait_healthy 300 postgres redis storage api gemlabos web; then
   dc logs --tail 40 api || true
   die "The apps did not become healthy after the restore. See DEPLOY.md > Troubleshooting."
 fi

@@ -28,7 +28,7 @@ Everything GEM LABS creates is named so it cannot be confused with the ERP:
 | --- | --- |
 | Folder | `~/gemlab` |
 | Docker project / containers | `gemlab` / `gemlab-api-1`, `gemlab-web-1`, ... |
-| Docker volumes (the data) | `gemlab_postgres_data`, `gemlab_redis_data`, `gemlab_minio_data` |
+| Docker volumes (the data) | `gemlab_postgres_data`, `gemlab_redis_data`, `gemlab_storage_data` |
 | Docker networks | `gemlab_internal` (private), `gemlab_edge` (shared with the ERP's nginx) |
 | Backups | `~/gemlab-backups` |
 | Files added to the ERP folder | `docker-compose.override.yml`, `nginx/conf.d/gemlab.conf` |
@@ -125,7 +125,7 @@ docker stats --no-stream # what the ERP's containers use right now
 | Whole server (ERP + GEM LABS together) | 4 GB RAM + 4 GB swap, 2 CPUs | **8 GB RAM, 4 CPUs, 80 GB disk** |
 
 GEM LABS normally uses 1–1.5 GB of memory. Each container has a ceiling
-(about 3 GB in total) so that a runaway process cannot starve the ERP, and the
+(about 2.7 GB in total) so that a runaway process cannot starve the ERP, and the
 installer builds the three applications one at a time for the same reason.
 
 **If memory is tight**, add 4 GB of swap (safe, takes ten seconds, survives reboots):
@@ -155,7 +155,7 @@ grep -E '^(WEB_HOST|GEMLABOS_HOST|API_HOST)=' .env
 The second command fills in every password and key with a fresh random value
 (it never shows them, and it never changes a value that is already there).
 
-**You should see** one line starting `Filled in .env:` that names nine settings, then the three addresses:
+**You should see** one line starting `Filled in .env:` that names eight settings, then the three addresses:
 
 ```
 WEB_HOST=gemlab.baza-boutique.com
@@ -201,7 +201,7 @@ reports healthy. The database tables are created automatically.
 **You should see**, at the end:
 
 ```
-    OK: postgres, redis, minio, api, gemlabos and web are healthy
+    OK: postgres, redis, storage, api, gemlabos and web are healthy
 Done. Running version: ...
 ```
 
@@ -424,7 +424,7 @@ container or a volume cannot remove the backups:
 | Path | Contents |
 | --- | --- |
 | `db/gemlab-db-<date>_<time>.dump` | The whole database (checked for readability as it is written) |
-| `files/current/` | Every uploaded photo and document, as ordinary files |
+| `files/current/` | Every uploaded photo and document as an ordinary file (`buckets/`), with its stored details (`meta/`) |
 | `files/snapshots/<date>/` | The files as they were on that day |
 | `config/gemlab.env` | A copy of `.env` |
 | `backup.log` | One entry per night |
@@ -640,7 +640,8 @@ sudo ufw enable
 | --- | --- |
 | Public site, GemlabOS, API | Yes — only through nginx, only over https |
 | Uploaded files | Only through links the API signs, valid for a few minutes, read-only |
-| Database, Redis, file storage and its admin console | **No.** They publish no port and sit on a private Docker network with no route to the outside |
+| Database and Redis | **No.** They publish no port and sit on a private Docker network with no route in or out |
+| File storage itself | **No.** It publishes no port and has no web console; nginx forwards only read requests for the one bucket, and storage answers only correctly signed ones |
 | The applications' own ports | **No.** Only nginx can reach them, over `gemlab_edge` |
 
 All three addresses send security headers (https only, no framing, no content
@@ -662,7 +663,7 @@ Afterwards, save the new `.env` in your password manager.
 | --- | --- |
 | A user's password | `docker compose exec api gemlab-bootstrap reset-password` |
 | Sign-in keys (`JWT_*_SECRET`, four lines) | Empty the four values in `.env`, `./scripts/generate-secrets.sh --write .env`, `docker compose up -d api`. Everyone is signed out and signs in again. |
-| `STORAGE_SECRET_ACCESS_KEY`, `MINIO_ROOT_PASSWORD`, `REDIS_PASSWORD` | Empty the value in `.env`, `./scripts/generate-secrets.sh --write .env`, `docker compose up -d`. |
+| `STORAGE_SECRET_ACCESS_KEY`, `REDIS_PASSWORD` | Empty the value in `.env`, `./scripts/generate-secrets.sh --write .env`, `docker compose up -d`. |
 | `POSTGRES_PASSWORD` | The database must be told first: `docker compose exec postgres psql -U gemlab -d gemlab`, type `\password gemlab`, enter the new password twice, `\q`. Then put the same value in `.env` and `docker compose up -d`. |
 | `GOOGLE_CLIENT_SECRET` | Create a new secret in Google Cloud Console, put it in `.env`, `docker compose up -d api`. |
 | `DRIVE_TOKEN_ENCRYPTION_KEY` | Changing it makes the stored Google connection unreadable: afterwards, connect Google Drive again as in `docs/drive-backup.md`. |
@@ -694,7 +695,7 @@ docker network create gemlab_edge
 ./scripts/deploy.sh
 ```
 
-**You should see** `postgres, redis, minio, api, gemlabos and web are healthy`.
+**You should see** `postgres, redis, storage, api, gemlabos and web are healthy`.
 Within a minute the three addresses answer over https
 (`./scripts/smoke-test.sh health`). Then continue with steps 10–12 above;
 *Updating*, *Rolling back*, *Backups*, *Printing* and *Security* apply
@@ -719,5 +720,5 @@ Certificate trouble in this mode: `docker compose logs proxy`.
 
 Memory ceilings per container (changeable in `.env`, see the template):
 API 1 GB (includes the headless browser — only one runs at a time),
-database 512 MB, file storage 512 MB, GemlabOS 384 MB, public site 384 MB,
+database 512 MB, file storage 256 MB, GemlabOS 384 MB, public site 384 MB,
 Redis 160 MB.
