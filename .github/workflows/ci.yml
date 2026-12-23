@@ -49,6 +49,10 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
+      # The API's types come from the generated Prisma client.
+      - name: Generate the Prisma client
+        run: pnpm --filter @gemlab/api prisma:generate
+
       - name: Lint
         run: pnpm --filter @gemlab/api lint && pnpm --filter @gemlab/web lint && pnpm --filter @gemlab/gemlabos lint
 

@@ -492,7 +492,7 @@ GOOGLE_DRIVE_REDIRECT_URI=
 with Google: take it from `docs/drive-backup.md`, do not guess it.
 `DRIVE_TOKEN_ENCRYPTION_KEY` was already generated in step 4 — leave it as it
 is. The other values that feature needs (`GEMLABOS_BASE_URL`, `CHROMIUM_PATH`,
-`RENDER_BASE_URL`, `CHROMIUM_NO_SANDBOX`) are set automatically. Apply the change with:
+`RENDER_BASE_URL`, `CHROMIUM_NO_SANDBOX`, `GEMLABOS_INTERNAL_API_BASE_URL`) are set automatically. Apply the change with:
 
 ```bash
 cd ~/gemlab && docker compose up -d api

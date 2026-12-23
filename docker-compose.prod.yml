@@ -210,6 +210,11 @@ services:
     depends_on:
       api:
         condition: service_healthy
+    environment:
+      # The staff app's own server fetches a certificate straight from the API
+      # when its PDF copy is made; the public address need not be reachable
+      # from in here.
+      GEMLABOS_INTERNAL_API_BASE_URL: http://gemlab-api:4000/api/v1
     networks:
       edge:
         aliases:
