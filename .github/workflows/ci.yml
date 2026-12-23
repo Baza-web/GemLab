@@ -400,8 +400,25 @@ jobs:
           echo "// ci: simulated update" >> apps/api/src/main.ts
           echo "// ci: simulated update" >> apps/web/src/app/page.tsx
           echo "// ci: simulated update" >> apps/gemlabos/src/app/page.tsx
+          # "A coming version adds a permission": make this database look older by
+          # removing one (its grants go with it), and remember the owner's password hash.
+          psql() { docker compose -f docker-compose.prod.yml exec -T postgres psql -U gemlab -d gemlab -At "$@"; }
+          counts() { psql -c "select (select count(*) from permissions) || ' permissions, ' || (select count(*) from role_permissions) || ' grants'"; }
+          accounts() { psql -c "select md5(coalesce(string_agg(email || \"passwordHash\", ',' order by email), '')) from users" -c "select md5(coalesce(string_agg(email || \"passwordHash\", ',' order by email), '')) from platform_users"; }
+          counts_full="$(counts)"; accounts_before="$(accounts)"
+          psql -c "delete from permissions where key = 'audit:read'"
+          test "$(counts)" != "$counts_full"
+
           ./scripts/deploy.sh
           test "$before" != "$(docker image inspect -f '{{.Id}}' gemlab-api:latest)"
+          test "$before" = "$(docker image inspect -f '{{.Id}}' gemlab-api:previous)"
+          # Every deploy re-applies the built-in permissions and role grants ...
+          echo "before: $counts_full / after deploy: $(counts)"
+          test "$(counts)" = "$counts_full"
+          # ... without touching any account or password.
+          test "$(accounts)" = "$accounts_before"
+          # Deploying again with nothing changed must keep the rollback point.
+          ./scripts/deploy.sh --no-backup
           test "$before" = "$(docker image inspect -f '{{.Id}}' gemlab-api:previous)"
           ls "$GEMLAB_BACKUP_DIR"/db/ | tee "$RUNNER_TEMP/dumps.txt"
           test "$(grep -c '^gemlab-db-' "$RUNNER_TEMP/dumps.txt")" -ge 2   # deploy.sh backed up first

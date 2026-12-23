@@ -42,9 +42,20 @@ ok "configuration is valid"
 
 commit_now="$(git -C "$GEMLAB_DIR" rev-parse --short HEAD 2>/dev/null || echo unknown)"
 images=(gemlab-api gemlab-gemlabos gemlab-web)
+# What an image IS (its layers and settings), independent of the id Docker
+# gives it - some Docker versions give every build a new id even when
+# nothing changed.
+fingerprint() { docker image inspect -f '{{json .RootFS.Layers}} {{json .Config}}' "$1" 2>/dev/null | sha256sum | cut -d' ' -f1; }
+# Hold on to the images that are running now under a second name BEFORE
+# building: once ":latest" points at a new build, Docker may no longer be
+# able to find the old one.
 declare -A running_before=()
 for image in "${images[@]}"; do
-  running_before[$image]="$(docker image inspect -f '{{.Id}}' "$image:latest" 2>/dev/null || true)"
+  running_before[$image]=""
+  if docker image inspect "$image:latest" >/dev/null 2>&1; then
+    running_before[$image]="$(fingerprint "$image:latest")"
+    docker tag "$image:latest" "$image:rollback-candidate"
+  fi
 done
 
 if [ "$do_backup" = 1 ] && [ -n "$(dc ps -q postgres 2>/dev/null)" ] \
@@ -56,7 +67,8 @@ fi
 step "Building the images, one at a time (this takes several minutes)"
 for service in api gemlabos web; do
   say "    building $service ..."
-  dc build ${build_args[@]+"${build_args[@]}"} "$service"
+  # No provenance attachment: it only makes otherwise identical builds differ.
+  BUILDX_NO_DEFAULT_ATTESTATIONS=1 dc build ${build_args[@]+"${build_args[@]}"} "$service"
 done
 ok "images built from commit $commit_now"
 
@@ -64,13 +76,16 @@ step "Keeping the version that was running, for rollback"
 kept=0
 for image in "${images[@]}"; do
   before="${running_before[$image]}"
-  after="$(docker image inspect -f '{{.Id}}' "$image:latest")"
   # Only when this build really produced something new - re-running the
   # script without changes must not overwrite the rollback point.
-  if [ -n "$before" ] && [ "$before" != "$after" ]; then
-    docker tag "$before" "$image:previous"
-    kept=1
-  fi
+  if [ -n "$before" ] && [ "$before" != "$(fingerprint "$image:latest")" ]; then kept=1; fi
+done
+for image in "${images[@]}"; do
+  [ -n "${running_before[$image]}" ] || continue
+  # All three together, even if only one changed: a rollback must bring
+  # back the exact set that was running, not a mix of versions.
+  if [ "$kept" = 1 ]; then docker tag "$image:rollback-candidate" "$image:previous"; fi
+  docker image rm "$image:rollback-candidate" >/dev/null 2>&1 || true
 done
 if [ "$kept" = 1 ]; then ok "previous images kept as ':previous' (./scripts/rollback.sh)"; else ok "nothing new to keep (first install, or no change)"; fi
 
