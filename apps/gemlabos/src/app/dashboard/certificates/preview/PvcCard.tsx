@@ -217,9 +217,15 @@ export function PvcCard({
 
   return (
     <>
-      {/* The injected @page override for this layout — see preview/[id]/page.tsx,
-          which only renders this block while the PVC Card layout is active. */}
-      <style>{`@media print { @page { size: ${pageW}mm ${pageH}mm; margin: 0; } }`}</style>
+      {/* The injected @page override for this layout. Named (not the
+          default/unnamed @page) so it never collides with the paper
+          reports' own named pages when both the card and a paper report
+          are ticked at once — this component is mounted (just
+          display:none'd by [data-print-job-scope]) whenever PVC Card is
+          ticked, regardless of which print job is currently running, so
+          an unnamed @page here would silently resize every other page
+          in the document too. */}
+      <style>{`@media print { @page pvc-card { size: ${pageW}mm ${pageH}mm; margin: 0; } }`}</style>
 
       {/* On-screen board: zoomed, rounded, clipped — hidden in print. */}
       <div className="pvc-board" data-print-hide="true">

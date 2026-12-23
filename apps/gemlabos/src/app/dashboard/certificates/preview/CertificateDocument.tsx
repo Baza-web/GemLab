@@ -1,17 +1,15 @@
 import {
-  ADVANCED_REPORT_ONLY_FIELD_KEYS,
   CERTIFICATE_FIELDS_BY_TYPE,
   CERTIFICATE_TYPE_LABELS,
   type Certificate,
   type CertificateFieldSpec,
-  type CertificatePreviewPhoto,
   type CertificatePreviewSubject,
   type GemstoneReportLayout,
   type Laboratory,
 } from "../../../../lib/types";
 import { QrCode } from "../QrCode";
-import { getGemstoneComments, getGemstoneValue, getGemstoneWeight } from "./gemstoneFieldFormat";
-import { GRL_ASSETS, GRL_CONTACT, GRL_LAB_SIGNATORY, isGrlLaboratory } from "./grlBranding";
+import { AdvancedReportSheet, SapphireReportSheet, TermsSheet } from "./GrlReportSheets";
+import { GRL_PAPER_LAYOUTS } from "./layouts";
 import { PvcCard } from "./PvcCard";
 
 const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000";
@@ -34,18 +32,6 @@ function formatFieldValue(field: CertificateFieldSpec, value: unknown): string {
 function formatLongDate(iso: string | null): string {
   if (!iso) return "—";
   return new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" });
-}
-
-/** "M. ZAROOK HANIFFA, Former member of Local Government, 25 year
- * experienced Sapphire Expert" -> 3 wrapped lines, same as the real
- * Advanced Report's per-certificate signatory block. A plain name with no
- * commas just renders as one line. */
-function splitSignatoryLines(value: unknown): string[] {
-  if (typeof value !== "string" || !value.trim()) return [];
-  return value
-    .split(",")
-    .map((s) => s.trim())
-    .filter(Boolean);
 }
 
 function FieldsTable({ fields, data }: { fields: CertificateFieldSpec[]; data: Record<string, unknown> }) {
@@ -98,86 +84,12 @@ function PhotoGallery({ photos }: { photos: CertificatePreviewSubject["photos"] 
   );
 }
 
-/** The Sapphire/Advanced Report layouts show exactly one representational
- * photo of the subject, centered, with a fixed disclaimer caption that
- * appears on the real document regardless of whether a real photo was
- * attached yet. */
-function GemstoneHeroPhoto({ photo }: { photo: CertificatePreviewPhoto | undefined }) {
-  return (
-    <div className="cert-doc-hero">
-      {photo ? (
-        // eslint-disable-next-line @next/next/no-img-element -- signed S3 URL
-        <img src={photo.url} alt={photo.originalFilename} className="cert-doc-hero-img" />
-      ) : (
-        <div className="cert-doc-hero-placeholder" aria-hidden="true">
-          No photo on file
-        </div>
-      )}
-      <p className="cert-doc-hero-caption">
-        This photo is for representational purpose only.
-        <br />
-        Size and/ or the color of the gemstone may vary from original.
-      </p>
-    </div>
-  );
-}
-
 function statusBadgeClass(status: Certificate["status"]): string {
   if (status === "DRAFT" || status === "PENDING_APPROVAL") return "cert-doc-badge cert-doc-badge-draft";
   if (status === "REVOKED" || status === "SUPERSEDED" || status === "CANCELLED") {
     return "cert-doc-badge cert-doc-badge-revoked";
   }
   return "cert-doc-badge";
-}
-
-const TERMS_AND_LIMITATIONS = [
-  "This report describes the subject article examined and is an expression of opinion by the issuing laboratory. It is not a guarantee, valuation, or appraisal of monetary worth, and it does not constitute a warranty against loss or damage.",
-  "Any treatment disclosure reflects findings available using the methods and equipment applied at the time of examination. Detection of all possible treatments cannot be guaranteed, as new techniques and materials continue to be developed.",
-  "This certificate is void if altered in any way. Its authenticity should always be confirmed against the live record at the verification link below — a photograph or printed copy of this document, by itself, proves nothing.",
-  "The laboratory accepts no liability to any party for actions taken, or losses incurred, in reliance upon this report beyond the original client relationship under which it was issued.",
-];
-
-/** GRL's real reverse page: a white "Terms & Limitation" half beside a
- * solid red, abstract-line-patterned half carrying the logo and a large
- * rotated "GEMSTONE REPORT" wordmark. Printed as a literal second page
- * (page-break-before, see globals.css) right after the Sapphire/Advanced
- * Report page — never shown for the other 4 (single fixed layout)
- * certificate types. No certificate-specific data: identical on every
- * Sapphire/Advanced Report GRL issues. */
-function TermsLimitationPage({ laboratory }: { laboratory: Laboratory | null }) {
-  const grl = isGrlLaboratory(laboratory);
-  return (
-    <div className="cert-doc cert-doc-terms-page">
-      <div className="cert-doc-bifold">
-        <div className="cert-doc-bifold-left">
-          <div className="cert-doc-terms-heading">Terms &amp; Limitation</div>
-          {TERMS_AND_LIMITATIONS.map((p, i) => (
-            <p key={i}>{p}</p>
-          ))}
-        </div>
-        <div className="cert-doc-bifold-right">
-          <svg
-            className="cert-doc-bifold-lines"
-            viewBox="0 0 400 560"
-            preserveAspectRatio="none"
-            aria-hidden="true"
-          >
-            <line x1="-40" y1="60" x2="300" y2="-40" />
-            <line x1="-40" y1="220" x2="440" y2="20" />
-            <line x1="0" y1="420" x2="440" y2="160" />
-            <line x1="-20" y1="580" x2="420" y2="300" />
-            <line x1="140" y1="600" x2="440" y2="440" />
-            <line x1="300" y1="600" x2="440" y2="520" />
-          </svg>
-          {grl && (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img src={GRL_ASSETS.logoOnRed} alt={`${laboratory?.name} logo`} className="cert-doc-bifold-logo" />
-          )}
-          <div className="cert-doc-bifold-vertical">GEMSTONE REPORT</div>
-        </div>
-      </div>
-    </div>
-  );
 }
 
 function QrAndSignature({
@@ -215,168 +127,6 @@ function QrAndSignature({
         </div>
         <div className="cert-doc-signature-role">Gem Research Laboratory</div>
       </div>
-    </div>
-  );
-}
-
-/** GRL's one fixed lab signatory block — reused, unchanged, on both the
- * Sapphire Report (left/only signature) and the Advanced Report (right of
- * the two signatures). See grlBranding.ts. */
-function LabSignatoryBlock() {
-  return (
-    <div className="cert-doc-signatory">
-      <div className="cert-doc-signatory-line" />
-      <div className="cert-doc-signatory-title">{GRL_LAB_SIGNATORY.title}</div>
-      <div className="cert-doc-signatory-name">{GRL_LAB_SIGNATORY.name}</div>
-      <div className="cert-doc-signatory-sub">{GRL_LAB_SIGNATORY.credential}</div>
-      <div className="cert-doc-signatory-sub">{GRL_LAB_SIGNATORY.role}</div>
-    </div>
-  );
-}
-
-/** The per-certificate named signatory (e.g. an advanced-report
- * co-signer) — rendered exactly as entered, wrapped onto its own lines on
- * commas, same as GRL's real document. Falls back to a blank signature
- * line when no `authorizedBy` value was entered yet. */
-function NamedSignatoryBlock({ authorizedBy }: { authorizedBy: unknown }) {
-  const lines = splitSignatoryLines(authorizedBy);
-  return (
-    <div className="cert-doc-signatory">
-      <div className="cert-doc-signatory-line" />
-      {lines.length > 0 ? (
-        lines.map((line, i) => (
-          <div key={i} className={i === 0 ? "cert-doc-signatory-name" : "cert-doc-signatory-sub"}>
-            {line}
-          </div>
-        ))
-      ) : (
-        <div className="cert-doc-signatory-sub">Named signatory</div>
-      )}
-    </div>
-  );
-}
-
-function CertFooterBrand({ laboratory }: { laboratory: Laboratory | null }) {
-  if (!isGrlLaboratory(laboratory)) return null;
-  return (
-    <div className="cert-doc-brand-footer">
-      {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img src={GRL_ASSETS.accreditationBadges} alt="Accreditation memberships" className="cert-doc-badges-row" />
-      <p className="cert-doc-address-line">
-        {GRL_CONTACT.addressLine} | Mob : {GRL_CONTACT.mobile} | Tel : {GRL_CONTACT.tel} | Email : {GRL_CONTACT.email}
-      </p>
-    </div>
-  );
-}
-
-function DottedRow({ label, value }: { label: string; value: string }) {
-  return (
-    <div className="cert-doc-dotted-row">
-      <span className="cert-doc-dotted-label">{label}</span>
-      <span className="cert-doc-dotted-leader" aria-hidden="true" />
-      <span className="cert-doc-dotted-value">{value}</span>
-    </div>
-  );
-}
-
-function SapphireFieldBlocks({ data }: { data: Record<string, unknown> }) {
-  return (
-    <div className="cert-doc-dotted-blocks">
-      <div className="cert-doc-dotted-block">
-        <DottedRow label="Item" value={getGemstoneValue(data, "itemDescription", "A loose faceted gemstone")} />
-        <DottedRow label="Weight" value={getGemstoneWeight(data)} />
-        <DottedRow label="Dimension" value={getGemstoneValue(data, "dimensionsMm")} />
-      </div>
-      <div className="cert-doc-dotted-block">
-        <DottedRow label="Shape" value={getGemstoneValue(data, "shape")} />
-        <DottedRow label="Cut" value={getGemstoneValue(data, "cut")} />
-        <DottedRow label="Color" value={getGemstoneValue(data, "color")} />
-        <DottedRow label="Transparency" value={getGemstoneValue(data, "transparency")} />
-      </div>
-      <div className="cert-doc-dotted-block">
-        <DottedRow label="Species" value={getGemstoneValue(data, "species")} />
-        <DottedRow label="Variety" value={getGemstoneValue(data, "variety")} />
-        <DottedRow label="Origin" value={getGemstoneValue(data, "origin")} />
-        <DottedRow label="Comments" value={getGemstoneComments(data)} />
-      </div>
-    </div>
-  );
-}
-
-function ReportMetaColumns({
-  reportNumber,
-  date,
-  reference,
-}: {
-  reportNumber: string;
-  date: string;
-  reference: string;
-}) {
-  return (
-    <div className="cert-doc-meta-columns">
-      <div className="cert-doc-meta-col">
-        <div className="cert-doc-meta-col-label">Report Number</div>
-        <div className="cert-doc-meta-col-value">{reportNumber}</div>
-      </div>
-      <div className="cert-doc-meta-col">
-        <div className="cert-doc-meta-col-label">Date</div>
-        <div className="cert-doc-meta-col-value">{date}</div>
-      </div>
-      <div className="cert-doc-meta-col">
-        <div className="cert-doc-meta-col-label">Reference</div>
-        <div className="cert-doc-meta-col-value">{reference}</div>
-      </div>
-    </div>
-  );
-}
-
-function RatingDiamond({ rating, label, date }: { rating: unknown; label: unknown; date: string }) {
-  const hasRating = rating !== undefined && rating !== null && rating !== "";
-  return (
-    <div className="cert-doc-rating-wrap">
-      <div className="cert-doc-rating-label">GRL Rating</div>
-      <div className="cert-doc-diamond">
-        <div className="cert-doc-diamond-inner">
-          <div className="cert-doc-diamond-value">{hasRating ? `${rating}%` : "—"}</div>
-          {typeof label === "string" && label ? <div className="cert-doc-diamond-sub">{label}</div> : null}
-        </div>
-      </div>
-      <div className="cert-doc-rating-date">{date}</div>
-    </div>
-  );
-}
-
-function AdvancedPhotoRow({ photo, variety, weight }: { photo: CertificatePreviewPhoto | undefined; variety: unknown; weight: unknown }) {
-  const weightText = weight !== undefined && weight !== null && weight !== "" ? `${weight} ct` : "—";
-  return (
-    <div className="cert-doc-advanced-photo-row">
-      <div className="cert-doc-advanced-side">
-        <div className="cert-doc-meta-col-label">Variety</div>
-        <div className="cert-doc-meta-col-value">{typeof variety === "string" && variety ? variety : "—"}</div>
-      </div>
-      <GemstoneHeroPhoto photo={photo} />
-      <div className="cert-doc-advanced-side">
-        <div className="cert-doc-meta-col-label">Weight</div>
-        <div className="cert-doc-meta-col-value">{weightText}</div>
-      </div>
-    </div>
-  );
-}
-
-function AppraisedValueBlock({ data }: { data: Record<string, unknown> }) {
-  if (data.appraisedValue === undefined || data.appraisedValue === null || data.appraisedValue === "") return null;
-  const currency = typeof data.appraisedValueCurrency === "string" ? data.appraisedValueCurrency : "";
-  const amount = Number(data.appraisedValue);
-  const formatted = Number.isFinite(amount)
-    ? amount.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })
-    : String(data.appraisedValue);
-  return (
-    <div className="cert-doc-appraised">
-      <div className="cert-doc-appraised-amount">
-        {currency} {formatted}
-      </div>
-      <p>The total appraised retail replacement value</p>
-      <p className="cert-doc-appraised-note">This valuation is only for insurance purposes</p>
     </div>
   );
 }
@@ -431,46 +181,12 @@ function MetaRow({ certificate, subject }: { certificate: Certificate; subject: 
   );
 }
 
-/** GRL's real centered, letter-spaced brand mark + document title — used
- * above both the Sapphire Report and Advanced Report layouts, in place of
- * the generic left-aligned header used by the other 4 (single fixed
- * layout) certificate types, which are left exactly as before. */
-function GemstoneReportHeader({
-  laboratory,
-  certificate,
-  title,
-  logoSize,
-}: {
-  laboratory: Laboratory | null;
-  certificate: Certificate;
-  title: string;
-  logoSize: "large" | "small";
-}) {
-  const grl = isGrlLaboratory(laboratory);
-  const logoSrc = grl ? GRL_ASSETS.logoGold : laboratory?.logoUrl ?? null;
-  const showCorner = certificate.status !== "ISSUED";
-  return (
-    <div className="cert-doc-gr-header">
-      {showCorner && <span className={`${statusBadgeClass(certificate.status)} cert-doc-status-corner`}>{certificate.status}</span>}
-      {logoSrc ? (
-        // eslint-disable-next-line @next/next/no-img-element
-        <img
-          src={logoSrc}
-          alt={`${laboratory?.name ?? "Laboratory"} logo`}
-          className={`cert-doc-centered-logo cert-doc-centered-logo-${logoSize}`}
-        />
-      ) : (
-        <div className="cert-doc-labname">{laboratory?.name ?? "Laboratory"}</div>
-      )}
-    </div>
-  );
-}
-
 export function CertificateDocument({
   certificate,
   subject,
   laboratory,
-  gemstoneLayout,
+  selectedLayouts,
+  includeTerms = true,
   bleed = false,
   signatureUrl,
 }: {
@@ -478,8 +194,12 @@ export function CertificateDocument({
   subject: CertificatePreviewSubject | null;
   laboratory: Laboratory | null;
   /** Only meaningful for GEMSTONE_IDENTIFICATION — ignored for every other
-   * (single fixed layout) certificate type. */
-  gemstoneLayout: GemstoneReportLayout;
+   * (single fixed layout) certificate type. Any combination, in any
+   * number: the Owner picks "1 and 2", "3 and 2", etc. */
+  selectedLayouts: GemstoneReportLayout[];
+  /** Paper reports only: append the Terms & Limitation page after
+   * whichever paper report(s) are ticked. Default on. */
+  includeTerms?: boolean;
   /** PVC Card only: include 3mm bleed in the print output. */
   bleed?: boolean;
   /** PVC Card only: the lab's gemmologist signature image (ISSUED
@@ -497,90 +217,72 @@ export function CertificateDocument({
     const date = certificate.issuedAt ? formatLongDate(certificate.issuedAt) : formatLongDate(certificate.createdAt);
     const reference = typeof data.referenceNumber === "string" && data.referenceNumber ? data.referenceNumber : "—";
 
-    if (gemstoneLayout === "PVC_CARD") {
-      return (
-        <PvcCard
-          certificate={certificate}
-          laboratory={laboratory}
-          heroPhoto={heroPhoto}
-          verifyUrl={verifyUrl}
-          signatureUrl={certificate.qrIdentifier ? signatureUrl : undefined}
-          bleed={bleed}
-        />
-      );
-    }
-
-    const page1 =
-      gemstoneLayout === "SAPPHIRE" ? (
-        <div className="cert-doc">
-          <div className="cert-doc-frame">
-            <GemstoneReportHeader laboratory={laboratory} certificate={certificate} title="Sapphire Report" logoSize="large" />
-            <GemstoneHeroPhoto photo={heroPhoto} />
-            <div className="cert-doc-title-block">
-              <h1 className="cert-doc-title cert-doc-title-wide">Sapphire Report</h1>
-              <div className="cert-doc-title-rule" />
-            </div>
-            <ReportMetaColumns reportNumber={reportNumber} date={date} reference={reference} />
-            <SapphireFieldBlocks data={data} />
-            <p className="cert-doc-see-reverse">See reverse for terms and limitation.</p>
-            <div className="cert-doc-sapphire-footer">
-              <LabSignatoryBlock />
-              <div className="cert-doc-qr-wrap cert-doc-qr-wrap-plain">
-                <QrCode value={verifyUrl ?? "PREVIEW-NOT-ISSUED"} size={84} />
-                {!certificate.qrIdentifier && (
-                  <div className="cert-doc-qr-watermark">
-                    <span>Preview — not issued</span>
-                  </div>
-                )}
-              </div>
-            </div>
-            {!certificate.qrIdentifier && (
-              <p className="cert-doc-verify-url cert-doc-verify-url-center">
-                A real, scannable QR code is generated automatically once this certificate is issued.
-              </p>
-            )}
-            <CertFooterBrand laboratory={laboratory} />
-          </div>
-        </div>
-      ) : (
-        <div className="cert-doc">
-          <div className="cert-doc-frame">
-            <GemstoneReportHeader laboratory={laboratory} certificate={certificate} title="Advanced Report" logoSize="small" />
-            <div className="cert-doc-title-block">
-              <h1 className="cert-doc-title cert-doc-title-wide">Advanced Report</h1>
-              <div className="cert-doc-title-rule" />
-            </div>
-            <RatingDiamond rating={data.grlRating} label={data.ratingLabel} date={date} />
-            <AdvancedPhotoRow photo={heroPhoto} variety={data.variety} weight={data.weightCarats} />
-            <AppraisedValueBlock data={data} />
-            <div className="cert-doc-dual-signatures">
-              <NamedSignatoryBlock authorizedBy={data.authorizedBy} />
-              <LabSignatoryBlock />
-            </div>
-            <div className="cert-doc-advanced-qr">
-              <div className="cert-doc-qr-wrap cert-doc-qr-wrap-plain">
-                <QrCode value={verifyUrl ?? "PREVIEW-NOT-ISSUED"} size={84} />
-                {!certificate.qrIdentifier && (
-                  <div className="cert-doc-qr-watermark">
-                    <span>Preview — not issued</span>
-                  </div>
-                )}
-              </div>
-              <p className="cert-doc-qr-caption">
-                {certificate.qrIdentifier
-                  ? "Scan the QR for more information"
-                  : "A real, scannable QR code is generated automatically once this certificate is issued."}
-              </p>
-            </div>
-            <CertFooterBrand laboratory={laboratory} />
-          </div>
-        </div>
-      );
+    const tickedPaper = GRL_PAPER_LAYOUTS.filter((s) => selectedLayouts.includes(s.key));
+    const cardTicked = selectedLayouts.includes("PVC_CARD");
+    const showTerms = includeTerms && tickedPaper.length > 0;
 
     return (
       <>
-        {page1}
-        <TermsLimitationPage laboratory={laboratory} />
+        {tickedPaper.length > 0 || showTerms ? (
+          <div data-print-job-scope="paper">
+            <div className="grl-sheet-stack">
+              {tickedPaper.map((sheet, i) => (
+                <div key={sheet.key} className="grl-sheet-group">
+                  <div className="grl-sheet-heading">
+                    {i + 1} {sheet.displayName} —{" "}
+                    {sheet.key === "SAPPHIRE" ? "A4" : `${sheet.pageSizeMm[0]} × ${sheet.pageSizeMm[1]} mm`}
+                  </div>
+                  <div className={`grl-sheet-wrap grl-sheet-wrap-${sheet.key.toLowerCase()}`}>
+                    {sheet.key === "SAPPHIRE" ? (
+                      <SapphireReportSheet
+                        certificate={certificate}
+                        laboratory={laboratory}
+                        data={data}
+                        heroPhoto={heroPhoto}
+                        verifyUrl={verifyUrl}
+                        reportNumber={reportNumber}
+                        date={date}
+                        reference={reference}
+                      />
+                    ) : (
+                      <AdvancedReportSheet
+                        certificate={certificate}
+                        laboratory={laboratory}
+                        data={data}
+                        heroPhoto={heroPhoto}
+                        verifyUrl={verifyUrl}
+                        date={date}
+                      />
+                    )}
+                  </div>
+                </div>
+              ))}
+              {showTerms && (
+                <div className="grl-sheet-group">
+                  <div className="grl-sheet-heading">Terms &amp; Limitation — A4 landscape</div>
+                  <div className="grl-sheet-wrap grl-sheet-wrap-terms">
+                    <TermsSheet laboratory={laboratory} />
+                  </div>
+                </div>
+              )}
+            </div>
+          </div>
+        ) : null}
+        {cardTicked && (
+          <div data-print-job-scope="card">
+            <div className="grl-sheet-heading">
+              3 PVC Card — 85.6 × 53.98 mm, front and back (shown enlarged — true size is credit-card sized)
+            </div>
+            <PvcCard
+              certificate={certificate}
+              laboratory={laboratory}
+              heroPhoto={heroPhoto}
+              verifyUrl={verifyUrl}
+              signatureUrl={certificate.qrIdentifier ? signatureUrl : undefined}
+              bleed={bleed}
+            />
+          </div>
+        )}
       </>
     );
   }
