@@ -19,19 +19,30 @@ import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 export class StorageService implements OnModuleInit {
   private readonly logger = new Logger(StorageService.name);
   private readonly client: S3Client;
+  private readonly signingClient: S3Client;
   private readonly bucket: string;
 
   constructor() {
     this.bucket = process.env.STORAGE_BUCKET ?? "gemlab-dev";
-    this.client = new S3Client({
-      endpoint: process.env.STORAGE_ENDPOINT,
+    const baseConfig = {
       region: process.env.STORAGE_REGION ?? "us-east-1",
       forcePathStyle: true, // required for MinIO / most S3-compatible endpoints
       credentials: {
         accessKeyId: process.env.STORAGE_ACCESS_KEY_ID ?? "",
         secretAccessKey: process.env.STORAGE_SECRET_ACCESS_KEY ?? "",
       },
-    });
+    };
+    this.client = new S3Client({ ...baseConfig, endpoint: process.env.STORAGE_ENDPOINT });
+    // Signed download URLs are opened by a browser, which cannot reach an
+    // internal-only endpoint such as http://minio:9000. When the object
+    // store sits on a private network (production — see DEPLOY.md),
+    // STORAGE_PUBLIC_ENDPOINT is the address the reverse proxy exposes it
+    // at; URLs are signed for that host, while uploads/deletes keep using
+    // STORAGE_ENDPOINT. Unset: one endpoint for both, as before.
+    const publicEndpoint = process.env.STORAGE_PUBLIC_ENDPOINT?.trim();
+    this.signingClient = publicEndpoint
+      ? new S3Client({ ...baseConfig, endpoint: publicEndpoint })
+      : this.client;
   }
 
   /** Self-provisions the configured bucket on startup if it doesn't exist
@@ -65,7 +76,7 @@ export class StorageService implements OnModuleInit {
   }
 
   async getSignedDownloadUrl(key: string, expiresInSeconds = 300): Promise<string> {
-    return getSignedUrl(this.client, new GetObjectCommand({ Bucket: this.bucket, Key: key }), {
+    return getSignedUrl(this.signingClient, new GetObjectCommand({ Bucket: this.bucket, Key: key }), {
       expiresIn: expiresInSeconds,
     });
   }

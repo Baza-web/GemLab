@@ -1,10 +1,21 @@
 import "reflect-metadata";
 import { NestFactory } from "@nestjs/core";
 import { ValidationPipe } from "@nestjs/common";
+import type { NestExpressApplication } from "@nestjs/platform-express";
 import { AppModule } from "./app.module";
 
 async function bootstrap() {
-  const app = await NestFactory.create(AppModule);
+  const app = await NestFactory.create<NestExpressApplication>(AppModule);
+
+  // Behind a reverse proxy (production — see DEPLOY.md) the socket peer is
+  // the proxy container, not the visitor. TRUST_PROXY names the hops whose
+  // X-Forwarded-For may be believed (Express "trust proxy" syntax), so that
+  // `req.ip` — recorded on every public verification — is the real client
+  // address. Unset (local dev, tests): Express's default, trust nothing.
+  const trustProxy = process.env.TRUST_PROXY?.trim();
+  if (trustProxy) {
+    app.set("trust proxy", /^\d+$/.test(trustProxy) ? Number(trustProxy) : trustProxy);
+  }
 
   app.setGlobalPrefix("api/v1");
   app.useGlobalPipes(
