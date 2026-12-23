@@ -124,20 +124,21 @@ model Laboratory {
   jewellerySequence   Int @default(0)
   certificateSequence Int @default(0)
 
-  branches       Branch[]
-  users          User[]
-  roles          Role[]
-  subscription   Subscription?
-  auditLogs      AuditLog[]
-  customers      Customer[]
-  documents      Document[]
-  samples        Sample[]
-  custodyEvents  ChainOfCustodyEvent[]
-  gemstones      Gemstone[]
-  jewelleryItems JewelleryItem[]
-  certificates   Certificate[]
-  testingMethods TestingMethod[]
-  examinations   Examination[]
+  branches           Branch[]
+  users              User[]
+  roles              Role[]
+  subscription       Subscription?
+  auditLogs          AuditLog[]
+  customers          Customer[]
+  documents          Document[]
+  samples            Sample[]
+  custodyEvents      ChainOfCustodyEvent[]
+  gemstones          Gemstone[]
+  jewelleryItems     JewelleryItem[]
+  certificates       Certificate[]
+  testingMethods     TestingMethod[]
+  examinations       Examination[]
+  partnerCredentials PartnerCredential[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -180,14 +181,15 @@ model User {
   isActive     Boolean @default(true)
   mfaEnabled   Boolean @default(false)
 
-  userRoles            UserRole[]
-  auditLogs            AuditLog[]
-  uploadedDocuments    Document[]
-  custodyEvents        ChainOfCustodyEvent[]
-  createdCertificates  Certificate[]         @relation("CertificateCreatedBy")
-  issuedCertificates   Certificate[]         @relation("CertificateIssuedBy")
-  examinedExaminations Examination[]
-  recordedMeasurements Measurement[]
+  userRoles                UserRole[]
+  auditLogs                AuditLog[]
+  uploadedDocuments        Document[]
+  custodyEvents            ChainOfCustodyEvent[]
+  createdCertificates      Certificate[]         @relation("CertificateCreatedBy")
+  issuedCertificates       Certificate[]         @relation("CertificateIssuedBy")
+  examinedExaminations     Examination[]
+  recordedMeasurements     Measurement[]
+  issuedPartnerCredentials PartnerCredential[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -752,4 +754,52 @@ model AuditLog {
   @@index([laboratoryId])
   @@index([entityType, entityId])
   @@map("audit_logs")
+}
+
+// ---------------------------------------------------------------------------
+// Partner API — Phase 0 (ERP Integration). Sanctioned, narrow exception to
+// "independent from Baza ERP" (docs/architecture.md §6): a trusted external
+// ERP (Baza ERP / BazaWeb) authenticates as an API client, scoped to exactly
+// one laboratory tenant, via a static scoped API key — never shared DB,
+// never shared auth, never an in-process call.
+// ---------------------------------------------------------------------------
+
+/// A scoped API credential issued by a laboratory tenant to an external
+/// partner (currently: Baza ERP). Never mint-able by the partner itself —
+/// only a tenant-authenticated Owner/Admin can issue one
+/// (`partnerCredential:create`, docs/permission-matrix.md). The raw key is
+/// returned to the issuer exactly once at creation time and is never
+/// stored or retrievable again — only `keyPrefix` (for display/lookup) and
+/// `hashedKey` (argon2id, same mechanism as User.passwordHash) are
+/// persisted. Revocation is a soft marker (`revokedAt`), never a hard
+/// delete, so the audit trail of who issued/revoked what survives
+/// (docs/database-design.md insert-only/append-only convention).
+model PartnerCredential {
+  id           String     @id @default(cuid())
+  laboratoryId String
+  laboratory   Laboratory @relation(fields: [laboratoryId], references: [id], onDelete: Cascade)
+
+  name      String // human label, e.g. "BazaWeb — Baza Boutique"
+  keyPrefix String // first ~8 chars of the raw key, stored in clear, for display/lookup
+  hashedKey String // argon2id hash of the full raw key — never the raw key itself
+
+  // Fixed to ["partner:ping"] for Phase 0 — a String[] column (rather than a
+  // single enum) so a later phase can grant additional scopes (e.g.
+  // "partner:sample:create") to an existing credential without a schema
+  // change.
+  scopes String[]
+
+  revokedAt DateTime? // soft-revoke marker; the row is never deleted
+
+  createdByUserId String
+  createdByUser   User   @relation(fields: [createdByUserId], references: [id])
+
+  lastUsedAt DateTime? // best-effort, fire-and-forget updated on each authenticated request
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([laboratoryId])
+  @@index([keyPrefix])
+  @@map("partner_credentials")
 }

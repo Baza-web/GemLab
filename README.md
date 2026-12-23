@@ -7,7 +7,12 @@ Primary domain: `gemlab.baza-boutique.com`.
 
 GEM LABS is an independent, multi-tenant SaaS product — a separate repository,
 database, backend, frontend, auth and deployment from Baza ERP (see
-`docs/architecture.md` §1).
+`docs/architecture.md` §1); the one sanctioned exception is a narrow,
+API-key-scoped Partner API (see `docs/architecture.md` §6) that lets a
+trusted external ERP act as an API client against a specific laboratory
+tenant's data — still no shared database, no shared auth, no in-process
+calls. As of Phase 0 this is auth plumbing and a smoke-test route only; no
+partner-facing sample/gemstone/certificate data endpoints exist yet.
 
 ## Status
 

@@ -41,3 +41,35 @@
 - Inbound integrations (Gmail, Drive, Sheets, payment gateways) go through
   `IntegrationModule` adapters with per-tenant OAuth credentials stored
   encrypted (§46) — never hard-coded, never in frontend code.
+
+### Partner API (external ERP integration — docs/architecture.md §6)
+
+A third, narrower namespace alongside `/api/v1/platform/*` and
+`/api/v1/public/verify/*` above — for a trusted external system (currently
+Baza ERP) acting as an API client against exactly one laboratory tenant's
+data, not for interactive tenant/platform users:
+
+- `/api/v1/partner-credentials` — **tenant-authenticated**
+  (`JwtTenantAuthGuard` + `PermissionGuard`, same as any other tenant
+  route), Owner/Admin only. `POST` issues a new credential and returns the
+  raw key exactly once; `GET` lists issued credentials (never the raw key
+  or its hash); `DELETE /:id` soft-revokes one (cross-tenant 404, never
+  403, never a hard delete).
+- `/api/v1/partner/*` — **partner-authenticated**: `PartnerAuthGuard`
+  (the `partner-api-key` Passport strategy), never `JwtTenantAuthGuard`.
+  Auth scheme: `Authorization: ApiKey <rawkey>` — a deliberately different
+  scheme word from `Bearer` (used by tenant/platform JWTs) so the two auth
+  types are never confused by a client, a proxy, or a log line. Each
+  credential carries an explicit `scopes` allow-list, checked per-route
+  (Phase 0 ships exactly one: `partner:ping`, used by
+  `GET /api/v1/partner/me`). A revoked key and a key that never existed
+  both return the same generic `401 Unauthorized` with no distinguishing
+  detail — matching how `AuthService`/`PlatformAuthService` already
+  collapse "no such user" and "wrong password" into one generic
+  "Invalid credentials" response rather than leaking which case applied;
+  this repo has no implemented global exception filter yet that would let
+  a stable `{ code, message, details? }` body distinguish the two cases
+  cleanly, so Phase 0 follows the existing convention instead of inventing
+  a new one. Phase 0 ships auth plumbing and the one smoke-test route only —
+  no sample/gemstone/certificate submission endpoints under `/partner/*`
+  yet; those are a later, explicitly deferred phase.

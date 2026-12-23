@@ -51,11 +51,20 @@ const PHASE_3_TESTING_ENGINE_PERMISSIONS: Array<{ key: string; module: string; a
   { key: "examination:read", module: "examination", action: "read", description: "View examinations and their measurements" },
 ];
 
+/** Phase 0 (ERP Integration) permission catalogue additions — issuing/
+ * revoking a Partner API credential (docs/architecture.md §6). Owner/Admin
+ * only: see docs/permission-matrix.md. */
+const PHASE_0_PARTNER_API_PERMISSIONS: Array<{ key: string; module: string; action: string; description: string }> = [
+  { key: "partnerCredential:create", module: "partnerCredential", action: "create", description: "Issue or revoke a Partner API credential for an external ERP integration" },
+  { key: "partnerCredential:read", module: "partnerCredential", action: "read", description: "View issued Partner API credentials (never the raw key or its hash)" },
+];
+
 const ALL_PERMISSIONS = [
   ...PHASE_1_PERMISSIONS,
   ...PHASE_2_PERMISSIONS,
   ...CERTIFICATE_ENGINE_MVP_PERMISSIONS,
   ...PHASE_3_TESTING_ENGINE_PERMISSIONS,
+  ...PHASE_0_PARTNER_API_PERMISSIONS,
 ];
 
 /** Minimal starting permission grants per built-in role. Full grants (per

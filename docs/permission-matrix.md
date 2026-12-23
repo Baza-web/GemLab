@@ -129,3 +129,25 @@ the matrix above is the target shape they are built against.
   Reviewer — "review step only" — Auditor, Read-Only). Not granted to
   Reception Officer or Customer Service, matching this table's "no testing
   access" / "no testing/finance" rows.
+
+## Phase 0 additions (ERP Integration — Partner API)
+
+- `partnerCredential:create` — issue a new Partner API credential
+  (`POST /api/v1/partner-credentials`) or revoke an existing one
+  (`DELETE /api/v1/partner-credentials/:id`) — paired on one permission
+  rather than split per-verb, since issuing and revoking a security-
+  sensitive external credential are the same capability in practice (the
+  same role that may hand out a key must be the one that can pull it
+  back). Granted only to **Laboratory Owner** and **Laboratory Admin** —
+  minting a credential that lets an external system act against this
+  laboratory's data is exactly the kind of action this table's "all
+  modules, all actions, billing" / "all modules except billing" rows are
+  meant to gate, not a front-of-house or testing-specialist task.
+- `partnerCredential:read` — list issued Partner API credentials
+  (`GET /api/v1/partner-credentials`; the response never includes the raw
+  key or its hash). Also Owner/Admin only in Phase 0 — there is no
+  Auditor/Read-Only grant yet, unlike `audit:read`, since a partner
+  credential's mere existence is itself sensitive (it names an external
+  system with API access to this tenant's future data) in a way a
+  read-only audit trail viewer does not need. See `apps/api/prisma/seed.ts`
+  for the exact grants, which are the source of truth alongside this doc.

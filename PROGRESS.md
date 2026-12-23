@@ -487,6 +487,158 @@ migration for tables with no code using them yet (master spec §50).
       backend preceded its own GemlabOS tab).
 - [ ] Resume Phases 5–10 per `docs/roadmap.md` once Phase 3 is further along.
 
+## Status: Phase 0 (ERP Integration) — Partner API foundation (complete)
+
+Owner-approved, sanctioned exception to "GEM LABS is an independent product/
+repo, deliberately not integrated into Baza ERP" (see amended Notes below):
+Baza ERP (BazaWeb, developed in its own separate repository) becomes GEM
+LABS' first external API *client*, scoped to exactly one laboratory tenant
+(Gem Research Lab Ceylon), authenticated with a new, narrowly-scoped
+credential type — never shared DB, never shared auth, never an in-process
+call. This increment ships **auth plumbing only**: issuing/listing/revoking
+a scoped Partner API credential, and one smoke-test route proving the whole
+flow authenticates and resolves to the right laboratory. See
+`docs/architecture.md` §6 for the full design.
+
+### Done
+- [x] `PartnerCredential` schema (migration `20261223043122_phase0_partner_api`):
+      `laboratoryId` FK, `name`, `keyPrefix` (clear text, for display/
+      lookup), `hashedKey` (argon2id — same mechanism as `User.passwordHash`,
+      via the same `argon2` package import), `scopes` (`String[]`, fixed to
+      `["partner:ping"]` this phase so a later phase can grant more scopes
+      without a migration), `revokedAt` (soft-revoke marker, never a hard
+      delete), `createdByUserId` FK, `lastUsedAt`. Indexed on `laboratoryId`
+      and `keyPrefix`.
+- [x] `apps/api/src/partner-credential/`: tenant-authenticated
+      (`JwtTenantAuthGuard` + `PermissionGuard`) `POST`/`GET`/`DELETE
+      /api/v1/partner-credentials`, gated by two new permissions,
+      `partnerCredential:create` and `partnerCredential:read`, granted only
+      to Laboratory Owner/Admin (docs/permission-matrix.md "Phase 0
+      additions", `apps/api/prisma/seed.ts`). Issuing returns the raw key
+      **exactly once**; it is never persisted or retrievable again. Revoking
+      is a soft marker and is idempotent (revoking an already-revoked
+      credential succeeds, doesn't error). Cross-tenant revoke-by-id returns
+      404, never 403, matching every other tenant-scoped module in this
+      codebase. Every issue/revoke writes an `AuditLog` row (`action`:
+      `partnerCredential.create` / `partnerCredential.revoke`) — the first
+      code in this repository to actually write to the `AuditLog` table
+      (it existed in the Phase 1 schema but no module had wired a write
+      path to it yet; see "Deviations" below).
+- [x] Partner authentication: `PartnerAuthGuard` / a `partner-api-key`
+      Passport strategy (`passport-custom`, since this is a static key, not
+      a JWT) extracting `Authorization: ApiKey <rawkey>`, narrowing
+      candidate rows by `keyPrefix` and argon2-verifying every (non-
+      revoked) candidate rather than trusting the prefix alone, and
+      attaching a `PartnerAuthContext` (`{ laboratoryId, credentialId,
+      scopes, authType: "partner" }`) via a new `@CurrentPartner()`
+      decorator mirroring `@CurrentUser()`. `lastUsedAt` updates fire-and-
+      forget, never blocking the request.
+- [x] `GET /api/v1/partner/me` (`apps/api/src/partner/`) — the only
+      partner-facing route this phase. Scope-checked explicitly
+      (`partner:ping`), the same dynamic-check pattern `ExaminationService`
+      already uses for `gemstone:examine`/`jewellery:examine`, rather than
+      a static decorator. Returns `{ laboratoryId, scopes, credentialName }`
+      — proof-of-plumbing only, no business data.
+- [x] Documentation reconciled across the repo (Owner explicitly requested
+      this, not left for later): `README.md`'s "independent... from Baza
+      ERP" line now names the bounded exception; `docs/architecture.md`
+      gained a new §6; `docs/api-architecture.md`'s "Webhooks &
+      integrations" section gained a "Partner API" subsection;
+      `docs/permission-matrix.md` gained a "Phase 0 additions" section; and
+      this file's Notes section (below) now cross-references the exception
+      instead of flatly contradicting it.
+
+### Judgment call: revoked vs. never-existed key error distinction
+`docs/api-architecture.md`'s `{ code, message, details? }` error-shape
+convention is not actually implemented anywhere in this codebase yet (no
+global exception filter exists — confirmed by grep before writing this).
+Rather than invent one for this phase alone, a revoked key and a key that
+never existed both collapse to the same generic `401 Unauthorized` with
+no distinguishing detail, matching how `AuthService`/`PlatformAuthService`
+already collapse "no such user" and "wrong password" into one generic
+"Invalid credentials" response. Asserted explicitly in
+`partner-auth.e2e-spec.ts` ("expired-via-revocation vs never-existed":
+both responses are byte-for-byte identical).
+
+### Deviations from the brief
+- `AuditLog` wiring has no existing precedent to "follow the same call
+  pattern" from: grepped the codebase before writing code and confirmed
+  `Laboratory.setStatus` (activate/suspend) does **not** write to
+  `AuditLog` despite the model existing since Phase 1 — no module writes
+  to it anywhere yet. `PartnerCredentialService` is therefore the first
+  code to actually use the table, written directly against its schema
+  shape (`actorUserId`, `entityType: "PartnerCredential"`, `entityId`,
+  `beforeData`/`afterData`) rather than copying a pattern that doesn't
+  exist. Worth a follow-up: either backfill `AuditLog` writes into
+  Laboratory activate/suspend too, or accept that Partner API is
+  currently the only audited action.
+- Revoke (`DELETE /api/v1/partner-credentials/:id`) is gated on
+  `partnerCredential:create`, not a third permission — the brief names
+  exactly two new permissions to add to the matrix
+  (`partnerCredential:create`/`partnerCredential:read`), and issuing vs.
+  revoking a credential are the same security-sensitive capability in
+  practice (whoever may hand out a key must be able to pull it back).
+- Environment: this sandbox has no Docker daemon and no reachable MinIO
+  download host, so Postgres 16 was run via the host's existing
+  `pg_ctlcluster`/native cluster (not `docker-compose.yml`) and the
+  Document module's S3-compatible dependency (needed only to get the
+  *pre-existing* Document e2e suite running for the full-suite check,
+  untouched by this phase) was satisfied with `s3rver` (a pure-Node
+  S3-compatible mock, `npx s3rver`) in place of MinIO/`adobe/s3mock` for
+  this session's verification only — not committed as a project
+  dependency. `docker-compose.yml` itself was not changed.
+
+### Test evidence
+- `apps/api/test/partner-credential.e2e-spec.ts` (13 tests, real Postgres):
+  unauthenticated rejection on create/list/revoke, required-field
+  validation, issuing returns the raw key exactly once with a sane
+  `glpk_...` format/prefix relationship, the list response's sensitive
+  fields (`hashedKey`, `rawKey`) are asserted **absent** by key, not just
+  "the test passed", tenant-scoped listing (Lab B sees an empty list while
+  Lab A's credential exists), cross-tenant revoke-by-id returns 404 (not
+  403), the raw key authenticates against `/api/v1/partner/me` before
+  revocation and **no longer does after**, revoking twice is idempotent,
+  and revoking a never-existed id returns 404.
+- `apps/api/test/partner-auth.e2e-spec.ts` (9 tests, real Postgres): no
+  `Authorization` header → 401; wrong scheme (`Bearer` instead of
+  `ApiKey`) → 401; a tampered key (valid prefix, wrong suffix) → 401; a
+  key that never existed → 401; a full cross-tenant isolation block in the
+  style of `app.e2e-spec.ts`'s acceptance-scenario-#18 block — Lab A's and
+  Lab B's independently issued credentials each resolve their own
+  `laboratoryId` and are never interchangeable, and a tenant JWT is
+  rejected on the partner-authenticated route; and the revoked-vs-never-
+  existed judgment call above, asserted byte-for-byte identical.
+- Full e2e suite (`apps/api/test/*.e2e-spec.ts`, real Postgres 16 + a real
+  S3-compatible store): **132/132 passing** (110 pre-existing + 13 Partner
+  Credential + 9 Partner Auth). Unit suite
+  (`apps/api/src/auth/guards/permission.guard.spec.ts`): **5/5 passing**,
+  unchanged.
+- `pnpm -r typecheck`, `pnpm -r lint`, `pnpm -r build` all clean across all
+  4 workspace packages (`@gemlab/api`, `@gemlab/web`, `@gemlab/gemlabos`,
+  `@gemlab/shared`). Migration drift check (`prisma migrate diff` against
+  the live database) reports "This is an empty migration" (no drift). The
+  new migration was also applied from a completely fresh database
+  (`prisma migrate deploy`, all 8 migrations in order, zero to current) —
+  not just dry-run diffed.
+- Live smoke test against the real seeded GRL tenant (not just e2e
+  fixtures): logged in as `owner@grl.lk`, issued a real Partner API
+  credential named "BazaWeb — Baza Boutique" via a live `curl` call to the
+  running dev server, confirmed the list response never includes
+  `hashedKey`, called the real `/api/v1/partner/me` route with the raw key
+  and got back the correct `laboratoryId`/`scopes`/`credentialName`,
+  revoked the credential via a live `DELETE` call, and confirmed the same
+  raw key is then rejected with `401 Unauthorized` — the full golden path,
+  issuance through revocation, working end-to-end with no console/server
+  errors.
+
+### Next up
+- [ ] Partner-scoped sample/gemstone/certificate submission endpoints (the
+      actual BazaWeb integration payload) are **explicitly deferred** to a
+      later phase — not built in Phase 0, by design (auth plumbing only).
+- [ ] Additional partner scopes beyond `partner:ping` once there is a real
+      endpoint for them to gate.
+- [ ] Resume Phases 5–10 per `docs/roadmap.md`.
+
 ## Environments
 
 | Environment | Status |
@@ -504,7 +656,16 @@ without an accompanying test run referenced here.
 
 ## Notes
 
-- GEM LABS is an independent product/repo, deliberately not integrated into
-  Baza ERP (master spec §3).
+- GEM LABS is an independent product/repo — own database, own auth, own
+  backend/frontend/deployment — and is not integrated into Baza ERP in the
+  sense master spec §3 means (shared database, shared auth, in-process
+  calls). The one sanctioned, Owner-approved exception, as of the Phase 0
+  (ERP Integration) section above: a narrow Partner API
+  (`docs/architecture.md` §6) lets Baza ERP (BazaWeb) authenticate as a
+  scoped external API client against exactly one laboratory tenant
+  (Gem Research Lab Ceylon), over the same versioned public REST API any
+  other integration partner would use. This is additive, not a reversal —
+  every other constraint in master spec §3 / `docs/architecture.md` §1
+  still holds.
 - The repository's required development branch is
   `claude/cool-planck-4jaaas`.

@@ -149,3 +149,66 @@ for the architecture of the platform's hardest requirements.
   calibration alerts, webhook retries).
 - **S3-compatible storage** — photographs, instrument readings, signed
   certificate PDFs; MinIO locally, real object storage in staging/production.
+
+## 6. Partner API (external ERP integration)
+
+Owner-approved, narrow, bounded exception to §1's "Independent from Baza
+ERP" bullet list — it supersedes only the literal word "integrated" in
+that section's summary line. Every other constraint in §1 still holds in
+full: still no shared database, no shared auth, no direct in-process calls
+between this repository and Baza ERP's. What changes is that Baza ERP
+(developed and operated entirely in its own, separate repository) becomes
+GEM LABS' first external API *client* — authenticating over the same
+versioned public REST API (`/api/v1/...`) any other integration partner
+would use, with its own credential type, scoped to exactly one laboratory
+tenant (currently Gem Research Lab Ceylon). This is additive to, not a
+replacement for, the tenant/platform auth split in §1 and §2: a Partner
+API credential is a *third* kind of principal, structurally separate from
+both a tenant `User` JWT and a Super Admin `PlatformUser` JWT.
+
+**Phase 0 scope** (this increment): auth plumbing only — issuing/listing/
+revoking a scoped credential, and one smoke-test route proving the whole
+flow authenticates and resolves to the right laboratory. No partner-facing
+sample/gemstone/certificate submission endpoints exist yet; those are a
+later, explicitly deferred phase (PROGRESS.md "Next up").
+
+- **`PartnerCredential` model** (`apps/api/prisma/schema.prisma`) —
+  belongs to exactly one `Laboratory`. Stores `keyPrefix` (clear text, for
+  display/lookup) and `hashedKey` (argon2id, same mechanism as
+  `User.passwordHash`) — never the raw key itself, which is returned to
+  the issuing tenant user exactly once, at creation time, and can never be
+  retrieved again. `scopes` is a `String[]` (fixed to `["partner:ping"]`
+  in Phase 0) so later phases can grant additional scopes
+  (e.g. `partner:sample:create`) without a schema migration. Revocation
+  (`revokedAt`) is a soft marker, never a hard delete, matching this
+  repo's append-only/audit convention for security-sensitive records.
+- **Issuing/listing/revoking** (`/api/v1/partner-credentials`,
+  `apps/api/src/partner-credential/`) is **tenant-authenticated** —
+  `JwtTenantAuthGuard` + `PermissionGuard` (`partnerCredential:create`/
+  `partnerCredential:read`, Owner/Admin only, docs/permission-matrix.md).
+  A partner can never mint or list its own credentials. Cross-tenant
+  access to another laboratory's credential id returns 404, never 403,
+  matching every other tenant-scoped module in this codebase.
+- **`PartnerAuthGuard` / `partner-api-key` strategy**
+  (`apps/api/src/auth/partner-api-key.strategy.ts`) — a `passport-custom`
+  strategy (not JWT — a static key) that extracts the raw key from
+  `Authorization: ApiKey <rawkey>`, narrows candidate `PartnerCredential`
+  rows by `keyPrefix`, argon2-verifies the raw key against every
+  (non-revoked) candidate rather than assuming the prefix is unique,
+  rejects on no-match/revoked, and attaches a `PartnerAuthContext`
+  (`{ laboratoryId, credentialId, scopes, authType: "partner" }`) via
+  `@CurrentPartner()` — the Partner API's equivalent of `TenantJwtPayload`
+  / `@CurrentUser()`, deliberately a distinct shape so the two can never be
+  confused by shared code. `lastUsedAt` is updated fire-and-forget; it
+  never blocks or fails the authenticated request.
+- **Scope checking** — explicit, per-route, via
+  `PartnerCredentialService.assertHasScope(...)`, mirroring how
+  `ExaminationService` dynamically checks `gemstone:examine`/
+  `jewellery:examine` (docs/permission-matrix.md "Phase 3 additions")
+  rather than a static decorator — the same pattern this repo already
+  uses when a single guard can't express the check declaratively.
+- **`GET /api/v1/partner/me`** (`apps/api/src/partner/`) — the only
+  partner-facing route in Phase 0. Guarded by `PartnerAuthGuard`, requires
+  scope `partner:ping`, returns `{ laboratoryId, scopes, credentialName }`.
+  Its only purpose is proving the plumbing works end-to-end; it is
+  intentionally trivial and carries no business data.
