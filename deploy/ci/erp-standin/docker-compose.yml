@@ -1,0 +1,40 @@
+# CI ONLY - never used on a real server.
+#
+# A stand-in for the Baza ERP's compose project, so the automated test can
+# prove that GEM LABS can be added to the ERP's nginx without disturbing it.
+# The `nginx` and `certbot` services are copied from the ERP's
+# docker-compose.yml (same images, same ports, same bind mount and volumes,
+# same renewal-loop entrypoint, and - like the ERP - no `networks:` key and
+# no project `name:`). Only `app` differs: a tiny web server answering on
+# port 3000 where the ERP's Next.js app would be.
+services:
+  app:
+    image: nginx:1.27-alpine
+    restart: unless-stopped
+    volumes:
+      - ./app.conf:/etc/nginx/conf.d/default.conf:ro
+
+  nginx:
+    image: nginx:1.27-alpine
+    restart: unless-stopped
+    depends_on:
+      - app
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./nginx/conf.d:/etc/nginx/conf.d
+      - certbot_www:/var/www/certbot
+      - certbot_conf:/etc/letsencrypt
+
+  certbot:
+    image: certbot/certbot
+    restart: unless-stopped
+    volumes:
+      - certbot_www:/var/www/certbot
+      - certbot_conf:/etc/letsencrypt
+    entrypoint: "/bin/sh -c 'trap exit TERM; while :; do certbot renew; sleep 12h; done;'"
+
+volumes:
+  certbot_www:
+  certbot_conf:
