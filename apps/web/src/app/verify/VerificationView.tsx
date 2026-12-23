@@ -82,6 +82,28 @@ export function VerificationView({
             No certificate matches this number or code. Double-check it for typos, or contact the issuing
             laboratory directly.
           </p>
+        ) : result.status === "REVOKED" ? (
+          // Never show the subject, certificate data or photos for a
+          // revoked certificate, and never the reason or who revoked it
+          // — the backend's response for REVOKED carries none of that,
+          // but this branch also makes sure nothing is laid out as if it
+          // were still a valid certificate.
+          <>
+            <h1 style={{ margin: "0.75rem 0 0.25rem" }}>{result.certificateNumber}</h1>
+            <div className="verify-meta">
+              {result.laboratory && (
+                <p>
+                  Issued by <strong>{result.laboratory.name}</strong> ({result.laboratory.country})
+                </p>
+              )}
+            </div>
+            <p style={{ marginTop: "1rem" }}>
+              This certificate has been revoked by the laboratory
+              {result.revokedAt ? ` on ${new Date(result.revokedAt).toLocaleDateString()}` : ""}. It is no longer
+              valid and its details are no longer shown here. Contact the issuing laboratory directly with any
+              questions.
+            </p>
+          </>
         ) : (
           <>
             <h1 style={{ margin: "0.75rem 0 0.25rem" }}>{result.certificateNumber}</h1>

@@ -68,6 +68,13 @@ const CERTIFICATE_HANDLING_PERMISSIONS: Array<{ key: string; module: string; act
   { key: "certificate:handle", module: "certificate", action: "handle", description: "Mark an issued certificate as checked, dispatched, or report a problem with it" },
 ];
 
+/** Revoking a certificate is deliberately Owner/Admin only — not added to
+ * any other role's explicit grant list below, so it reaches them only
+ * through their existing ALL_PERMISSIONS wildcard. */
+const CERTIFICATE_REVOCATION_PERMISSIONS: Array<{ key: string; module: string; action: string; description: string }> = [
+  { key: "certificate:revoke", module: "certificate", action: "revoke", description: "Revoke an issued certificate (Owner/Admin only — cannot be undone)" },
+];
+
 const ALL_PERMISSIONS = [
   ...PHASE_1_PERMISSIONS,
   ...PHASE_2_PERMISSIONS,
@@ -75,6 +82,7 @@ const ALL_PERMISSIONS = [
   ...PHASE_3_TESTING_ENGINE_PERMISSIONS,
   ...PHASE_0_PARTNER_API_PERMISSIONS,
   ...CERTIFICATE_HANDLING_PERMISSIONS,
+  ...CERTIFICATE_REVOCATION_PERMISSIONS,
 ];
 
 /** Minimal starting permission grants per built-in role. Full grants (per

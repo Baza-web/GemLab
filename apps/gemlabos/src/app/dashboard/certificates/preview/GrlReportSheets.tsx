@@ -1,5 +1,6 @@
 import { Fragment, useEffect, useState } from "react";
 import type { Certificate, CertificatePreviewPhoto, Laboratory } from "../../../../lib/types";
+import { RevokedWatermark } from "./RevokedWatermark";
 import { QrCode } from "../QrCode";
 import { getGemstoneComments, getGemstoneValue, getGemstoneWeight } from "./gemstoneFieldFormat";
 import {
@@ -192,6 +193,7 @@ export function SapphireReportSheet({
   signatureUrl,
   onPhotoStatusChange,
   photoRetryToken,
+  revoked,
 }: {
   certificate: Certificate;
   laboratory: Laboratory | null;
@@ -204,12 +206,14 @@ export function SapphireReportSheet({
   signatureUrl?: string;
   onPhotoStatusChange?: (status: "loaded" | "error") => void;
   photoRetryToken?: number;
+  revoked?: boolean;
 }) {
   const grl = isGrlLaboratory(laboratory);
   const logoSrc = grl ? GRL_ASSETS.logoLockup : laboratory?.logoUrl ?? null;
   const isIssued = Boolean(certificate.qrIdentifier);
   return (
     <div className="grl-page grl-sapphire" data-print-page="grl-report">
+      {revoked && <RevokedWatermark size="a4" />}
       <Bubbles w={210} h={297} points={SAPPHIRE_BUBBLES} />
       {logoSrc ? (
         // eslint-disable-next-line @next/next/no-img-element
@@ -286,6 +290,7 @@ export function AdvancedReportSheet({
   signatureUrl,
   onPhotoStatusChange,
   photoRetryToken,
+  revoked,
 }: {
   certificate: Certificate;
   laboratory: Laboratory | null;
@@ -296,6 +301,7 @@ export function AdvancedReportSheet({
   signatureUrl?: string;
   onPhotoStatusChange?: (status: "loaded" | "error") => void;
   photoRetryToken?: number;
+  revoked?: boolean;
 }) {
   const grl = isGrlLaboratory(laboratory);
   const logoSrc = grl ? GRL_ASSETS.logoLockup : laboratory?.logoUrl ?? null;
@@ -307,6 +313,7 @@ export function AdvancedReportSheet({
 
   return (
     <div className="grl-page grl-advanced" data-print-page="grl-report">
+      {revoked && <RevokedWatermark size="a6" />}
       <Bubbles w={99} h={210} points={ADVANCED_BUBBLES} />
       {logoSrc ? (
         // eslint-disable-next-line @next/next/no-img-element
@@ -416,10 +423,11 @@ export function AdvancedReportSheet({
  * other 4 (single fixed layout) certificate types or for other tenants
  * (GRL's own legal text and cover artwork, gated the same as the rest of
  * this file's GRL-only content). */
-export function TermsSheet({ laboratory }: { laboratory: Laboratory | null }) {
+export function TermsSheet({ laboratory, revoked }: { laboratory: Laboratory | null; revoked?: boolean }) {
   if (!isGrlLaboratory(laboratory)) return null;
   return (
     <div className="grl-page grl-terms" data-print-page="grl-report">
+      {revoked && <RevokedWatermark size="a4" />}
       <div className="grl-panel">
         <h1>TERMS &amp; LIMITATION</h1>
         {GRL_TERMS.map((p, i) => (

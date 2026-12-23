@@ -14,6 +14,21 @@ export type CertificateStatus =
   | "REVOKED"
   | "CANCELLED";
 
+export type CertificateRevocationReasonCategory =
+  | "ISSUED_IN_ERROR"
+  | "DETAILS_INCORRECT"
+  | "STONE_ALTERED"
+  | "SUSPECTED_FRAUD"
+  | "OTHER";
+
+export const CERTIFICATE_REVOCATION_REASON_LABELS: Record<CertificateRevocationReasonCategory, string> = {
+  ISSUED_IN_ERROR: "Issued in error",
+  DETAILS_INCORRECT: "Details incorrect",
+  STONE_ALTERED: "Stone altered",
+  SUSPECTED_FRAUD: "Suspected fraud",
+  OTHER: "Other",
+};
+
 export const CERTIFICATE_TYPE_LABELS: Record<CertificateType, string> = {
   GEMSTONE_IDENTIFICATION: "Gemstone Identification Report",
   DIAMOND_GRADING: "Diamond Grading Report",

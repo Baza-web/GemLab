@@ -8,6 +8,7 @@ import {
   checkIssuedCertificate,
   dispatchIssuedCertificate,
   fetchIssuedCertificates,
+  hasPermission,
   reportIssuedCertificateProblem,
 } from "../../../../lib/api";
 import {
@@ -16,6 +17,7 @@ import {
   type IssuedCertificateRow,
   type IssuedCertificateStage,
 } from "../../../../lib/types";
+import { RevokeCertificateDialog } from "../RevokeCertificateDialog";
 
 const STAGE_FILTERS: Array<IssuedCertificateStage | "ALL" | "PROBLEM"> = [
   "ALL",
@@ -41,7 +43,7 @@ function formatDate(value: string | null): string {
  * rowId) at a time rather than a modal, since this app has no existing
  * modal/dialog convention to match; a small inline form next to the row
  * it affects is clearer here than inventing one just for this screen. */
-type OpenAction = { rowId: string; kind: "check" | "dispatch" | "problem" } | null;
+type OpenAction = { rowId: string; kind: "check" | "dispatch" | "problem" | "revoke" } | null;
 
 export default function IssuedCertificatesPage() {
   const [rows, setRows] = useState<IssuedCertificateRow[]>([]);
@@ -246,6 +248,13 @@ export default function IssuedCertificatesPage() {
                     onSubmitAction={submitAction}
                     busy={busyId === rowId}
                     showHistory={expandedId === rowId}
+                    onRevoked={() => {
+                      // A revoked certificate is no longer ISSUED, so it
+                      // drops out of this list entirely rather than
+                      // showing a stale row that can't be acted on.
+                      setRows((prev) => prev.filter((r) => r.id !== rowId));
+                      setOpenAction(null);
+                    }}
                   />
                 );
               },
@@ -266,9 +275,10 @@ function RowGroup({
   row: IssuedCertificateRow;
   expanded: boolean;
   onToggleExpand: () => void;
-  onOpenAction: (kind: "check" | "dispatch" | "problem") => void;
+  onOpenAction: (kind: "check" | "dispatch" | "problem" | "revoke") => void;
 }) {
   const hasOpenProblem = Boolean(row.openProblem);
+  const canRevoke = hasPermission("certificate:revoke");
   return (
     <tr>
       <td>{row.certificateNumber ?? "—"}</td>
@@ -328,6 +338,16 @@ function RowGroup({
             <AlertTriangle />
             Problem
           </button>
+          {canRevoke && (
+            <button
+              type="button"
+              className="gl-button-secondary gl-button-sm"
+              style={{ color: "var(--gl-danger, #c0392b)", borderColor: "var(--gl-danger, #c0392b)" }}
+              onClick={() => onOpenAction("revoke")}
+            >
+              Revoke
+            </button>
+          )}
           {row.handlingEvents.length > 0 && (
             <button type="button" className="gl-button-secondary gl-button-sm" onClick={onToggleExpand}>
               {expanded ? "Hide history" : "History"}
@@ -356,16 +376,21 @@ function RowPanel({
   onSubmitAction,
   busy,
   showHistory,
+  onRevoked,
 }: {
   row: IssuedCertificateRow;
-  openAction: "check" | "dispatch" | "problem" | null;
+  openAction: "check" | "dispatch" | "problem" | "revoke" | null;
   onCloseAction: () => void;
   noteDraft: string;
   onNoteDraftChange: (v: string) => void;
   onSubmitAction: () => void;
   busy: boolean;
   showHistory: boolean;
+  onRevoked: () => void;
 }) {
+  if (openAction === "revoke") {
+    return <RevokeCertificateDialog certificate={row} onRevoked={onRevoked} onCancel={onCloseAction} />;
+  }
   return (
     <div className="gl-card" style={{ marginTop: "0.75rem" }}>
       <p style={{ fontSize: "0.78rem", color: "var(--gl-fg-muted)", marginBottom: "0.5rem", fontWeight: 600 }}>

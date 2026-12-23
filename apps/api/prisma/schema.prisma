@@ -145,6 +145,7 @@ model Laboratory {
   certificates       Certificate[]
   certificatePrintEvents CertificatePrintEvent[]
   certificateHandlingEvents CertificateHandlingEvent[]
+  certificateRevocations CertificateRevocation[]
   testingMethods     TestingMethod[]
   examinations       Examination[]
   partnerCredentials PartnerCredential[]
@@ -198,6 +199,7 @@ model User {
   issuedCertificates       Certificate[]         @relation("CertificateIssuedBy")
   certificatePrintEvents   CertificatePrintEvent[]
   certificateHandlingEvents CertificateHandlingEvent[]
+  certificateRevocations   CertificateRevocation[]
   examinedExaminations     Examination[]
   recordedMeasurements     Measurement[]
   issuedPartnerCredentials PartnerCredential[]
@@ -705,6 +707,7 @@ model Certificate {
   qrIdentifier    QrIdentifier?
   printEvents     CertificatePrintEvent[]
   handlingEvents  CertificateHandlingEvent[]
+  revocation      CertificateRevocation?
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -713,6 +716,41 @@ model Certificate {
   @@index([gemstoneId])
   @@index([jewelleryItemId])
   @@map("certificates")
+}
+
+enum CertificateRevocationReasonCategory {
+  ISSUED_IN_ERROR
+  DETAILS_INCORRECT
+  STONE_ALTERED
+  SUSPECTED_FRAUD
+  OTHER
+}
+
+/// Append-only audit record of a certificate revocation — one row per
+/// certificate (a certificate can only ever be revoked once: the status
+/// transition to REVOKED is final, enforced in CertificateService.revoke,
+/// so this is never updated or deleted). The certificate number and QR
+/// are never freed for reuse; `Certificate.status` moving to REVOKED is
+/// what every other read path (public verify, preview/print watermark,
+/// the issued-certificates list, the Partner API) keys off — this table
+/// exists purely for "who revoked it, when, and why", which is never
+/// shown on the public verification page (docs/qr-verification.md).
+model CertificateRevocation {
+  id            String      @id @default(cuid())
+  laboratoryId  String
+  laboratory    Laboratory  @relation(fields: [laboratoryId], references: [id], onDelete: Cascade)
+  certificateId String      @unique
+  certificate   Certificate @relation(fields: [certificateId], references: [id], onDelete: Cascade)
+  revokedByUserId String?
+  revokedByUser   User?     @relation(fields: [revokedByUserId], references: [id], onDelete: SetNull)
+
+  reasonCategory CertificateRevocationReasonCategory
+  reason         String
+
+  createdAt DateTime @default(now())
+
+  @@index([laboratoryId])
+  @@map("certificate_revocations")
 }
 
 /// Append-only print log — one row per time a staff member presses Print

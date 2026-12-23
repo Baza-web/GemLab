@@ -1,7 +1,7 @@
 import { BadRequestException, Injectable, NotFoundException } from "@nestjs/common";
 import { plainToInstance } from "class-transformer";
 import { validate } from "class-validator";
-import { Certificate, CertificateStatus, Prisma } from "@prisma/client";
+import { Certificate, CertificateRevocationReasonCategory, CertificateStatus, Prisma } from "@prisma/client";
 import { PrismaService } from "../prisma/prisma.service";
 import { GemstoneService } from "../gemstone/gemstone.service";
 import { JewelleryService } from "../jewellery/jewellery.service";
@@ -451,5 +451,49 @@ export class CertificateService {
     const year = new Date().getUTCFullYear();
     const sequence = laboratory.certificateSequence.toString().padStart(6, "0");
     return `${prefix}-${year}-${sequence}`;
+  }
+
+  /**
+   * Revokes an ISSUED (or, if the amendment workflow is ever reachable,
+   * AMENDED) certificate — final and irreversible: the certificate's
+   * number and QR are never freed for reuse, the status transition to
+   * REVOKED is one-way (this method's own status guard rejects a second
+   * call, so there's no "un-revoke" path at all), and the audit record is
+   * append-only (a `CertificateRevocation` row is never updated, only
+   * created once — its `certificateId` unique constraint is the backstop
+   * against two concurrent revoke requests both succeeding, the same
+   * class of race the Issued Certificates list's dispatch-locking fixes
+   * for a different table). Every other read path — public verify, the
+   * preview/print watermark, the issued-certificates list, the Partner
+   * API — keys off `Certificate.status === REVOKED`, never this table
+   * directly, so nothing else needs to change for a revocation to take
+   * effect everywhere at once.
+   */
+  async revoke(
+    laboratoryId: string,
+    id: string,
+    revokedByUserId: string,
+    reasonCategory: CertificateRevocationReasonCategory,
+    reason: string,
+  ) {
+    const certificate = await this.findOneOrThrow(laboratoryId, id);
+    if (certificate.status !== CertificateStatus.ISSUED && certificate.status !== CertificateStatus.AMENDED) {
+      throw new BadRequestException("Only an ISSUED or AMENDED certificate can be revoked");
+    }
+
+    try {
+      return await this.prisma.$transaction(async (tx) => {
+        await tx.certificate.update({ where: { id }, data: { status: CertificateStatus.REVOKED } });
+        await tx.certificateRevocation.create({
+          data: { laboratoryId, certificateId: id, revokedByUserId, reasonCategory, reason },
+        });
+        return tx.certificate.findUniqueOrThrow({ where: { id }, include: { qrIdentifier: true } });
+      });
+    } catch (error) {
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
+        throw new BadRequestException("This certificate has already been revoked");
+      }
+      throw error;
+    }
   }
 }

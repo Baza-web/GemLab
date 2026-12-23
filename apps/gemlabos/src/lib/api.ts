@@ -1,6 +1,7 @@
 import type {
   Certificate,
   CertificatePreviewResponse,
+  CertificateRevocationReasonCategory,
   CertificateType,
   CertificateVerificationStats,
   Customer,
@@ -52,6 +53,28 @@ export function clearToken(): void {
   } catch {
     // Nothing to clean up if storage was never available.
   }
+}
+
+/** Reads the `permissions` claim out of the stored JWT, purely to decide
+ * whether to show a button that would otherwise 403 (e.g. Revoke, Owner/
+ * Admin only) — this is a UI convenience, NOT an access-control boundary:
+ * the server's own PermissionGuard is what actually enforces it on every
+ * request, same as nav-link visibility never being the real gate. No
+ * signature verification, since nothing here is a trust decision. */
+export function getCurrentPermissions(): string[] {
+  const token = getToken();
+  if (!token) return [];
+  try {
+    const [, payload] = token.split(".");
+    const decoded = JSON.parse(atob(payload.replace(/-/g, "+").replace(/_/g, "/")));
+    return Array.isArray(decoded.permissions) ? decoded.permissions : [];
+  } catch {
+    return [];
+  }
+}
+
+export function hasPermission(permission: string): boolean {
+  return getCurrentPermissions().includes(permission);
 }
 
 async function authFetch<T>(path: string, init?: RequestInit): Promise<T> {
@@ -284,5 +307,19 @@ export function reportIssuedCertificateProblem(id: string, note: string): Promis
   return authFetch<IssuedCertificateRow>(`/issued-certificates/${id}/problem`, {
     method: "POST",
     body: JSON.stringify({ note }),
+  });
+}
+
+/** Final and irreversible — see CertificateService.revoke. Owner/Admin
+ * only (`certificate:revoke`); the server 403s anyone else regardless of
+ * what the UI shows. */
+export function revokeCertificate(
+  id: string,
+  reasonCategory: CertificateRevocationReasonCategory,
+  reason: string,
+): Promise<Certificate> {
+  return authFetch<Certificate>(`/certificates/${id}/revoke`, {
+    method: "POST",
+    body: JSON.stringify({ reasonCategory, reason }),
   });
 }

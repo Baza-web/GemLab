@@ -8,6 +8,7 @@ import { TenantJwtPayload } from "../auth/types";
 import { CertificateService } from "./certificate.service";
 import { CreateCertificateDto } from "./dto/create-certificate.dto";
 import { RecordPrintEventDto } from "./dto/record-print-event.dto";
+import { RevokeCertificateDto } from "./dto/revoke-certificate.dto";
 
 @UseGuards(JwtTenantAuthGuard, PermissionGuard)
 @Controller("certificates")
@@ -89,5 +90,13 @@ export class CertificateController {
   @RequirePermission("certificate:read")
   printHistory(@CurrentUser() user: TenantJwtPayload, @Param("id") id: string) {
     return this.certificateService.getPrintHistory(user.laboratoryId, id);
+  }
+
+  /** Owner/Admin only (see prisma/seed.ts's CERTIFICATE_REVOCATION_PERMISSIONS
+   * comment) — final and irreversible, see CertificateService.revoke. */
+  @Post(":id/revoke")
+  @RequirePermission("certificate:revoke")
+  revoke(@CurrentUser() user: TenantJwtPayload, @Param("id") id: string, @Body() dto: RevokeCertificateDto) {
+    return this.certificateService.revoke(user.laboratoryId, id, user.sub, dto.reasonCategory, dto.reason);
   }
 }

@@ -1145,6 +1145,55 @@ tbody tr:last-child td {
   border-color: #a4302f;
 }
 
+/* Revoked-certificate watermark — shown on every printable layout
+ * (generic 4-type cert-doc, GRL Sapphire/Advanced paper sheets, PVC
+ * card front AND back) whenever certificate.status === "REVOKED", so a
+ * revoked certificate can never be reprinted looking like a valid one.
+ * `pointer-events: none` keeps it from blocking clicks on anything
+ * beneath it on screen; `position: absolute` + the parent's own
+ * `position: relative` (already true of every container this is used
+ * in) means it prints exactly where it appears on screen. */
+.cert-revoked-watermark {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+  z-index: 60;
+  overflow: hidden;
+}
+
+.cert-revoked-watermark span {
+  font-family: "Helvetica Neue", Arial, sans-serif;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  color: rgba(166, 32, 32, 0.4);
+  border: 0.5mm solid rgba(166, 32, 32, 0.4);
+  padding: 0.3em 0.7em;
+  transform: rotate(-28deg);
+  white-space: nowrap;
+  text-transform: uppercase;
+}
+
+.cert-revoked-watermark.size-generic span {
+  font-size: 34pt;
+}
+
+.cert-revoked-watermark.size-a4 span {
+  font-size: 58pt;
+}
+
+.cert-revoked-watermark.size-a6 span {
+  font-size: 30pt;
+}
+
+.cert-revoked-watermark.size-card span {
+  font-size: 11pt;
+  border-width: 0.35mm;
+  padding: 0.2em 0.5em;
+}
+
 .cert-doc-title-block {
   text-align: center;
   margin: 1.4rem 0 1.1rem;

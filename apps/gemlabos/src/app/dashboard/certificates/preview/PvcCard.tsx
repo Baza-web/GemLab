@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { Certificate, CertificatePreviewPhoto, Laboratory } from "../../../../lib/types";
+import { RevokedWatermark } from "./RevokedWatermark";
 import { QrCode } from "../QrCode";
 import { getGemstoneComments, getGemstoneValue, getGemstoneWeight } from "./gemstoneFieldFormat";
 import { CARD_TERMS_CONDENSED, GRL_ASSETS, GRL_CONTACT, GRL_LAB_SIGNATORY, isGrlLaboratory } from "./grlBranding";
@@ -284,6 +285,7 @@ function CardFront({
   onFieldResolved,
   onPhotoStatusChange,
   photoRetryToken,
+  revoked,
 }: {
   certificate: Certificate;
   laboratory: Laboratory | null;
@@ -296,6 +298,7 @@ function CardFront({
   onFieldResolved?: (label: string, fit: CardFieldFit) => void;
   onPhotoStatusChange?: (status: "loaded" | "error") => void;
   photoRetryToken?: number;
+  revoked?: boolean;
 }) {
   const data = certificate.data as Record<string, unknown>;
   const grl = isGrlLaboratory(laboratory);
@@ -305,6 +308,7 @@ function CardFront({
 
   return (
     <div className="pvc-side pvc-front">
+      {revoked && <RevokedWatermark size="card" />}
       <div className="pvc-bg" style={{ background: "#0e0e10" }} />
       <div className="pvc-leftpanel">
         <CardFracture />
@@ -382,10 +386,11 @@ function CardFront({
   );
 }
 
-function CardBack({ laboratory }: { laboratory: Laboratory | null }) {
+function CardBack({ laboratory, revoked }: { laboratory: Laboratory | null; revoked?: boolean }) {
   const grl = isGrlLaboratory(laboratory);
   return (
     <div className="pvc-side pvc-back">
+      {revoked && <RevokedWatermark size="card" />}
       <div className="pvc-bg" style={{ background: "#0e0e10" }} />
       <div className="pvc-redpanel">
         <CardFracture color="#d05e00" strokeWidth={1.5} opacity={1} />
@@ -432,6 +437,7 @@ export function PvcCard({
   onOverflowingFields,
   onPhotoStatusChange,
   photoRetryToken,
+  revoked,
 }: {
   certificate: Certificate;
   laboratory: Laboratory | null;
@@ -446,6 +452,7 @@ export function PvcCard({
   onOverflowingFields?: (labels: string[]) => void;
   onPhotoStatusChange?: (status: "loaded" | "error") => void;
   photoRetryToken?: number;
+  revoked?: boolean;
 }) {
   const pageW = bleed ? CARD_W_MM + 2 * BLEED_MM : CARD_W_MM;
   const pageH = bleed ? CARD_H_MM + 2 * BLEED_MM : CARD_H_MM;
@@ -499,6 +506,7 @@ export function PvcCard({
                 onFieldResolved={handleFieldResolved}
                 onPhotoStatusChange={onPhotoStatusChange}
                 photoRetryToken={photoRetryToken}
+                revoked={revoked}
               />
             </div>
           </div>
@@ -507,7 +515,7 @@ export function PvcCard({
           <div className="pvc-board-label">Back</div>
           <div className="pvc-zoom">
             <div className="pvc-side-clip">
-              <CardBack laboratory={laboratory} />
+              <CardBack laboratory={laboratory} revoked={revoked} />
             </div>
           </div>
         </div>
@@ -530,12 +538,13 @@ export function PvcCard({
               skipMeasure
               onPhotoStatusChange={onPhotoStatusChange}
               photoRetryToken={photoRetryToken}
+              revoked={revoked}
             />
           </div>
         </div>
         <div className="pvc-print-page pvc-print-page-last" style={{ width: `${pageW}mm`, height: `${pageH}mm` }}>
           <div className="pvc-print-offset" style={{ left: `${offset}mm`, top: `${offset}mm` }}>
-            <CardBack laboratory={laboratory} />
+            <CardBack laboratory={laboratory} revoked={revoked} />
           </div>
         </div>
       </div>
