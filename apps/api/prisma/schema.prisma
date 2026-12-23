@@ -45,18 +45,22 @@ enum PlanTier {
 /// controlled by the Super Admin — never hard-coded in application logic
 /// (master spec §42).
 model Plan {
-  id            String         @id @default(cuid())
-  tier          PlanTier       @unique
-  name          String
-  priceMonthly  Decimal        @db.Decimal(12, 2)
-  currency      String         @default("USD")
-  maxUsers      Int?
-  maxBranches   Int?
-  maxTemplates  Int            @default(10)
-  features      PlanFeature[]
-  subscriptions Subscription[]
-  createdAt     DateTime       @default(now())
-  updatedAt     DateTime       @updatedAt
+  id                      String         @id @default(cuid())
+  tier                    PlanTier       @unique
+  name                    String
+  /// null = no published price (still to be decided, or by quote).
+  priceMonthly            Decimal?       @db.Decimal(12, 2)
+  currency                String         @default("USD")
+  maxUsers                Int?
+  maxBranches             Int?
+  maxTemplates            Int            @default(10)
+  /// Certificates a laboratory may newly issue per calendar month (in its
+  /// own timezone). null = no limit. See docs/subscription-plans.md.
+  maxCertificatesPerMonth Int?
+  features                PlanFeature[]
+  subscriptions           Subscription[]
+  createdAt               DateTime       @default(now())
+  updatedAt               DateTime       @updatedAt
 
   @@map("plans")
 }
@@ -73,17 +77,20 @@ model PlanFeature {
 }
 
 model Subscription {
-  id           String             @id @default(cuid())
-  laboratoryId String             @unique
-  laboratory   Laboratory         @relation(fields: [laboratoryId], references: [id], onDelete: Cascade)
-  planId       String
-  plan         Plan               @relation(fields: [planId], references: [id])
-  status       SubscriptionStatus @default(ACTIVE)
-  startedAt    DateTime           @default(now())
-  renewsAt     DateTime?
-  cancelledAt  DateTime?
-  createdAt    DateTime           @default(now())
-  updatedAt    DateTime           @updatedAt
+  id                         String             @id @default(cuid())
+  laboratoryId               String             @unique
+  laboratory                 Laboratory         @relation(fields: [laboratoryId], references: [id], onDelete: Cascade)
+  planId                     String
+  plan                       Plan               @relation(fields: [planId], references: [id])
+  status                     SubscriptionStatus @default(ACTIVE)
+  /// A number agreed with this laboratory; replaces the plan's
+  /// maxCertificatesPerMonth. null = the plan's own number applies.
+  agreedCertificatesPerMonth Int?
+  startedAt                  DateTime           @default(now())
+  renewsAt                   DateTime?
+  cancelledAt                DateTime?
+  createdAt                  DateTime           @default(now())
+  updatedAt                  DateTime           @updatedAt
 
   @@map("subscriptions")
 }
@@ -113,7 +120,9 @@ model Laboratory {
   primaryColor String?
 
   // Certificate numbering configuration (docs/qr-verification.md, §23).
-  certificateNumberPrefix String? // e.g. "GRL"
+  // Unique across laboratories: a certificate number is looked up publicly
+  // with no laboratory given. Assigned automatically when left empty.
+  certificateNumberPrefix String? @unique // e.g. "GRL"
 
   // Atomic counters for business-identifier generation (SampleService,
   // GemstoneService, JewelleryService) — each a deliberately separate
@@ -695,6 +704,8 @@ model Certificate {
   @@index([laboratoryId])
   @@index([gemstoneId])
   @@index([jewelleryItemId])
+  /// Counts the certificates issued this month (docs/subscription-plans.md).
+  @@index([laboratoryId, issuedAt])
   @@map("certificates")
 }
 

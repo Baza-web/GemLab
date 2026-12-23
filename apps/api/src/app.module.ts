@@ -14,6 +14,7 @@ import { PublicVerifyModule } from "./public-verify/public-verify.module";
 import { TestingModule } from "./testing/testing.module";
 import { PartnerCredentialModule } from "./partner-credential/partner-credential.module";
 import { PartnerModule } from "./partner/partner.module";
+import { SubscriptionModule } from "./subscription/subscription.module";
 import { HealthController } from "./health/health.controller";
 
 @Module({
@@ -33,6 +34,7 @@ import { HealthController } from "./health/health.controller";
     TestingModule,
     PartnerCredentialModule,
     PartnerModule,
+    SubscriptionModule,
   ],
   controllers: [HealthController],
 })

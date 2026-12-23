@@ -1,4 +1,5 @@
-import { IsOptional, IsString, MinLength } from "class-validator";
+import { IsOptional, IsString, Matches, MinLength } from "class-validator";
+import { NUMBER_PREFIX_PATTERN } from "../number-prefix";
 
 export class CreateLaboratoryDto {
   @IsString()
@@ -17,6 +18,8 @@ export class CreateLaboratoryDto {
   legalName?: string;
 
   @IsOptional()
-  @IsString()
+  @Matches(NUMBER_PREFIX_PATTERN, {
+    message: "certificateNumberPrefix must be 2 to 6 capital letters or digits, starting with a letter",
+  })
   certificateNumberPrefix?: string;
 }

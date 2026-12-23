@@ -6,6 +6,8 @@ import { PrismaService } from "../prisma/prisma.service";
 import { GemstoneService } from "../gemstone/gemstone.service";
 import { JewelleryService } from "../jewellery/jewellery.service";
 import { DocumentService } from "../document/document.service";
+import { withFreePrefix } from "../laboratory/number-prefix";
+import { SubscriptionService } from "../subscription/subscription.service";
 import { CERTIFICATE_DATA_DTO_BY_TYPE } from "./certificate-data-dto-map";
 import { CreateCertificateDto } from "./dto/create-certificate.dto";
 import { generateQrToken } from "./qr-token";
@@ -42,6 +44,7 @@ export class CertificateService {
     private readonly gemstoneService: GemstoneService,
     private readonly jewelleryService: JewelleryService,
     private readonly documentService: DocumentService,
+    private readonly subscriptions: SubscriptionService,
   ) {}
 
   async createDraft(laboratoryId: string, createdByUserId: string, dto: CreateCertificateDto) {
@@ -363,12 +366,18 @@ export class CertificateService {
       throw new BadRequestException("Only a DRAFT certificate can be issued");
     }
 
+    // Checked here so a refused request does not use up a certificate
+    // number, and again under a lock in the transaction below, which is the
+    // check that decides (docs/subscription-plans.md).
+    await this.subscriptions.assertCanIssue(laboratoryId);
+
     for (let attempt = 1; attempt <= MAX_ISSUE_ATTEMPTS; attempt++) {
       const certificateNumber = await this.nextCertificateNumber(laboratoryId);
       const qrCode = generateQrToken();
 
       try {
         return await this.prisma.$transaction(async (tx) => {
+          await this.subscriptions.reserveIssue(tx, laboratoryId);
           await tx.certificate.update({
             where: { id },
             data: {
@@ -425,15 +434,26 @@ export class CertificateService {
    * same row-locked-UPDATE pattern as Sample/Gemstone/JewelleryItem
    * numbering, in its own separate counter/identifier space. Unlike those,
    * this number must be globally resolvable (docs/qr-verification.md), so
-   * the schema enforces global uniqueness and `issue()` retries on
-   * collision rather than assuming the laboratory prefix is unique. */
+   * each laboratory has a prefix no other one uses (number-prefix.ts), and
+   * `issue()` still retries on the schema's own uniqueness check. */
   private async nextCertificateNumber(laboratoryId: string): Promise<string> {
     const laboratory = await this.prisma.laboratory.update({
       where: { id: laboratoryId },
       data: { certificateSequence: { increment: 1 } },
     });
 
-    const prefix = laboratory.certificateNumberPrefix ?? laboratory.slug.slice(0, 3).toUpperCase();
+    const prefix =
+      laboratory.certificateNumberPrefix ??
+      (await withFreePrefix(this.prisma, { name: laboratory.name, laboratoryId }, async (free) => {
+        // Only fills an empty prefix, so two first certificates issued at
+        // the same moment end up under one prefix, not two.
+        await this.prisma.laboratory.updateMany({
+          where: { id: laboratoryId, certificateNumberPrefix: null },
+          data: { certificateNumberPrefix: free },
+        });
+        const saved = await this.prisma.laboratory.findUniqueOrThrow({ where: { id: laboratoryId } });
+        return saved.certificateNumberPrefix ?? free;
+      }));
     const year = new Date().getUTCFullYear();
     const sequence = laboratory.certificateSequence.toString().padStart(6, "0");
     return `${prefix}-${year}-${sequence}`;

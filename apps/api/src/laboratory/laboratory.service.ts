@@ -1,7 +1,8 @@
 import { ConflictException, Injectable, NotFoundException } from "@nestjs/common";
-import { LaboratoryStatus } from "@prisma/client";
+import { LaboratoryStatus, PlanTier } from "@prisma/client";
 import { PrismaService } from "../prisma/prisma.service";
 import { CreateLaboratoryDto } from "./dto/create-laboratory.dto";
+import { withFreePrefix } from "./number-prefix";
 import { slugify } from "./slugify";
 
 /** Super Admin (Baza Group) laboratory management — master spec §4.
@@ -18,26 +19,31 @@ export class LaboratoryService {
       throw new ConflictException(`A laboratory with slug "${baseSlug}" already exists`);
     }
 
-    return this.prisma.laboratory.create({
-      data: {
-        name: dto.name,
-        slug: baseSlug,
-        legalName: dto.legalName,
-        country: dto.country,
-        timezone: dto.timezone ?? "UTC",
-        certificateNumberPrefix: dto.certificateNumberPrefix,
-        status: LaboratoryStatus.PENDING,
-        branches: {
-          create: {
-            name: "Head Office",
-            code: "HQ",
-            country: dto.country,
-            isHeadOffice: true,
+    return withFreePrefix(this.prisma, { name: dto.name, requested: dto.certificateNumberPrefix }, (prefix) =>
+      this.prisma.laboratory.create({
+        data: {
+          name: dto.name,
+          slug: baseSlug,
+          legalName: dto.legalName,
+          country: dto.country,
+          timezone: dto.timezone ?? "UTC",
+          certificateNumberPrefix: prefix,
+          status: LaboratoryStatus.PENDING,
+          branches: {
+            create: {
+              name: "Head Office",
+              code: "HQ",
+              country: dto.country,
+              isHeadOffice: true,
+            },
           },
+          // Every laboratory starts on the smallest plan; the platform admin
+          // moves it (docs/subscription-plans.md).
+          subscription: { create: { plan: { connect: { tier: PlanTier.STARTER } } } },
         },
-      },
-      include: { branches: true },
-    });
+        include: { branches: true, subscription: { include: { plan: true } } },
+      }),
+    );
   }
 
   findAll() {
