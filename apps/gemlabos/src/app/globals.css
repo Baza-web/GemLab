@@ -2183,7 +2183,11 @@ html {
 .pvc-back .pvc-terms h4 {
   font-size: 6.3pt;
   letter-spacing: 0.02em;
-  margin-bottom: 0.8mm;
+  /* Full margin, not just margin-bottom — the UA default margin-top
+     (1.33em on h4) otherwise still applies and silently pushes every
+     paragraph below it down, eating into the fixed-height box above and
+     clipping the last line against .pvc-badgeplate. */
+  margin: 0 0 0.8mm;
   color: #d8b526;
 }
 
@@ -2191,7 +2195,10 @@ html {
   font-size: 3.7pt;
   line-height: 1.15;
   text-align: justify;
-  margin-bottom: 0.55mm;
+  /* Full margin, not just margin-bottom — see .pvc-terms h4 above; the
+     UA default margin-top (1em) on every <p> compounds across all the
+     CARD_TERMS_CONDENSED paragraphs. */
+  margin: 0 0 0.55mm;
 }
 
 .pvc-back .pvc-badgeplate {
@@ -2218,6 +2225,9 @@ html {
   font-size: 3.4pt;
   line-height: 1.35;
   color: #cfc6ab;
+  /* It's a <p> — without this the UA default margin (1em top and
+     bottom) applies on top of its absolute `top` offset. */
+  margin: 0;
 }
 
 @media print {
