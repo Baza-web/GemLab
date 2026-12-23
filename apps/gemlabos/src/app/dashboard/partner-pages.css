@@ -654,3 +654,87 @@
     transition: none;
   }
 }
+
+/* ---------- Partner access: keys grouped under one partner ---------- */
+
+.pp-card-intro {
+  margin: 0 0 1rem;
+  max-width: 68ch;
+  line-height: 1.55;
+}
+
+.pp-table tr.pp-group-row th {
+  padding: 0.7rem 0.9rem;
+  background: var(--gl-surface-2);
+  border-top: 1px solid var(--gl-border);
+  border-bottom: 1px solid var(--gl-border);
+  font-size: 0.875rem;
+  font-weight: 600;
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--gl-fg);
+  white-space: normal;
+}
+
+.pp-table tbody:first-of-type tr.pp-group-row th {
+  border-top: 0;
+}
+
+.pp-group-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.6rem;
+}
+
+.pp-group-head svg {
+  width: 16px;
+  height: 16px;
+  flex-shrink: 0;
+  color: var(--gl-fg-muted);
+}
+
+.pp-group-name {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.pp-group-count {
+  font-size: 0.8rem;
+  font-weight: 500;
+  color: var(--gl-fg-muted);
+}
+
+.pp-action-note {
+  margin-bottom: 0.45rem;
+}
+
+.pp-points {
+  margin: 0;
+  padding-left: 1.1rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+  line-height: 1.55;
+}
+
+@media (max-width: 860px) {
+  .pp-table tr.pp-group-row {
+    border: 0;
+    background: none;
+    padding: 0;
+    margin: 1.1rem 0 0.5rem;
+  }
+
+  .pp-table tbody:first-of-type tr.pp-group-row {
+    margin-top: 0;
+  }
+
+  .pp-table tr.pp-group-row th {
+    display: block;
+    padding: 0;
+    border: 0;
+    background: none;
+    font-size: 0.95rem;
+  }
+}

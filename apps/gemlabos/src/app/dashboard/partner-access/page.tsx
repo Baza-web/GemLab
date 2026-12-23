@@ -1,15 +1,17 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertTriangle,
   Ban,
+  Building2,
   Check,
   CheckCircle2,
   Copy,
   KeyRound,
   Plus,
   RefreshCw,
+  Repeat,
   ShieldAlert,
   ShieldCheck,
 } from "lucide-react";
@@ -18,6 +20,7 @@ import {
   currentPermissions,
   fetchPartnerCredentials,
   issuePartnerCredential,
+  issueReplacementPartnerCredential,
   revokePartnerCredential,
 } from "../../../lib/api";
 import type { IssuedPartnerCredential, PartnerCredential, PartnerScope } from "../../../lib/types";
@@ -61,6 +64,43 @@ function formatDateTime(value: string | null): string {
 
 type LoadState = "loading" | "ready" | "forbidden" | "error";
 
+/** One partner: every key that shares a partnerGroupId. A key issued with
+ * "Issue key" starts its own group; a replacement key joins the group of
+ * the key it replaces (docs/partner-api.md "Partners and keys"). */
+interface PartnerGroup {
+  id: string;
+  name: string;
+  keys: PartnerCredential[];
+  activeCount: number;
+}
+
+function groupByPartner(credentials: PartnerCredential[]): PartnerGroup[] {
+  const groups = new Map<string, PartnerCredential[]>();
+  for (const credential of credentials) {
+    const keys = groups.get(credential.partnerGroupId);
+    if (keys) keys.push(credential);
+    else groups.set(credential.partnerGroupId, [credential]);
+  }
+  return Array.from(groups, ([id, keys]) => {
+    // The partner is named after its first key, the one the group id points at.
+    const first =
+      keys.find((key) => key.id === id) ??
+      keys.reduce((oldest, key) => (key.createdAt < oldest.createdAt ? key : oldest), keys[0]);
+    return {
+      id,
+      name: first.name,
+      keys,
+      activeCount: keys.filter((key) => key.revokedAt === null).length,
+    };
+  });
+}
+
+function keyCountLabel(group: PartnerGroup): string {
+  const total = `${group.keys.length} ${group.keys.length === 1 ? "key" : "keys"}`;
+  if (group.activeCount === 0) return `${total}, none active`;
+  return `${total}, ${group.activeCount} active`;
+}
+
 export default function PartnerAccessPage() {
   const [credentials, setCredentials] = useState<PartnerCredential[]>([]);
   const [loadState, setLoadState] = useState<LoadState>("loading");
@@ -82,6 +122,13 @@ export default function PartnerAccessPage() {
   const [revokeError, setRevokeError] = useState<string | null>(null);
   const revokeDialogRef = useRef<HTMLDialogElement>(null);
   const [notice, setNotice] = useState<string | null>(null);
+
+  const [replaceTarget, setReplaceTarget] = useState<{ key: PartnerCredential; partnerName: string } | null>(null);
+  const [replacing, setReplacing] = useState(false);
+  const [replaceError, setReplaceError] = useState<string | null>(null);
+  const replaceDialogRef = useRef<HTMLDialogElement>(null);
+
+  const groups = useMemo(() => groupByPartner(credentials), [credentials]);
 
   const load = useCallback(async () => {
     setLoadState("loading");
@@ -114,6 +161,13 @@ export default function PartnerAccessPage() {
     if (revokeTarget && !dialog.open) dialog.showModal();
     if (!revokeTarget && dialog.open) dialog.close();
   }, [revokeTarget]);
+
+  useEffect(() => {
+    const dialog = replaceDialogRef.current;
+    if (!dialog) return;
+    if (replaceTarget && !dialog.open) dialog.showModal();
+    if (!replaceTarget && dialog.open) dialog.close();
+  }, [replaceTarget]);
 
   function toggleScope(value: PartnerScope) {
     setScopes((current) => (current.includes(value) ? current.filter((s) => s !== value) : [...current, value]));
@@ -176,6 +230,24 @@ export default function PartnerAccessPage() {
     }
   }
 
+  async function handleReplace() {
+    if (!replaceTarget) return;
+    setReplacing(true);
+    setReplaceError(null);
+    setNotice(null);
+    try {
+      const created = await issueReplacementPartnerCredential(replaceTarget.key.id);
+      setIssued(created);
+      setCopyState("idle");
+      setReplaceTarget(null);
+      await load();
+    } catch (err) {
+      setReplaceError(err instanceof ApiError ? err.message : "Could not issue the replacement key. Try again.");
+    } finally {
+      setReplacing(false);
+    }
+  }
+
   if (loadState === "forbidden") {
     return (
       <div className="pp-page">
@@ -204,7 +276,8 @@ export default function PartnerAccessPage() {
           <h1 className="gl-page-title">Partner access</h1>
           <p className="gl-page-subtitle pp-lede">
             Keys that let another system &mdash; such as a jeweller&rsquo;s ERP &mdash; look up your certificates and
-            send you certification requests. Each key only sees this laboratory&rsquo;s data.
+            send you certification requests. Each partner only sees its own requests, never another
+            partner&rsquo;s.
           </p>
         </div>
       </div>
@@ -267,7 +340,12 @@ export default function PartnerAccessPage() {
               <Plus aria-hidden="true" />
               Issue a key
             </h2>
-            <form onSubmit={handleIssue} noValidate>
+            <p className="pp-hint pp-card-intro" id="pp-issue-intro">
+              A key issued here is for a <strong>new partner</strong>. It cannot see requests sent with any other key.
+              For a partner you already have &mdash; a lost key, or a routine change of key &mdash; use &ldquo;Issue
+              replacement key&rdquo; next to one of their keys below, so they keep their request history.
+            </p>
+            <form onSubmit={handleIssue} noValidate aria-describedby="pp-issue-intro">
               <div className="gl-field">
                 <label htmlFor="pp-key-name">
                   Name <span className="pp-required" aria-hidden="true">*</span>
@@ -283,7 +361,7 @@ export default function PartnerAccessPage() {
                   aria-describedby="pp-key-name-hint"
                 />
                 <span className="pp-hint" id="pp-key-name-hint">
-                  The system that will use this key. Staff see this name next to every request it sends.
+                  The business or system that will use this key. Staff see this name next to every request it sends.
                 </span>
               </div>
 
@@ -327,7 +405,7 @@ export default function PartnerAccessPage() {
           <div className="gl-page-header pp-header" style={{ marginBottom: "1rem" }}>
             <h2 className="gl-card-title" id="pp-keys-heading" style={{ margin: 0 }}>
               <ShieldCheck aria-hidden="true" />
-              Keys
+              Partners and their keys
             </h2>
             <button
               type="button"
@@ -395,8 +473,18 @@ export default function PartnerAccessPage() {
                     </th>
                   </tr>
                 </thead>
-                <tbody>
-                  {credentials.map((credential) => {
+                {groups.map((group) => (
+                  <tbody key={group.id} data-testid="partner-group">
+                    <tr className="pp-group-row">
+                      <th colSpan={5} scope="rowgroup">
+                        <span className="pp-group-head">
+                          <Building2 aria-hidden="true" />
+                          <span className="pp-group-name">{group.name}</span>
+                          <span className="pp-group-count">{keyCountLabel(group)}</span>
+                        </span>
+                      </th>
+                    </tr>
+                    {group.keys.map((credential) => {
                     const revoked = credential.revokedAt !== null;
                     return (
                       <tr key={credential.id}>
@@ -432,29 +520,45 @@ export default function PartnerAccessPage() {
                         </td>
                         <td data-label="Last used">{formatDateTime(credential.lastUsedAt)}</td>
                         <td>
-                          {!revoked && canIssue ? (
+                          {revoked && <div className="pp-muted pp-action-note">No longer usable</div>}
+                          {canIssue ? (
                             <div className="pp-actions">
                               <button
                                 type="button"
-                                className="gl-button-secondary pp-touch pp-danger"
+                                className="gl-button-secondary pp-touch"
                                 onClick={() => {
-                                  setRevokeError(null);
-                                  setRevokeTarget(credential);
+                                  setReplaceError(null);
+                                  setReplaceTarget({ key: credential, partnerName: group.name });
                                 }}
-                                aria-label={`Revoke the key "${credential.name}"`}
+                                aria-label={`Issue a replacement for the key starting ${credential.keyPrefix} of ${group.name}`}
                               >
-                                <Ban aria-hidden="true" />
-                                Revoke
+                                <Repeat aria-hidden="true" />
+                                Issue replacement key
                               </button>
+                              {!revoked && (
+                                <button
+                                  type="button"
+                                  className="gl-button-secondary pp-touch pp-danger"
+                                  onClick={() => {
+                                    setRevokeError(null);
+                                    setRevokeTarget(credential);
+                                  }}
+                                  aria-label={`Revoke the key starting ${credential.keyPrefix} of ${group.name}`}
+                                >
+                                  <Ban aria-hidden="true" />
+                                  Revoke
+                                </button>
+                              )}
                             </div>
                           ) : (
-                            <span className="pp-muted">{revoked ? "No longer usable" : "View only"}</span>
+                            !revoked && <span className="pp-muted">View only</span>
                           )}
                         </td>
                       </tr>
                     );
-                  })}
-                </tbody>
+                    })}
+                  </tbody>
+                ))}
               </table>
             </div>
           )}
@@ -480,7 +584,8 @@ export default function PartnerAccessPage() {
             <div className="pp-dialog-body">
               <p style={{ margin: 0, lineHeight: 1.55 }}>
                 The system using this key will be refused straight away, and this cannot be undone. Requests it has
-                already sent stay in your queue. To reconnect it later you will need to issue a new key.
+                already sent stay in your queue. To reconnect the same partner later, use &ldquo;Issue replacement
+                key&rdquo; on this row &mdash; that keeps their request history.
               </p>
               {revokeError && (
                 <p className="pp-field-error" role="alert">
@@ -506,6 +611,63 @@ export default function PartnerAccessPage() {
               >
                 <Ban aria-hidden="true" />
                 {revoking ? "Revoking…" : "Revoke key"}
+              </button>
+            </div>
+          </div>
+        )}
+      </dialog>
+
+      <dialog
+        ref={replaceDialogRef}
+        className="pp-dialog pp-page"
+        aria-labelledby="pp-replace-title"
+        onClose={() => setReplaceTarget(null)}
+      >
+        {replaceTarget && (
+          <div className="pp-dialog-form">
+            <div className="pp-dialog-head">
+              <h2 className="pp-dialog-title" id="pp-replace-title">
+                Issue a replacement key for &ldquo;{replaceTarget.partnerName}&rdquo;?
+              </h2>
+              <p className="pp-dialog-sub">
+                Replaces the key starting <span className="pp-mono">{replaceTarget.key.keyPrefix}&hellip;</span>
+              </p>
+            </div>
+            <div className="pp-dialog-body">
+              <ul className="pp-points">
+                <li>
+                  The new key belongs to the <strong>same partner</strong>, so it sees and can cancel the requests this
+                  partner has already sent.
+                </li>
+                <li>
+                  It may do the same things as the key it replaces:{" "}
+                  {replaceTarget.key.scopes.map((scope) => scopeTitle(scope).toLowerCase()).join(", ")}.
+                </li>
+                <li>
+                  {replaceTarget.key.revokedAt === null
+                    ? "The existing key keeps working until you revoke it, so the other system can switch over first. Revoke the old key once the new one is in place."
+                    : "The old key stays revoked. Only the new key will work."}
+                </li>
+              </ul>
+              {replaceError && (
+                <p className="pp-field-error" role="alert">
+                  {replaceError}
+                </p>
+              )}
+            </div>
+            <div className="pp-dialog-foot">
+              <button
+                type="button"
+                className="gl-button-secondary pp-touch"
+                onClick={() => setReplaceTarget(null)}
+                disabled={replacing}
+                autoFocus
+              >
+                Cancel
+              </button>
+              <button type="button" className="gl-button pp-touch" onClick={handleReplace} disabled={replacing}>
+                <KeyRound aria-hidden="true" />
+                {replacing ? "Issuing…" : "Issue replacement key"}
               </button>
             </div>
           </div>

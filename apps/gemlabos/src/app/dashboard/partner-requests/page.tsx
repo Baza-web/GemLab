@@ -301,7 +301,10 @@ export default function PartnerRequestsPage() {
                   <tr key={submission.id} data-testid={`request-${submission.externalReference}`}>
                     <td>
                       <div className="pp-primary pp-mono">{submission.externalReference}</div>
-                      <div className="pp-secondary">From {submission.partnerCredential.name}</div>
+                      <div className="pp-secondary">From {submission.partner.name}</div>
+                      {submission.partnerCredential.name !== submission.partner.name && (
+                        <div className="pp-secondary">Sent with key &ldquo;{submission.partnerCredential.name}&rdquo;</div>
+                      )}
                       <div className="pp-secondary" title={formatDateTime(submission.createdAt)}>
                         {ageOf(submission.createdAt, now)}
                       </div>
@@ -614,7 +617,7 @@ function AcceptDialog({
             Accept &amp; register sample
           </h2>
           <p className="pp-dialog-sub">
-            <span className="pp-mono">{submission.externalReference}</span> from {submission.partnerCredential.name}
+            <span className="pp-mono">{submission.externalReference}</span> from {submission.partner.name}
           </p>
         </div>
 
@@ -879,7 +882,7 @@ function RejectDialog({
             Reject this request?
           </h2>
           <p className="pp-dialog-sub">
-            <span className="pp-mono">{submission.externalReference}</span> from {submission.partnerCredential.name}
+            <span className="pp-mono">{submission.externalReference}</span> from {submission.partner.name}
             {" — "}
             {submission.description}
           </p>

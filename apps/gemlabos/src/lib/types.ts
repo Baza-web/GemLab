@@ -231,6 +231,9 @@ export interface PartnerCredential {
   id: string;
   name: string;
   keyPrefix: string;
+  /** The partner this key belongs to. A key and its replacements share one
+   * group; certification requests are only visible inside it. */
+  partnerGroupId: string;
   scopes: string[];
   lastUsedAt: string | null;
   revokedAt: string | null;
@@ -263,7 +266,10 @@ export interface PartnerSubmission {
   declared: PartnerSubmissionDeclared;
   notes: string | null;
   rejectionReason: string | null;
+  /** The key that sent the request. */
   partnerCredential: { id: string; name: string };
+  /** The partner (key group) it belongs to. */
+  partner: { groupId: string; name: string };
   sample: {
     id: string;
     sampleNumber: string;

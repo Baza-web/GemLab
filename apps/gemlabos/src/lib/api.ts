@@ -221,6 +221,15 @@ export function issuePartnerCredential(input: { name: string; scopes: PartnerSco
   return authFetch<IssuedPartnerCredential>("/partner-credentials", { method: "POST", body: JSON.stringify(input) });
 }
 
+/** A second key for the same partner: it keeps that partner's request
+ * history. The existing key keeps working until it is revoked. */
+export function issueReplacementPartnerCredential(id: string): Promise<IssuedPartnerCredential> {
+  return authFetch<IssuedPartnerCredential>(`/partner-credentials/${id}/replacement`, {
+    method: "POST",
+    body: JSON.stringify({}),
+  });
+}
+
 export function revokePartnerCredential(id: string): Promise<PartnerCredential> {
   return authFetch<PartnerCredential>(`/partner-credentials/${id}`, { method: "DELETE" });
 }
