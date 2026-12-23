@@ -182,7 +182,8 @@ blink), and writes `~/bazaweb/docker-compose.override.yml` so the attachment
 is still there after future ERP updates. The ERP's own `docker-compose.yml`
 is not touched.
 
-**You should see** five `OK:` lines, ending with `nginx answers on port 80`.
+**You should see** a list of `OK:` lines, among them `the ERP's nginx is running and
+was not restarted`, ending with `nginx answers on port 80`.
 Then open the ERP in your browser and confirm it works as before.
 
 **Way back:** `./scripts/shared-server.sh disconnect` (also without a restart).
@@ -394,7 +395,9 @@ git pull
 `deploy.sh` backs up the database first, builds the new version while the old
 one keeps running, keeps the old version for rollback, then switches over
 (the applications are unavailable for well under a minute; the ERP is not
-touched). Database changes are applied automatically at start.
+touched). Database changes are applied automatically at start, and so are
+new built-in permissions and role grants that a version brings — existing
+accounts, passwords and data are never changed by this.
 
 If the update changed anything under `deploy/nginx/` (`git log -p -1 deploy/nginx/`
 shows it), also run `./scripts/shared-server.sh nginx-https` — tested before
