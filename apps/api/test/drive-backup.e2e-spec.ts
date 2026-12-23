@@ -657,7 +657,7 @@ describe("Google Drive backup (e2e)", () => {
 
         const status = await request(server()).get("/api/v1/drive-backup/status").set(auth(labA.staffToken));
         expect(status.body.pdfUnavailableReason).toBe("renderer not configured");
-        expect(status.body.summary).toMatchObject({ backedUp: 1, backedUpWithoutPdf: 1, waiting: 0, failed: 0 });
+        expect(status.body.summary).toMatchObject({ backedUp: 1, backedUpWithNote: 1, waiting: 0, failed: 0 });
         expect(status.body.connection.folderUrl).toMatch(/^https:\/\/drive\.google\.com\/drive\/folders\//);
 
         const list = await request(server()).get("/api/v1/drive-backup/certificates").set(auth(labA.staffToken));

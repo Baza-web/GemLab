@@ -98,7 +98,7 @@ export class CertificateBackupService {
     return {
       issued,
       backedUp,
-      backedUpWithoutPdf: partial,
+      backedUpWithNote: partial,
       waiting,
       needsReconnect,
       failed,

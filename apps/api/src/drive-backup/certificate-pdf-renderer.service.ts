@@ -308,6 +308,15 @@ export class CertificatePdfRenderer implements OnModuleDestroy {
           headless: true,
           args: this.config.chromiumNoSandbox ? ["--no-sandbox"] : [],
           timeout: 30_000,
+          // The browser driver would otherwise install its own SIGINT /
+          // SIGTERM / SIGHUP handlers, and its SIGTERM handler closes the
+          // browser but leaves the process running — so the API would
+          // stop answering "docker stop" the moment the first PDF had
+          // been made. The API keeps its normal signal behaviour; the
+          // browser is a child on a pipe and exits with it.
+          handleSIGINT: false,
+          handleSIGTERM: false,
+          handleSIGHUP: false,
         });
         browser.on("disconnected", () => {
           if (this.browser === browser) {

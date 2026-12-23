@@ -162,7 +162,7 @@ answers 404. See docs/permission-matrix.md.
 | Failed | 10 attempts used up, or it cannot succeed as is | Fix the cause in the message, press "Retry" |
 | "Google Drive storage is full" | The connected Google account is out of space | Free space or buy storage, press "Retry" |
 | Waiting for reconnection | Google no longer accepts the saved access (revoked, password change, 6 months unused) | Press "Reconnect Google Drive"; waiting backups continue by themselves |
-| Not backed up yet | Issued before Drive was connected | "Back up all missing" |
+| Not backed up yet | Issued before Drive was connected, or while it was disconnected or switched off on the server | "Back up all missing" |
 
 Messages shown to staff are written by this module from the HTTP status
 and Google's short reason code only. Google's response body is never
@@ -290,6 +290,9 @@ owner must sign out and in again to receive the new permission.
 - The API container needs a Chromium binary (and its fonts) for PDF
   copies. The `playwright-core` package drives it; it does not download a
   browser.
+- The API keeps its normal stop-signal behaviour while the browser is
+  running (the browser driver's own signal handlers are switched off), so
+  a container stop is not delayed by it.
 - The API must be able to reach GemlabOS at `RENDER_BASE_URL`, and
   GemlabOS must be able to reach the API
   (`GEMLABOS_INTERNAL_API_BASE_URL`).

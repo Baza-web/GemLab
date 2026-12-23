@@ -24,7 +24,7 @@ export interface DriveConnection {
 export interface DriveBackupSummary {
   issued: number;
   backedUp: number;
-  backedUpWithoutPdf: number;
+  backedUpWithNote: number;
   waiting: number;
   needsReconnect: number;
   failed: number;
