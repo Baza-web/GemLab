@@ -15,6 +15,7 @@ import { TestingModule } from "./testing/testing.module";
 import { PartnerCredentialModule } from "./partner-credential/partner-credential.module";
 import { PartnerModule } from "./partner/partner.module";
 import { SubscriptionModule } from "./subscription/subscription.module";
+import { DemoRequestModule } from "./demo-request/demo-request.module";
 import { HealthController } from "./health/health.controller";
 
 @Module({
@@ -35,6 +36,7 @@ import { HealthController } from "./health/health.controller";
     PartnerCredentialModule,
     PartnerModule,
     SubscriptionModule,
+    DemoRequestModule,
   ],
   controllers: [HealthController],
 })

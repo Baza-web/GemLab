@@ -6,6 +6,7 @@ import { Check, CircleCheck, Clock, Copy, Eye, FileCheck2, FileX2, QrCode as QrC
 import {
   ApiError,
   createCertificateDraft,
+  fetchCertificateAllowance,
   fetchCertificates,
   fetchGemstones,
   fetchJewelleryItems,
@@ -16,10 +17,12 @@ import {
   CERTIFICATE_TYPE_LABELS,
   certificateBadgeClass,
   type Certificate,
+  type CertificateAllowance,
   type CertificateType,
   type Gemstone,
   type JewelleryItem,
 } from "../../../lib/types";
+import { AllowanceNote, issuingIsPaused } from "../AllowanceNote";
 import { QrCode } from "./QrCode";
 
 const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000";
@@ -58,6 +61,7 @@ export default function CertificatesPage() {
   const [gemstones, setGemstones] = useState<Gemstone[]>([]);
   const [jewelleryItems, setJewelleryItems] = useState<JewelleryItem[]>([]);
   const [loading, setLoading] = useState(true);
+  const [allowance, setAllowance] = useState<CertificateAllowance | null>(null);
 
   const [type, setType] = useState<CertificateType>("GEMSTONE_IDENTIFICATION");
   const [subjectKind, setSubjectKind] = useState<"gemstone" | "jewellery">("gemstone");
@@ -71,11 +75,15 @@ export default function CertificatesPage() {
   const fieldSpecs = useMemo(() => CERTIFICATE_FIELDS_BY_TYPE[type], [type]);
 
   async function refresh() {
-    const [certs, gems, jewellery] = await Promise.all([
+    const [certs, gems, jewellery, currentAllowance] = await Promise.all([
       fetchCertificates(),
       fetchGemstones(),
       fetchJewelleryItems(),
+      // Only a notice: the page still works without it, and the server
+      // checks the allowance again when a certificate is issued.
+      fetchCertificateAllowance().catch(() => null),
     ]);
+    setAllowance(currentAllowance);
     setCertificates(certs);
     setGemstones(gems);
     setJewelleryItems(jewellery);
@@ -136,6 +144,8 @@ export default function CertificatesPage() {
       await refresh();
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Failed to issue certificate");
+      // A colleague may have issued the last one: show the allowance as it is now.
+      fetchCertificateAllowance().then(setAllowance, () => undefined);
     } finally {
       setIssuingId(null);
     }
@@ -154,6 +164,8 @@ export default function CertificatesPage() {
           </p>
         </div>
       </div>
+
+      {allowance && <AllowanceNote allowance={allowance} />}
 
       <div className="gl-grid">
         <form onSubmit={handleSubmit} className="gl-card">
@@ -269,7 +281,7 @@ export default function CertificatesPage() {
                           <button
                             className="gl-button gl-button-sm"
                             onClick={() => handleIssue(c.id)}
-                            disabled={issuingId === c.id}
+                            disabled={issuingId === c.id || issuingIsPaused(allowance)}
                           >
                             {issuingId === c.id ? "Issuing…" : "Issue certificate"}
                           </button>

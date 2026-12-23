@@ -944,3 +944,21 @@ model PartnerSubmission {
   @@index([partnerCredentialId])
   @@map("partner_submissions")
 }
+
+/// Someone asking to see GemLab OS, from the public website. Belongs to the
+/// platform, not to any laboratory.
+model DemoRequest {
+  id             String    @id @default(cuid())
+  laboratoryName String
+  contactName    String
+  email          String
+  phone          String?
+  country        String
+  monthlyVolume  String // one of MONTHLY_VOLUMES in demo-request.dto.ts
+  message        String?
+  handledAt      DateTime?
+  createdAt      DateTime  @default(now())
+
+  @@index([handledAt, createdAt])
+  @@map("demo_requests")
+}

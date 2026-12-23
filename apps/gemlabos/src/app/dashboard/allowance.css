@@ -1,0 +1,75 @@
+/* This month's certificate allowance (AllowanceNote.tsx). */
+.gl-allowance {
+  display: flex;
+  gap: 0.85rem;
+  align-items: flex-start;
+  margin-bottom: 1.25rem;
+  padding: 1rem 1.15rem;
+  background: var(--gl-surface);
+  border: 1px solid var(--gl-border);
+  border-radius: var(--gl-radius);
+  --allowance-tone: var(--gl-accent);
+}
+
+.gl-allowance.is-warning {
+  --allowance-tone: var(--gl-warning);
+  background: var(--gl-warning-soft);
+  border-color: var(--gl-warning);
+}
+
+.gl-allowance.is-stopped {
+  --allowance-tone: var(--gl-danger);
+  background: var(--gl-danger-soft);
+  border-color: var(--gl-danger);
+}
+
+.gl-allowance > svg {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  margin-top: 0.1rem;
+  color: var(--allowance-tone);
+}
+
+.gl-allowance-body {
+  flex: 1;
+  min-width: 0;
+}
+
+.gl-allowance-title,
+.gl-allowance-text {
+  margin: 0;
+}
+
+.gl-allowance-title {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.gl-allowance-text {
+  margin-top: 0.35rem;
+  color: var(--gl-fg-muted);
+  font-size: 0.88rem;
+  line-height: 1.5;
+}
+
+.gl-allowance.is-warning .gl-allowance-text,
+.gl-allowance.is-stopped .gl-allowance-text {
+  color: var(--gl-fg);
+}
+
+.gl-allowance-bar {
+  height: 6px;
+  max-width: 420px;
+  margin-top: 0.6rem;
+  overflow: hidden;
+  background: var(--gl-border);
+  border-radius: 3px;
+}
+
+.gl-allowance-bar span {
+  display: block;
+  height: 100%;
+  background: var(--allowance-tone);
+  border-radius: 3px;
+}

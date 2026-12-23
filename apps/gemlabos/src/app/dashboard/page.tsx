@@ -5,13 +5,16 @@ import Link from "next/link";
 import { FileCheck2, FileClock, Gem, PackageSearch, Sparkles, Users } from "lucide-react";
 import {
   ApiError,
+  fetchCertificateAllowance,
   fetchCertificates,
   fetchCustomers,
   fetchGemstones,
   fetchJewelleryItems,
   fetchSamples,
 } from "../../lib/api";
-import { CERTIFICATE_TYPE_LABELS, certificateBadgeClass, type Certificate } from "../../lib/types";
+import { CERTIFICATE_TYPE_LABELS, certificateBadgeClass, type Certificate, type CertificateAllowance } from "../../lib/types";
+
+import { AllowanceNote } from "./AllowanceNote";
 
 interface Stats {
   samples: number;
@@ -35,9 +38,12 @@ function StatSkeleton() {
 export default function DashboardHomePage() {
   const [stats, setStats] = useState<Stats | null>(null);
   const [recent, setRecent] = useState<Certificate[]>([]);
+  const [allowance, setAllowance] = useState<CertificateAllowance | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
+    // Only a notice; people without certificate:read simply do not see it.
+    fetchCertificateAllowance().then(setAllowance, () => undefined);
     Promise.all([fetchSamples(), fetchGemstones(), fetchJewelleryItems(), fetchCustomers(), fetchCertificates()])
       .then(([samples, gemstones, jewellery, customers, certificates]) => {
         setStats({
@@ -101,6 +107,8 @@ export default function DashboardHomePage() {
             })
           : Array.from({ length: 6 }).map((_, i) => <StatSkeleton key={i} />)}
       </div>
+
+      {allowance && <AllowanceNote allowance={allowance} />}
 
       <div className="gl-card">
         <h2 className="gl-card-title">

@@ -327,3 +327,17 @@ export interface AcceptPartnerSubmissionInput {
   gemstone?: { species: string; variety?: string; color?: string; shape?: string; weightCarats?: number };
   jewellery?: { description: string; itemType?: string; metalType?: string; grossWeightGrams?: number };
 }
+
+/* ---------- Plan allowance (docs/subscription-plans.md) ---------- */
+
+export interface CertificateAllowance {
+  plan: { tier: string; name: string };
+  state: "NO_LIMIT" | "OK" | "NEARLY_USED" | "USED_UP" | "STOPPED";
+  /** null = no limit. */
+  limit: number | null;
+  used: number;
+  remaining: number | null;
+  periodStart: string;
+  renewsAt: string;
+  timeZone: string;
+}

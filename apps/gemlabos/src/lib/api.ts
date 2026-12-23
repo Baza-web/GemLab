@@ -278,3 +278,13 @@ export function rejectPartnerSubmission(id: string, reason: string): Promise<Par
     body: JSON.stringify({ reason }),
   });
 }
+
+/* ---------- Plan allowance (docs/subscription-plans.md) ---------- */
+
+import type { CertificateAllowance } from "./types";
+
+/** How many certificates this laboratory has issued this month, and how many
+ * its plan allows. */
+export function fetchCertificateAllowance(): Promise<CertificateAllowance> {
+  return authFetch<CertificateAllowance>("/laboratory/certificate-allowance");
+}
