@@ -162,6 +162,14 @@ describe("Password reset (e2e)", () => {
     expect(fake.delivered.length - before).toBe(3);
   });
 
+  it("keeps the link working when only the e-mail service's answer was lost", async () => {
+    const person = await user(`lost-${runId}@example.com`);
+    fake.loseNextAnswer = true;
+    const token = await link(person.email);
+    await quiet();
+    await set(token).expect(200);
+  });
+
   it("lets two different links at the same moment end in one new password", async () => {
     const person = await user(`pair-${runId}@example.com`);
     const [a, b] = [await link(person.email), await link(person.email)];

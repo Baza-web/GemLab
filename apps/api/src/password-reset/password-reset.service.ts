@@ -64,7 +64,8 @@ export class PasswordResetService {
       // One at a time for each person, also with two different links.
       await tx.$queryRaw`SELECT "id" FROM "users" WHERE "id" = ${found.userId} FOR UPDATE`;
       // Taken after the slow hashing, so a sign-in with the old password while
-      // it ran is ended as well.
+      // it ran is ended as well. (One within this very second is not: tokens
+      // count whole seconds. It ends when the token does.)
       const now = new Date();
       // Conditional, so one link works once even when opened twice at once.
       const { count } = await tx.passwordReset.updateMany({ where: usable, data: { usedAt: now } });
@@ -156,8 +157,12 @@ ${links
     });
     if (!result.ok) {
       this.logger.warn("A password e-mail was not accepted by the e-mail service");
-      // Nobody has these links, and they must not use up the hour's allowance.
-      await this.prisma.passwordReset.deleteMany({ where: { id: { in: links.map(({ id }) => id) } } });
+      // They must not use up the hour's allowance. The links stay usable: when
+      // only the service's answer was lost, the e-mail may still arrive.
+      await this.prisma.passwordReset.updateMany({
+        where: { id: { in: links.map(({ id }) => id) } },
+        data: { createdAt: new Date(Date.now() - 61 * 60 * 1000) },
+      });
     }
   }
 }
