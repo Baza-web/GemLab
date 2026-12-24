@@ -28,8 +28,8 @@ the pages say so:
       on every format. Today the finished layouts are Gem Research Lab
       Ceylon's; other laboratories get a plain one.
 - [ ] Google Drive copies have been tested with a real Google account.
-- [ ] The prices and allowances are confirmed (`docs/subscription-plans.md`).
-      Starter has no price yet.
+- [ ] The allowances are confirmed (`docs/subscription-plans.md`). The prices
+      are.
 - [ ] Someone is told about a new demo request. Today requests are only
       stored: the platform admin reads them at `GET /platform/demo-requests`
       and marks them with `PATCH /platform/demo-requests/:id/handled`.
