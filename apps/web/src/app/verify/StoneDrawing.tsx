@@ -4,18 +4,6 @@ type Point = [x: number, y: number];
 
 const CENTRE = 200;
 const REACH = 190;
-const USUAL_RATIO: Record<StoneShape, number> = {
-  round: 1,
-  oval: 0.78,
-  cushion: 0.88,
-  square: 1,
-  step: 0.74,
-  pear: 0.68,
-  marquise: 0.5,
-  cabochon: 0.78,
-  pearl: 1,
-};
-
 /** The stone's outline from above: how far from the middle at each angle,
  * as a point on a stone one unit long and one unit wide. */
 function outline(shape: StoneShape, angle: number): Point {
@@ -97,41 +85,58 @@ function shade(facet: Point[], i: number, { hue, saturation, light }: StoneColou
 
 const points = (facet: Point[]) => facet.map((point) => point.map((value) => value.toFixed(1)).join()).join(" ");
 
-/** The stone as the laboratory recorded it, seen from above. `plain` draws
- * only its lines: for a stone we can't draw, and for any certificate that is
- * not valid. */
-export function StoneDrawing({ stone, plain }: { stone: Stone; plain: boolean }) {
-  const shape = stone.shape ?? "cushion";
-  const ratio = stone.ratio && !["round", "square", "pearl"].includes(shape) ? stone.ratio : USUAL_RATIO[shape];
+/** Shown when there is no stone to draw: the view through an empty loupe. It
+ * must not look like any cut. */
+function Loupe() {
+  const marks = Array.from({ length: 72 }, (_, i) => {
+    const angle = (i * Math.PI) / 36;
+    const from = i % 6 === 0 ? 148 : 160;
+    return `M${(CENTRE + from * Math.cos(angle)).toFixed(1)} ${(CENTRE + from * Math.sin(angle)).toFixed(1)}L${(CENTRE + 170 * Math.cos(angle)).toFixed(1)} ${(CENTRE + 170 * Math.sin(angle)).toFixed(1)}`;
+  });
+  return (
+    <svg viewBox="0 0 400 400" aria-hidden="true" className="line">
+      <circle cx={CENTRE} cy={CENTRE} r={190} />
+      <circle cx={CENTRE} cy={CENTRE} r={170} />
+      <path d={marks.join("")} />
+    </svg>
+  );
+}
 
-  if (stone.colour && !plain && (shape === "cabochon" || shape === "pearl")) {
-    const { hue, saturation, light } = stone.colour;
-    const tone = (lightness: number) => `hsl(${hue} ${saturation}% ${Math.max(6, Math.min(97, lightness))}%)`;
+/** The stone as the certificate describes it, seen from above. `plain` draws
+ * only its lines: for a certificate that is not valid, or when the colour is
+ * not clear. */
+export function StoneDrawing({ stone, plain }: { stone: Stone; plain: boolean }) {
+  const { shape, dome, colour, ratio } = stone;
+  if (!shape) return <Loupe />;
+
+  // Cropped to the stone, so that words can follow right under it.
+  const half = REACH * ratio + 4;
+  const viewBox = `0 ${(CENTRE - half).toFixed(1)} 400 ${(2 * half).toFixed(1)}`;
+  const filled = colour && !plain ? colour : null;
+
+  if (dome) {
+    const tone = (lightness: number) =>
+      filled ? `hsl(${filled.hue} ${filled.saturation}% ${Math.max(6, Math.min(97, filled.light + lightness))}%)` : "none";
     return (
-      <svg viewBox="0 0 400 400" aria-hidden="true">
+      <svg viewBox={viewBox} aria-hidden="true" className={filled ? undefined : "line"}>
         <defs>
           <radialGradient id="dome" cx="34%" cy="28%" r="80%">
-            <stop offset="0" stopColor={tone(light + 34)} />
-            <stop offset="0.16" stopColor={tone(light + 14)} />
-            <stop offset="0.62" stopColor={tone(light)} />
-            <stop offset="1" stopColor={tone(light - 24)} />
+            <stop offset="0" stopColor={tone(34)} />
+            <stop offset="0.16" stopColor={tone(14)} />
+            <stop offset="0.62" stopColor={tone(0)} />
+            <stop offset="1" stopColor={tone(-24)} />
           </radialGradient>
         </defs>
-        <ellipse cx={CENTRE} cy={CENTRE} rx={REACH} ry={REACH * ratio} fill="url(#dome)" />
+        <ellipse cx={CENTRE} cy={CENTRE} rx={REACH} ry={REACH * ratio} fill={filled ? "url(#dome)" : "none"} />
       </svg>
     );
   }
 
   const facets = shape === "step" ? stepCut(ratio) : brilliant(shape, ratio);
   return (
-    <svg viewBox="0 0 400 400" aria-hidden="true">
+    <svg viewBox={viewBox} aria-hidden="true" className={filled ? "facets" : "line"}>
       {facets.map((facet, i) => (
-        <polygon
-          key={i}
-          points={points(facet)}
-          fill={stone.colour && !plain ? shade(facet, i, stone.colour) : "none"}
-          className={plain || !stone.colour ? "line" : "facet"}
-        />
+        <polygon key={i} points={points(facet)} fill={filled ? shade(facet, i, filled) : "none"} />
       ))}
     </svg>
   );

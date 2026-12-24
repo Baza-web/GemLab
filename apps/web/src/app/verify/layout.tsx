@@ -1,5 +1,4 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { siteFonts } from "../../lib/fonts";
 import "./verify.css";
 
@@ -12,10 +11,13 @@ export default function VerifyLayout({ children }: { children: React.ReactNode }
   return (
     <div className={`check ${siteFonts}`}>
       <header className="check-header">
-        <Link href="/" className="check-brand">
+        {/* Plain links: the router would keep a result for the Back button and
+            show it again without asking the laboratory's record. */}
+        {/* eslint-disable-next-line @next/next/no-html-link-for-pages */}
+        <a href="/" className="check-brand">
           GemLog OS
-        </Link>
-        <Link href="/verify">Check a certificate</Link>
+        </a>
+        <a href="/verify">Check a certificate</a>
       </header>
       {children}
     </div>

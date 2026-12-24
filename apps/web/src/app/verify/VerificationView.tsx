@@ -1,4 +1,4 @@
-import { readStone, recorded } from "../../lib/stone";
+import { NO_STONE, readStone } from "../../lib/stone";
 import type { VerificationResult } from "../../lib/verify-api";
 import { StoneDrawing } from "./StoneDrawing";
 
@@ -53,8 +53,8 @@ const UNITS: Record<string, string> = {
   sizeMm: "mm",
 };
 
-const label = (key: string) =>
-  LABELS[key] ?? key.replace(/([A-Z])/g, (letter) => ` ${letter.toLowerCase()}`).replace(/^./, (c) => c.toUpperCase());
+const words = (text: string) => text.toLowerCase().replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase());
+const label = (key: string) => LABELS[key] ?? words(key.replace(/([A-Z])/g, " $1"));
 
 /** The month in words: 3/11 and 11/3 mean different days to different readers. */
 function formatDate(value: string): string {
@@ -64,32 +64,67 @@ function formatDate(value: string): string {
 function formatValue(key: string, value: unknown): string {
   if (typeof value === "boolean") return value ? "Yes" : "No";
   const text = String(value);
+  // A fixed list in the system, stored as RING, NECKLACE, ...
+  if (key === "itemType") return words(text);
   // Only after a number, and not when the laboratory typed the unit itself.
   return UNITS[key] && /\d\s*$/.test(text) ? `${text} ${UNITS[key]}` : text;
 }
 
-function details(result: VerificationResult): Array<[key: string, value: unknown]> {
-  return Object.entries(recorded(result)).filter(
+type Row = [key: string, value: unknown];
+const filledIn = (entries: Record<string, unknown> | undefined): Row[] =>
+  Object.entries(entries ?? {}).filter(([, value]) => value !== null && value !== undefined && value !== "");
+
+/** What the certificate says, and apart from it what was only written down
+ * when the item came in. The two can disagree, and only the certificate is
+ * the laboratory's finding, so its values are never mixed with the notes. */
+function details(result: VerificationResult): { certified: Row[]; notes: Row[] } {
+  const certified = filledIn(result.data);
+  const taken = new Set(certified.map(([key]) => label(key)));
+  const notes = filledIn(result.subject).filter(
     ([key, value]) =>
-      key !== "kind" && !(key === "quantity" && Number(value) === 1) && !(key === "isMatchedSet" && value === false),
+      key !== "kind" &&
+      !(key === "quantity" && Number(value) === 1) &&
+      !(key === "isMatchedSet" && value === false) &&
+      !taken.has(label(key)),
   );
+  return { certified, notes };
 }
 
 function headline(result: VerificationResult): { name: string; weight: string | null; line: string | null } {
-  const all = recorded(result);
-  const text = (key: string) => (typeof all[key] === "string" ? (all[key] as string) : null);
-  const carats = all.weightCarats ?? all.caratWeight;
-  const isDiamond = result.type === "DIAMOND_GRADING";
+  const text = (key: string) => {
+    const value = result.data?.[key];
+    return typeof value === "string" && value.trim() ? value.trim() : null;
+  };
+  const carats = result.data?.weightCarats ?? result.data?.caratWeight;
+  const item = result.subject?.kind === "jewellery" && result.subject.itemType;
+  const grade = text("colorGrade");
+  const pieces = Number(result.subject?.quantity);
   return {
     name:
+      (result.type === "DIAMOND_GRADING" ? "Diamond" : null) ??
       text("variety") ??
       text("species") ??
-      text("itemType") ??
-      (isDiamond ? "Diamond" : text("pearlType")) ??
-      "Certificate",
-    weight: carats === undefined ? null : `${String(carats)} ct`,
-    line: [text("shape"), text("color")].filter(Boolean).join(", ") || null,
+      text("pearlType") ??
+      (item ? words(String(item)) : "Certificate"),
+    weight: carats === undefined || carats === null || carats === "" ? null : `${String(carats)} ct`,
+    line:
+      [text("shape"), text("color") ?? (grade && `colour ${grade}`), pieces > 1 && `${pieces} stones together`]
+        .filter(Boolean)
+        .join(", ") || null,
   };
+}
+
+function Rows({ rows }: { rows: Row[] }) {
+  return (
+    <dl>
+      {rows.map(([key, value]) => (
+        <div key={key}>
+          <dt>{label(key)}</dt>
+          <dd>{formatValue(key, value)}</dd>
+        </div>
+      ))}
+    </dl>
+  );
 }
 
 function StatusText({ result }: { result: VerificationResult }) {
@@ -108,14 +143,16 @@ function StatusText({ result }: { result: VerificationResult }) {
     case "AMENDED":
       return (
         <>
-          This certificate has been amended. For the current version, ask {name}
+          This certificate{issuedAt && `, issued on ${formatDate(issuedAt)},`} has been amended. Don’t rely on this version.
+          For the current one, ask {name}
           {place}.
         </>
       );
     case "SUPERSEDED":
       return (
         <>
-          A newer certificate has replaced this one. For the new one, ask {name}
+          This certificate{issuedAt && `, issued on ${formatDate(issuedAt)},`} is superseded: a newer one has replaced it.
+          Don’t rely on this one. For the new one, ask {name}
           {place}.
         </>
       );
@@ -168,16 +205,16 @@ export function VerificationView({
   // Nothing about the stone for a revoked certificate: the API sends none,
   // and this makes sure of it.
   const shown = status !== "REVOKED";
-  const stone = shown ? readStone(result) : { shape: null, colour: null, ratio: null };
+  const stone = shown ? readStone(result) : NO_STONE;
   const plain = status !== "VALID" || !stone.shape || !stone.colour;
   const { name, weight, line } = headline(result);
-  const rows = shown ? details(result) : [];
+  const { certified, notes } = shown ? details(result) : { certified: [], notes: [] };
   const pictures = shown ? photos.filter((photo) => photo.url) : [];
 
   return (
     <main
       className={`check-result${status === "VALID" ? "" : " is-faded"}`}
-      style={!plain ? ({ "--deep": stone.colour!.deep } as React.CSSProperties) : undefined}
+      style={{ "--ratio": stone.ratio, ...(plain ? {} : { "--deep": stone.colour!.deep }) } as React.CSSProperties}
     >
       <div className="check-status">
         {word}
@@ -203,19 +240,19 @@ export function VerificationView({
       </div>
 
       <div className="check-details">
-        {rows.length > 0 && (
+        {certified.length > 0 && (
           <>
-            <h2>{status === "VALID" ? "Is this the one in your hand?" : "What the laboratory recorded"}</h2>
-            {status === "VALID" && <p>Compare it with what the laboratory recorded.</p>}
+            <h2>{status === "VALID" ? "Is this the one in your hand?" : "What the certificate said"}</h2>
+            {status === "VALID" && <p>Compare it with what the certificate says.</p>}
             {result.type && <p className="check-soft">{CERTIFICATE_TYPE_LABELS[result.type] ?? result.type}</p>}
-            <dl>
-              {rows.map(([key, value]) => (
-                <div key={key}>
-                  <dt>{label(key)}</dt>
-                  <dd>{formatValue(key, value)}</dd>
-                </div>
-              ))}
-            </dl>
+            <Rows rows={certified} />
+          </>
+        )}
+        {notes.length > 0 && (
+          <>
+            <h2>Noted when it came in</h2>
+            <p className="check-soft">Written down before testing. This is not the laboratory’s finding.</p>
+            <Rows rows={notes} />
           </>
         )}
         {pictures.length > 0 && (
@@ -237,7 +274,7 @@ export function VerificationView({
         )}
         {!plain && (
           <p className="check-soft">
-            The drawing shows the {stone.shape === "pearl" ? "kind of gem" : "recorded shape and colour"}. It is not a photo.
+            The drawing shows the shape and colour on the certificate. It is not a photo.
           </p>
         )}
       </div>

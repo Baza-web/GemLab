@@ -103,13 +103,14 @@ html:has(.check) {
 /* ---------- The answer ---------- */
 
 .check-word {
-  font-size: clamp(3rem, 16.6vw, 6.5rem);
+  font-size: clamp(2.2rem, 16.6vw, 6.5rem);
   line-height: 0.98;
+  overflow-wrap: anywhere;
 }
 
 .check-word.is-valid {
   color: #1e6b4a;
-  font-size: clamp(4.4rem, 24vw, 8.5rem);
+  font-size: clamp(3rem, 24vw, 8.5rem);
 }
 
 .check-word.is-changed {
@@ -159,23 +160,20 @@ html:has(.check) {
 
 .check-stone svg {
   position: absolute;
-  top: -4.5rem;
+  /* A tall stone runs out of the top of the panel, a slim one does not. */
+  top: calc(6rem - var(--ratio, 1) * 10rem);
   left: 14%;
   width: 128%;
   max-width: 42rem;
 }
 
-/* Keeps the words readable over any stone. */
-.check-stone::after {
-  content: "";
-  position: absolute;
-  inset: 42% 0 0;
-  background: linear-gradient(transparent, var(--deep) 58%);
-}
-
+/* The words bring their own background, however many lines they take, so they
+   stay readable over a pale stone. */
 .check-stone > div {
   position: relative;
-  z-index: 1;
+  margin: auto calc(-1 * var(--side)) -1.5rem;
+  padding: 5rem var(--side) 1.5rem;
+  background: linear-gradient(transparent, var(--deep) 4.6rem);
   overflow-wrap: anywhere;
 }
 
@@ -194,13 +192,14 @@ html:has(.check) {
   color: #f1edf5;
 }
 
-.check-stone .facet {
+.check-stone .facets {
   stroke: rgb(255 255 255 / 0.4);
   stroke-width: 0.7;
   stroke-linejoin: round;
 }
 
 .check-stone .line {
+  fill: none;
   stroke: rgb(255 255 255 / 0.45);
   stroke-width: 1;
   stroke-linejoin: round;
@@ -289,7 +288,9 @@ html:has(.check) {
 }
 
 .check-trust b {
-  white-space: nowrap;
+  display: inline-block;
+  max-width: 100%;
+  overflow-wrap: anywhere;
 }
 
 /* ---------- The start page ---------- */
@@ -369,15 +370,13 @@ html:has(.check) {
     position: static;
     width: 112%;
     max-width: none;
-    margin: 0 0 -7rem 8%;
-  }
-
-  .check-result .check-stone::after {
-    display: none;
+    margin: 3rem 0 0 8%;
   }
 
   .check-result .check-stone > div {
-    padding: 3rem;
+    margin: 0;
+    padding: 2rem 3rem 3rem;
+    background: none;
   }
 
   .check-stone h1,
@@ -397,5 +396,17 @@ html:has(.check) {
 
   .check-message {
     padding-top: 5rem;
+  }
+}
+
+@media print {
+  .check-stone,
+  .check-trust {
+    print-color-adjust: exact;
+    break-inside: avoid;
+  }
+
+  .check-header a:last-child {
+    display: none;
   }
 }
