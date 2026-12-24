@@ -250,8 +250,8 @@ export function VerificationView({
         )}
         {notes.length > 0 && (
           <>
-            <h2>Noted when it came in</h2>
-            <p className="check-soft">Written down before testing. This is not the laboratory’s finding.</p>
+            <h2>Noted when it came in, not tested</h2>
+            <p className="check-soft">Written down at the counter, before any testing.</p>
             <Rows rows={notes} />
           </>
         )}
