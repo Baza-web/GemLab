@@ -21,9 +21,12 @@ an open page is ended. There is no way back to card payment for it without
 clearing `arrangedByHand` in the database.
 
 A laboratory that signs up can look around and prepare drafts. It can pay and
-issue only after the platform admin activates it
-(`PATCH /platform/laboratories/:id/activate`), because its certificates verify
-on our site under the name it typed. There is no screen for this yet.
+issue only after the platform owner approves it on `/admin` of the staff app,
+because its certificates verify on our site under the name it typed. `/admin`
+uses the Super Admin sign-in and lists every laboratory. The owner is told of a
+new one by e-mail when `SIGNUP_NOTICE_EMAIL` is set, and the laboratory when it
+is approved. "On hold" is the `SUSPENDED` of `docs/platform-access.md`; it is
+refused while a card is being charged, since nobody there could cancel any more.
 
 ## Settings
 
@@ -56,9 +59,8 @@ for `checkout.session.completed`, `customer.subscription.*` and `invoice.*`.
       payments retried, then the subscription cancelled.
 - [ ] Terms, a refund rule, a privacy notice and a contact address are published
       and linked from the sign-up page.
-- [ ] There is a screen for approving new laboratories, and the owner is told when
-      one signs up.
+- [ ] `SIGNUP_NOTICE_EMAIL` is set, and a test sign-up reached it.
 - [ ] The owner has paid once with a test card on Stripe's real page.
-- [ ] A way to reset a forgotten password, and confirmation of the e-mail
-      address: neither exists yet.
+- [ ] E-mail works on the server (`docs/client-emails.md`): forgotten passwords
+      need it. The address typed at sign-up is not confirmed yet.
 - [ ] The sales-site checklist (`docs/sales-site.md`).

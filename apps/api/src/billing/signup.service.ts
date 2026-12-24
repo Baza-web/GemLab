@@ -1,5 +1,6 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from "@nestjs/common";
 import { LaboratoryStatus, PlanTier, Prisma, SubscriptionStatus } from "@prisma/client";
+import { ApprovalService } from "../approval/approval.service";
 import { AuthService } from "../auth/auth.service";
 import { HourlyLimit } from "../common/hourly-limit";
 import { withFreePrefix } from "../laboratory/number-prefix";
@@ -33,6 +34,7 @@ export class SignupService {
     private readonly prisma: PrismaService,
     private readonly auth: AuthService,
     private readonly config: BillingConfig,
+    private readonly approvals: ApprovalService,
   ) {}
 
   async signUp(dto: SignupDto, ip: string) {
@@ -43,9 +45,16 @@ export class SignupService {
     const passwordHash = await AuthService.hashPassword(dto.password);
     const slug = await this.freeSlug(dto.laboratoryName);
     try {
-      await withFreePrefix(this.prisma, { name: dto.laboratoryName }, (prefix) =>
+      const id = await withFreePrefix(this.prisma, { name: dto.laboratoryName }, (prefix) =>
         this.create(dto, slug, prefix, passwordHash),
       );
+      void this.approvals.announce({
+        id,
+        name: dto.laboratoryName,
+        country: dto.country,
+        owner: dto.fullName,
+        email: dto.email,
+      });
     } catch (error) {
       const target = error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002" && error.meta?.target;
       if (target) throw new ConflictException("Someone just took that laboratory name. Please try again.");
@@ -119,6 +128,7 @@ export class SignupService {
           afterData: { slug, country: dto.country },
         },
       });
+      return laboratory.id;
     });
   }
 

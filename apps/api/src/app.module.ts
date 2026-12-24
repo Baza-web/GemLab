@@ -20,6 +20,7 @@ import { DemoRequestModule } from "./demo-request/demo-request.module";
 import { DriveBackupModule } from "./drive-backup/drive-backup.module";
 import { ClientEmailModule } from "./client-email/client-email.module";
 import { PasswordResetModule } from "./password-reset/password-reset.module";
+import { ApprovalModule } from "./approval/approval.module";
 import { BillingModule } from "./billing/billing.module";
 import { HealthController } from "./health/health.controller";
 
@@ -46,6 +47,7 @@ import { HealthController } from "./health/health.controller";
     DriveBackupModule,
     ClientEmailModule,
     PasswordResetModule,
+    ApprovalModule,
     BillingModule,
   ],
   controllers: [HealthController],

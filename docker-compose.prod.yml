@@ -181,6 +181,8 @@ services:
       BILLING_LIVE_PAYMENTS: ${BILLING_LIVE_PAYMENTS:-false}
       STRIPE_SECRET_KEY: ${STRIPE_SECRET_KEY:-}
       STRIPE_WEBHOOK_SECRET: ${STRIPE_WEBHOOK_SECRET:-}
+      # Who is told by e-mail that a new laboratory is waiting (docs/billing.md).
+      SIGNUP_NOTICE_EMAIL: ${SIGNUP_NOTICE_EMAIL:-}
       # Google Drive certificate backup (optional - docs/drive-backup.md).
       GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
       GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
