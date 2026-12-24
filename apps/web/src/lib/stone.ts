@@ -1,12 +1,13 @@
 import type { VerificationResult } from "./verify-api";
 
 /**
- * Reads the stone's recorded shape, colour and size, which laboratories type
- * as free text, into what the certificate check can draw. Anything it does
- * not recognise stays null and is drawn plain: the page must never suggest a
- * shape or colour the laboratory did not record.
+ * Reads the shape, colour and size on a certificate, which laboratories type
+ * as free text, into what the certificate check can draw. Only what the
+ * certificate itself says is read, never the notes taken when the stone came
+ * in. Anything unclear stays null and is not drawn: the page must never
+ * suggest a shape or colour the laboratory did not certify.
  */
-export type StoneShape = "round" | "oval" | "cushion" | "square" | "step" | "pear" | "marquise" | "cabochon" | "pearl";
+export type StoneShape = "round" | "oval" | "cushion" | "square" | "step" | "pear" | "marquise";
 
 export interface StoneColour {
   hue: number;
@@ -19,98 +20,96 @@ export interface StoneColour {
 
 export interface Stone {
   shape: StoneShape | null;
+  /** Smooth and domed (a cabochon) instead of faceted. */
+  dome: boolean;
   colour: StoneColour | null;
-  /** Width divided by length, from the recorded size. */
-  ratio: number | null;
+  /** Width divided by length. */
+  ratio: number;
 }
 
-const SHAPES: Array<[RegExp, StoneShape]> = [
-  [/cabochon|\bcab\b|sugar ?loaf/, "cabochon"],
-  [/pear|tear ?drop|\bdrop\b/, "pear"],
-  [/marquise|navette/, "marquise"],
-  [/cushion/, "cushion"],
-  [/emerald|octagon|asscher|baguette|\bstep\b|radiant|rectang/, "step"],
-  [/princess|square/, "square"],
-  [/oval/, "oval"],
-  [/round|brilliant/, "round"],
+export const NO_STONE: Stone = { shape: null, dome: false, colour: null, ratio: 1 };
+
+/** Outlines we have no drawing for. Looked for first, so that a "heart
+ * brilliant" or "rounded triangle" is not taken for a round stone. */
+const NOT_DRAWN =
+  /heart|tri(ll|angle|angular)|moon|star|hexagon|kite|shield|briolette|rose cut|bead|ball|sphere|carv|engrav|free ?-?form|baroque|lozenge|trap[ei]z|bullet|baguette|radiant|sugar ?-?loaf|irregular|rough|fancy|other|mixed shapes|various/;
+
+const SHAPES: Array<[RegExp, StoneShape, ratio: number]> = [
+  [/cushion/, "cushion", 0.88],
+  [/pear|tear ?-?drop/, "pear", 0.68],
+  [/marquise|navette/, "marquise", 0.5],
+  [/asscher|square (emerald|octagon|step)/, "step", 1],
+  [/emerald|octagon/, "step", 0.74],
+  [/princess|\bsquare\b/, "square", 1],
+  [/\boval\b/, "oval", 0.78],
+  [/\bround\b/, "round", 1],
 ];
 
-const colour = (hue: number, saturation: number, light: number, deep: string): StoneColour => ({ hue, saturation, light, deep });
-const COLOURS: Array<[words: string, colour: StoneColour]> = [
-  ["colou?rless|white|clear", colour(215, 26, 74, "#2c3a52")],
-  ["padparadscha|peach|salmon", colour(14, 78, 62, "#7a2a18")],
-  ["cornflower", colour(222, 66, 56, "#1c2f78")],
-  ["teal|cyan|turquoise", colour(186, 60, 42, "#0b3f49")],
-  ["blue|indigo", colour(229, 62, 42, "#101a5c")],
-  ["green|mint|olive", colour(152, 56, 40, "#073d2e")],
-  ["pink|rose|magenta", colour(334, 68, 52, "#6b0f3a")],
-  ["purple|violet|lavender|lilac|mauve", colour(276, 50, 50, "#3b1763")],
-  ["red|crimson|scarlet|pigeon", colour(352, 72, 42, "#5c0a18")],
-  ["orange", colour(24, 84, 52, "#74300a")],
-  ["yellow|golden?|canary|honey", colour(45, 82, 54, "#5c4300")],
-  ["brown|cognac|champagne", colour(26, 44, 40, "#43260f")],
-  ["grey|gray|silver", colour(220, 8, 54, "#333a45")],
-  ["black", colour(260, 8, 22, "#17141c")],
+const COLOURLESS: StoneColour = { hue: 215, saturation: 26, light: 70, deep: "#2c3a52" };
+const PALETTE: Array<[words: RegExp, colour: StoneColour]> = [
+  [/\b(colou?rless|white)\b/, COLOURLESS],
+  [/\bpad(paradscha|maraga)\b/, { hue: 14, saturation: 78, light: 62, deep: "#7a2a18" }],
+  [/\bteal\b|\bturquoise\b/, { hue: 186, saturation: 60, light: 42, deep: "#0b3f49" }],
+  [/\bblue\b/, { hue: 229, saturation: 62, light: 42, deep: "#101a5c" }],
+  [/\b(green|olive)\b/, { hue: 152, saturation: 56, light: 40, deep: "#073d2e" }],
+  [/\b(pink|rose|magenta)\b/, { hue: 334, saturation: 68, light: 52, deep: "#6b0f3a" }],
+  [/\b(purple|violet|lavender|lilac|mauve)\b/, { hue: 276, saturation: 50, light: 50, deep: "#3b1763" }],
+  [/\bred\b|pigeon'?s? blood/, { hue: 352, saturation: 72, light: 42, deep: "#5c0a18" }],
+  [/\borange\b/, { hue: 24, saturation: 84, light: 52, deep: "#74300a" }],
+  [/\b(yellow|golden|canary)\b/, { hue: 45, saturation: 82, light: 54, deep: "#5c4300" }],
+  [/\b(brown|cognac|champagne)\b/, { hue: 26, saturation: 44, light: 40, deep: "#43260f" }],
+  [/\b(grey|gray)\b/, { hue: 220, saturation: 8, light: 54, deep: "#333a45" }],
+  [/\bblack\b/, { hue: 260, saturation: 8, light: 22, deep: "#17141c" }],
 ];
 
-function readShape(text: string): StoneShape | null {
-  return SHAPES.find(([pattern]) => pattern.test(text))?.[1] ?? null;
-}
-
-/** The first whole colour word decides ("greenish blue" is blue, "blue with
- * slight green zoning" too); failing that, the first "-ish" one. */
+/** Exactly one colour word, or nothing: "greenish blue" is blue, while
+ * "yellow-green", "bi-colour" and "green to red" are not one colour. */
 function readColour(text: string): StoneColour | null {
-  for (const ending of ["(?![a-z])", "ish"]) {
-    let best: { at: number; colour: StoneColour } | null = null;
-    for (const [words, found] of COLOURS) {
-      const at = text.search(new RegExp(`(?<![a-z])(?:${words})${ending}`));
-      if (at >= 0 && (!best || at < best.at)) best = { at, colour: found };
-    }
-    if (best) return best.colour;
-  }
-  return null;
+  if (/\bgold\b|chang|\bbi\b|bi-?colou?r|part[iy]|multi|two|tone|zon|\bto\b|\bnot?\b/.test(text)) return null;
+  // Names that already carry the colour word after them.
+  const plain = text.replace(/\bpadparadscha\b.*/, "padparadscha").replace(/\b(teal|turquoise) (blue|green)\b/, "$1");
+  const found = PALETTE.filter(([words]) => words.test(plain));
+  return found.length === 1 ? found[0][1] : null;
 }
 
-/** "7.92 x 6.85 x 4.31" is length, width, depth. */
+function readDiamondGrade(text: string): StoneColour | null {
+  // D to J look colourless. Below that a stone starts to show a tint.
+  return /^[d-j](\s*[-/+]\s*[d-j])?[+-]?$/.test(text) ? COLOURLESS : readColour(text);
+}
+
+/** "7.92 x 6.85 x 4.31" is length, width, depth. "7.92 - 7.95 x 4.80" is a
+ * round stone's two diameters and depth, which says nothing about width. */
 function readRatio(text: string): number | null {
-  const [a, b] = (text.match(/\d+(?:\.\d+)?/g) ?? []).map(Number);
-  if (!a || !b) return null;
+  const parts = text
+    .replace(/(\d),(\d)/g, "$1.$2")
+    .split(/[x×*]/)
+    .map((part) => part.match(/\d+(?:\.\d+)?/g)?.map(Number) ?? []);
+  if (parts.length < 2 || parts[0].length !== 1 || parts[1].length !== 1) return null;
+  const [[a], [b]] = parts;
   const ratio = Math.min(a, b) / Math.max(a, b);
   return ratio >= 0.3 ? ratio : null;
 }
 
 export function readStone(result: VerificationResult): Stone {
-  const all = recorded(result);
-  const text = (key: string) => (typeof all[key] === "string" ? (all[key] as string).toLowerCase() : "");
-  const size = text("dimensionsMm") || text("measurementsMm") || text("sizeMm");
-
-  if (result.type === "PEARL_IDENTIFICATION") {
-    return { shape: "pearl", colour: colour(32, 24, 82, "#4a3f3a"), ratio: null };
-  }
-  if (result.subject?.kind === "jewellery") return { shape: null, colour: null, ratio: null };
-
-  const isDiamond = result.type === "DIAMOND_GRADING";
-  return {
-    shape: readShape(`${text("shape")} ${text("cut")}`.trim()),
-    colour:
-      readColour(text("color")) ??
-      (isDiamond ? (readColour(text("colorGrade")) ?? (/^[d-z](\W|$)/.test(text("colorGrade")) ? COLOURS[0][1] : null)) : null),
-    ratio: readRatio(size),
+  const text = (key: string) => {
+    const value = result.data?.[key];
+    return typeof value === "string" ? value.trim().toLowerCase() : "";
   };
-}
+  if (result.type !== "GEMSTONE_IDENTIFICATION" && result.type !== "DIAMOND_GRADING") return NO_STONE;
 
-/** Everything recorded, once each. Where the certificate and the stone's own
- * record both have a value, the certificate's counts. */
-export function recorded(result: VerificationResult): Record<string, unknown> {
-  const subject = dropEmpty(result.subject);
-  const data = dropEmpty(result.data);
-  // The same thing under another name on a diamond report.
-  if (data.caratWeight !== undefined) delete subject.weightCarats;
-  return { ...subject, ...data };
-}
+  // "Cut" often holds a style ("brilliant", "step"), so it names the outline
+  // only when no shape was given.
+  const outline = text("shape") || text("cut");
+  const known = NOT_DRAWN.test(outline) ? undefined : SHAPES.find(([pattern]) => pattern.test(outline));
+  const dome = /cabochon|\bcab\b/.test(`${text("shape")} ${text("cut")}`);
+  if (!known || (dome && known[1] !== "round" && known[1] !== "oval")) return NO_STONE;
 
-function dropEmpty(entries: Record<string, unknown> | undefined): Record<string, unknown> {
-  return Object.fromEntries(
-    Object.entries(entries ?? {}).filter(([, value]) => value !== null && value !== undefined && value !== ""),
-  );
+  const [, shape, usual] = known;
+  const isFixed = shape === "round" || shape === "square";
+  return {
+    shape,
+    dome,
+    colour: result.type === "DIAMOND_GRADING" ? readDiamondGrade(text("colorGrade")) : readColour(text("color")),
+    ratio: isFixed ? 1 : (readRatio(text("dimensionsMm") || text("measurementsMm")) ?? usual),
+  };
 }

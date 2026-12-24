@@ -5,6 +5,7 @@ import { StoneDrawing } from "./StoneDrawing";
 
 const SAPPHIRE = {
   shape: "cushion",
+  dome: false,
   colour: { hue: 229, saturation: 62, light: 42, deep: "#1f1530" },
   ratio: 0.88,
 } as const;
