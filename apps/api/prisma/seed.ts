@@ -273,9 +273,9 @@ const ROLE_PERMISSION_GRANTS: Record<string, string[]> = {
 export async function seed(options: SeedOptions = {}) {
   // --- Plans (master spec §42 — Super Admin configures prices/limits/features) ---
   const planDefs: Array<{ tier: PlanTier; name: string; priceMonthly: string | null; maxUsers: number | null; maxBranches: number | null; maxCertificatesPerMonth: number | null }> = [
-    { tier: PlanTier.STARTER, name: "Starter", priceMonthly: null, maxUsers: 5, maxBranches: 1, maxCertificatesPerMonth: 25 },
-    { tier: PlanTier.PROFESSIONAL, name: "Professional", priceMonthly: "199.00", maxUsers: 20, maxBranches: 3, maxCertificatesPerMonth: 150 },
-    { tier: PlanTier.BUSINESS, name: "Business", priceMonthly: "499.00", maxUsers: 100, maxBranches: 10, maxCertificatesPerMonth: 500 },
+    { tier: PlanTier.STARTER, name: "Starter", priceMonthly: "39.00", maxUsers: 5, maxBranches: 1, maxCertificatesPerMonth: 25 },
+    { tier: PlanTier.PROFESSIONAL, name: "Professional", priceMonthly: "99.00", maxUsers: 20, maxBranches: 3, maxCertificatesPerMonth: 150 },
+    { tier: PlanTier.BUSINESS, name: "Business", priceMonthly: "199.00", maxUsers: 100, maxBranches: 10, maxCertificatesPerMonth: 500 },
     { tier: PlanTier.ENTERPRISE, name: "Enterprise", priceMonthly: null, maxUsers: null, maxBranches: null, maxCertificatesPerMonth: null },
   ];
 

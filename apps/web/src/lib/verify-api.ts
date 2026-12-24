@@ -29,6 +29,14 @@ export interface VerificationResult {
   revokedAt?: string;
 }
 
+/** An unknown certificate is a normal answer (NOT_FOUND). Anything else that is
+ * not OK, such as too many checks at once, is no answer at all: throw, so
+ * verify/error.tsx says so instead of the page showing an empty result. */
+async function readResult(res: Response): Promise<VerificationResult> {
+  if (!res.ok) throw new Error(`Certificate check answered ${res.status}`);
+  return (await res.json()) as VerificationResult;
+}
+
 /** Every call uses `cache: "no-store"` — the verification contract
  * (docs/qr-verification.md) requires re-querying the live record on every
  * render; a cached "VALID" is exactly the "pasted static trust seal" the
@@ -37,14 +45,14 @@ export async function verifyByCertificateNumber(certificateNumber: string): Prom
   const res = await fetch(`${API_BASE_URL}/public/verify/${encodeURIComponent(certificateNumber)}`, {
     cache: "no-store",
   });
-  return res.json() as Promise<VerificationResult>;
+  return readResult(res);
 }
 
 export async function verifyByQrToken(token: string): Promise<VerificationResult> {
   const res = await fetch(`${API_BASE_URL}/public/verify/qr/${encodeURIComponent(token)}`, {
     cache: "no-store",
   });
-  return res.json() as Promise<VerificationResult>;
+  return readResult(res);
 }
 
 export async function fetchPhotoUrl(certificateNumber: string, documentId: string): Promise<string | null> {

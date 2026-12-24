@@ -18,14 +18,16 @@ in Colombo.
 
 ## Starting figures
 
-Written by migration `20261223180000_certificate_plan_limits`. **Drafts until
-the owner confirms them.** `null` = no limit, or no published price.
+Written by migration `20261223180000_certificate_plan_limits`. The owner
+approved the prices on 24 Dec 2026 (migration `20261224120000_owner_plan_prices`,
+which leaves a price the platform admin has already changed alone). The
+allowances and limits are still drafts. `null` = no limit, or no published price.
 
 | Plan | Certificates a month | Price a month | Staff | Branches |
 |---|---|---|---|---|
-| Starter | 25 | not set | 5 | 1 |
-| Professional | 150 | $199 | 20 | 3 |
-| Business | 500 | $499 | 100 | 10 |
+| Starter | 25 | $39 | 5 | 1 |
+| Professional | 150 | $99 | 20 | 3 |
+| Business | 500 | $199 | 100 | 10 |
 | Enterprise | no limit, or an agreed number | by quote | no limit | no limit |
 
 - `Subscription.agreedCertificatesPerMonth` holds a number agreed with one
@@ -34,6 +36,14 @@ the owner confirms them.** `null` = no limit, or no published price.
 - Gem Research Lab Ceylon, the first laboratory, is on Enterprise.
 - The staff and branch limits are stored but not enforced yet: there is no
   screen for a laboratory to add staff or branches.
+
+## Decided, not built yet
+
+Decided by the owner on 24 Dec 2026. None of it exists, so no page may offer it.
+
+- 14 days free for a new laboratory, then the plan's monthly price.
+- A starter pack: 5 certificates for $1.
+- Card payment through Stripe or Payoneer (the owner has not chosen between them).
 
 ## At the limit
 

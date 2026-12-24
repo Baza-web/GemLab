@@ -1,3 +1,4 @@
+import Link from "next/link";
 import type { VerificationResult } from "../../lib/verify-api";
 
 const STATUS_LABELS: Record<VerificationResult["status"], string> = {
@@ -37,6 +38,11 @@ function humanizeKey(key: string): string {
     .replace(/([A-Z])/g, " $1")
     .replace(/^./, (c) => c.toUpperCase())
     .trim();
+}
+
+/** The month in words: 3/11 and 11/3 mean different days to different readers. */
+function formatDate(value: string): string {
+  return new Date(value).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" });
 }
 
 function formatValue(value: unknown): string {
@@ -99,7 +105,7 @@ export function VerificationView({
             </div>
             <p style={{ marginTop: "1rem" }}>
               This certificate has been revoked by the laboratory
-              {result.revokedAt ? ` on ${new Date(result.revokedAt).toLocaleDateString()}` : ""}. It is no longer
+              {result.revokedAt ? ` on ${formatDate(result.revokedAt)}` : ""}. It is no longer
               valid and its details are no longer shown here. Contact the issuing laboratory directly with any
               questions.
             </p>
@@ -115,7 +121,7 @@ export function VerificationView({
                   Issued by <strong>{result.laboratory.name}</strong> ({result.laboratory.country})
                 </p>
               )}
-              {result.issuedAt && <p>Issued on {new Date(result.issuedAt).toLocaleDateString()}</p>}
+              {result.issuedAt && <p>Issued on {formatDate(result.issuedAt)}</p>}
             </div>
 
             {result.subject && Object.keys(result.subject).length > 0 && (
@@ -148,6 +154,10 @@ export function VerificationView({
           </>
         )}
       </div>
+
+      <Link href="/verify" className="verify-again">
+        Check another certificate
+      </Link>
     </div>
   );
 }
