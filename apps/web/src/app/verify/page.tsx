@@ -1,17 +1,18 @@
 "use client";
 
 import { useState } from "react";
-import { useRouter } from "next/navigation";
 
 export default function VerifyLandingPage() {
-  const router = useRouter();
   const [value, setValue] = useState("");
 
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     const trimmed = value.trim();
     if (trimmed) {
-      router.push(`/verify/${encodeURIComponent(trimmed)}`);
+      // A full page load, not router.push: the router keeps a visited page for
+      // 30 seconds, so a second check could show a result from before the
+      // certificate was withdrawn.
+      window.location.assign(`/verify/${encodeURIComponent(trimmed)}`);
     }
   }
 
