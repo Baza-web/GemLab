@@ -1,7 +1,8 @@
-import { Injectable, UnauthorizedException } from "@nestjs/common";
+import { ForbiddenException, Injectable, UnauthorizedException } from "@nestjs/common";
 import { JwtService } from "@nestjs/jwt";
 import * as argon2 from "argon2";
 import { PrismaService } from "../prisma/prisma.service";
+import { PlatformAccessService, SWITCHED_OFF_MESSAGE } from "../platform-access/platform-access.service";
 import { TenantJwtPayload } from "./types";
 
 @Injectable()
@@ -9,6 +10,7 @@ export class AuthService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly jwt: JwtService,
+    private readonly platformAccess: PlatformAccessService,
   ) {}
 
   async login(laboratorySlug: string, email: string, password: string) {
@@ -40,6 +42,11 @@ export class AuthService {
     const passwordValid = await argon2.verify(user.passwordHash, password);
     if (!passwordValid) {
       throw new UnauthorizedException("Invalid credentials");
+    }
+
+    // Said only to someone who has proved who they are.
+    if (!(await this.platformAccess.mayUse(laboratory.id))) {
+      throw new ForbiddenException(SWITCHED_OFF_MESSAGE);
     }
 
     const roles = user.userRoles.map((ur) => ur.role.key);

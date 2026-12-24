@@ -169,6 +169,9 @@ services:
       # Only ever reached through a proxy on a private Docker network, so
       # private-range peers may be believed about the visitor's address.
       TRUST_PROXY: loopback, linklocal, uniquelocal
+      # The owner's list of clients in the ERP (optional - docs/platform-access.md).
+      PLATFORM_ACCESS_URL: ${PLATFORM_ACCESS_URL:-}
+      PLATFORM_ACCESS_KEY: ${PLATFORM_ACCESS_KEY:-}
       # E-mails to the laboratories' clients (optional - docs/client-emails.md).
       RESEND_API_KEY: ${RESEND_API_KEY:-}
       CLIENT_EMAIL_FROM: ${CLIENT_EMAIL_FROM:-}
