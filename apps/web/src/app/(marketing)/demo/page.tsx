@@ -16,7 +16,7 @@ export default function DemoPage() {
           <ul className="expect">
             <li>
               <h2>Show us your certificate</h2>
-              <p>Bring one you issue today. We’ll talk through how it would look in GemLog OS.</p>
+              <p>Bring one you issue today. We’ll talk through how it would look in GemLab OS.</p>
             </li>
             <li>
               <h2>Try it with a real stone</h2>

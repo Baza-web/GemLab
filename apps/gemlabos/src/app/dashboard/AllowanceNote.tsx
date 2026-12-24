@@ -28,7 +28,7 @@ export function AllowanceNote({ allowance }: { allowance: CertificateAllowance }
           <p className="gl-allowance-title">The subscription has ended</p>
           <p className="gl-allowance-text">
             New certificates can’t be issued. Drafts are kept, and issued certificates can still be checked and
-            reprinted. Contact GemLog OS to start again.
+            reprinted. Contact GemLab OS to start again.
           </p>
         </div>
       </section>
