@@ -103,14 +103,16 @@ html:has(.check) {
 /* ---------- The answer ---------- */
 
 .check-word {
-  font-size: clamp(2.2rem, 16.6vw, 6.5rem);
+  /* As wide as the longest word, "Withdrawn", can be without breaking. */
+  --room: calc(100vw - 2 * var(--side));
+  font-size: min(6.5rem, var(--room) * 0.182);
   line-height: 0.98;
   overflow-wrap: anywhere;
 }
 
 .check-word.is-valid {
   color: #1e6b4a;
-  font-size: clamp(3rem, 24vw, 8.5rem);
+  font-size: min(8.5rem, var(--room) * 0.26);
 }
 
 .check-word.is-changed {
@@ -348,6 +350,10 @@ html:has(.check) {
   .check-status {
     grid-area: status;
     padding-top: 2.5rem;
+  }
+
+  .check-status .check-word {
+    --room: calc(51vw - 2 * var(--side));
   }
 
   .check-details {

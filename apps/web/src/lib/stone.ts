@@ -32,7 +32,7 @@ export const NO_STONE: Stone = { shape: null, dome: false, colour: null, ratio: 
 /** Outlines we have no drawing for. Looked for first, so that a "heart
  * brilliant" or "rounded triangle" is not taken for a round stone. */
 const NOT_DRAWN =
-  /heart|tri(ll|angle|angular)|moon|star|hexagon|kite|shield|briolette|rose cut|bead|ball|sphere|carv|engrav|free ?-?form|baroque|lozenge|trap[ei]z|bullet|baguette|radiant|sugar ?-?loaf|irregular|rough|fancy|other|mixed shapes|various/;
+  /\bhalf\b|round(ed)? ?(square|rect)|heart|tri(ll|angle|angular)|moon|star|hexagon|kite|shield|briolette|rose cut|bead|ball|sphere|carv|engrav|free ?-?form|baroque|lozenge|trap[ei]z|bullet|baguette|radiant|sugar ?-?loaf|irregular|rough|fancy|other|mixed shapes|various/;
 
 const SHAPES: Array<[RegExp, StoneShape, ratio: number]> = [
   [/cushion/, "cushion", 0.88],
@@ -63,18 +63,24 @@ const PALETTE: Array<[words: RegExp, colour: StoneColour]> = [
 ];
 
 /** Exactly one colour word, or nothing: "greenish blue" is blue, while
- * "yellow-green", "bi-colour" and "green to red" are not one colour. */
+ * "yellow-green", "bi-colour" and "green to red" are not one colour. A light
+ * colour is drawn light and a mere tint not at all: depth of colour is much
+ * of a stone's value. */
 function readColour(text: string): StoneColour | null {
-  if (/\bgold\b|chang|\bbi\b|bi-?colou?r|part[iy]|multi|two|tone|zon|\bto\b|\bnot?\b/.test(text)) return null;
+  if (/\bgold\b|chang|shift|\bbi\b|bi-?colou?r|part[iy]|multi|two|tone|zon|\bto\b|\bnot?\b/.test(text)) return null;
   // Names that already carry the colour word after them.
   const plain = text.replace(/\bpadparadscha\b.*/, "padparadscha").replace(/\b(teal|turquoise) (blue|green)\b/, "$1");
   const found = PALETTE.filter(([words]) => words.test(plain));
-  return found.length === 1 ? found[0][1] : null;
+  if (found.length !== 1 || /faint|very light|very pale|tint|slight|trace/.test(text)) return null;
+  const [, colour] = found[0];
+  if (colour === COLOURLESS || !/\b(light|pale|pastel|soft|baby|sky)\b/.test(text)) return colour;
+  return { ...colour, saturation: Math.round(colour.saturation * 0.7), light: Math.min(78, colour.light + 26) };
 }
 
 function readDiamondGrade(text: string): StoneColour | null {
-  // D to J look colourless. Below that a stone starts to show a tint.
-  return /^[d-j](\s*[-/+]\s*[d-j])?[+-]?$/.test(text) ? COLOURLESS : readColour(text);
+  // D to J look colourless. Below that is a tint, up to the "fancy" colours.
+  if (/^[d-j](\s*[-/+]\s*[d-j])?[+-]?$/.test(text)) return COLOURLESS;
+  return text.startsWith("fancy") ? readColour(text) : null;
 }
 
 /** "7.92 x 6.85 x 4.31" is length, width, depth. "7.92 - 7.95 x 4.80" is a
