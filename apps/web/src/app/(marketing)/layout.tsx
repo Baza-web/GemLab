@@ -1,10 +1,7 @@
 import type { Metadata } from "next";
-import { Bricolage_Grotesque, Instrument_Sans } from "next/font/google";
 import Link from "next/link";
+import { siteFonts } from "../../lib/fonts";
 import "./site.css";
-
-const heading = Bricolage_Grotesque({ subsets: ["latin"], variable: "--site-heading" });
-const text = Instrument_Sans({ subsets: ["latin"], variable: "--site-text" });
 
 // SALES_SITE_ENABLED and the plans are read for each request.
 export const dynamic = "force-dynamic";
@@ -18,7 +15,7 @@ export const metadata: Metadata = {
 
 export default function MarketingLayout({ children }: { children: React.ReactNode }) {
   return (
-    <div className={`site ${heading.variable} ${text.variable}`}>
+    <div className={`site ${siteFonts}`}>
       <a className="skip" href="#content">
         Skip to the page
       </a>
