@@ -37,6 +37,14 @@ allowances and limits are still drafts. `null` = no limit, or no published price
 - The staff and branch limits are stored but not enforced yet: there is no
   screen for a laboratory to add staff or branches.
 
+## Decided, not built yet
+
+Decided by the owner on 24 Dec 2026. None of it exists, so no page may offer it.
+
+- 14 days free for a new laboratory, then the plan's monthly price.
+- A starter pack: 5 certificates for $1.
+- Card payment through Stripe or Payoneer (the owner has not chosen between them).
+
 ## At the limit
 
 | State | When | Effect |
