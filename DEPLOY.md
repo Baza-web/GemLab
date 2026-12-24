@@ -549,6 +549,28 @@ If a message is not sent, the reason is on the certificate's row in **Issued
 Certificates** (button **E-mail**). "Sent" means Resend accepted it; whether it
 reached the inbox is shown in Resend's own **Emails** list.
 
+## Connecting to the list of clients in the ERP
+
+The platform owner decides in the ERP which clients may use which system
+([`docs/platform-access.md`](docs/platform-access.md)). Until this is
+connected, a tick there stops no laboratory.
+
+1. In the ERP open **SaaS Business → Clients → Which systems obey this list →
+   GemLab OS** and press **Make a connection key**. It is shown once.
+2. Fill these lines in `~/gemlab/.env` on the server. Never send the key by
+   chat or e-mail:
+
+   ```
+   PLATFORM_ACCESS_URL=https://operation.baza-boutique.com
+   PLATFORM_ACCESS_KEY=
+   ```
+
+3. Apply it: `cd ~/gemlab && docker compose up -d api`
+4. Sign in to GemlabOS once. The ERP then says **Connected** for GemLab OS, and
+   the laboratory appears under **Not on the list yet**. Put it on the list.
+
+To disconnect, empty `PLATFORM_ACCESS_KEY` and repeat step 3.
+
 ## Printing from the lab computer
 
 Certificates are printed from the browser on the computer the printer is
