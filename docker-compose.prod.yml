@@ -253,7 +253,7 @@ services:
       # Verification pages are rendered on this server: ask the API directly
       # over the private network (read at run time, not baked into the image).
       API_INTERNAL_BASE_URL: http://gemlab-api:4000/api/v1
-      # The GemLog OS sales pages stay hidden until this is "true"
+      # The GemLab OS sales pages stay hidden until this is "true"
       # (docs/sales-site.md).
       SALES_SITE_ENABLED: ${SALES_SITE_ENABLED:-false}
       # Where the pricing page sends people to sign up, once that is open.

@@ -11,7 +11,7 @@ import { SubscriptionService } from "../subscription/subscription.service";
 import { BillingConfig, STARTER_PACK, TRIAL_DAYS } from "./billing.config";
 import { StripeClient, StripeError, StripeList, StripeParams, StripeSession, StripeSubscription } from "./stripe.client";
 
-const PRODUCT_PREFIX = "gemlog_";
+const PRODUCT_PREFIX = "gemlab_";
 const TIER_ORDER: PlanTier[] = [PlanTier.STARTER, PlanTier.PROFESSIONAL, PlanTier.BUSINESS];
 
 const STATUS: Record<string, SubscriptionStatus> = {
@@ -401,12 +401,12 @@ export class BillingService {
       "/billing_portal/configurations",
       { active: true, limit: 100 },
     );
-    const found = data.find((item) => item.metadata.app === "gemlog");
+    const found = data.find((item) => item.metadata.app === "gemlab");
     const { id } =
       found ??
       (await this.stripe.post<{ id: string }>("/billing_portal/configurations", {
         business_profile: { headline: "GemLab OS" },
-        metadata: { app: "gemlog" },
+        metadata: { app: "gemlab" },
         features: {
           invoice_history: { enabled: true },
           payment_method_update: { enabled: true },
