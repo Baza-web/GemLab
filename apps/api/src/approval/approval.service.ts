@@ -28,7 +28,7 @@ export class ApprovalService {
         signedUpOnline: true,
         approvedAt: true,
         createdAt: true,
-        subscription: { select: { status: true, stripeSubscriptionId: true, plan: { select: { name: true } } } },
+        subscription: { select: { status: true, stripeSubscriptionId: true, arrangedByHand: true, plan: { select: { name: true } } } },
         users: {
           where: { userRoles: { some: { role: { key: "LABORATORY_OWNER" } } } },
           select: { fullName: true, email: true },
@@ -108,7 +108,9 @@ export class ApprovalService {
     return { emailed: await this.mail.approved({ id, slug: laboratory.slug, to }) };
   }
 
-  private cardIsCharged(subscription: { status: SubscriptionStatus; stripeSubscriptionId: string | null } | null): boolean {
-    return !!subscription?.stripeSubscriptionId && subscription.status !== SubscriptionStatus.CANCELLED;
+  private cardIsCharged(
+    subscription: { status: SubscriptionStatus; stripeSubscriptionId: string | null; arrangedByHand: boolean } | null,
+  ): boolean {
+    return !!subscription?.stripeSubscriptionId && !subscription.arrangedByHand && subscription.status !== SubscriptionStatus.CANCELLED;
   }
 }

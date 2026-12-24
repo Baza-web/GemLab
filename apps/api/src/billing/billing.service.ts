@@ -4,6 +4,7 @@ import {
   Injectable,
   Logger,
   NotFoundException,
+  ServiceUnavailableException,
 } from "@nestjs/common";
 import { LaboratoryStatus, Plan, PlanTier, Subscription, SubscriptionStatus } from "@prisma/client";
 import { PrismaService } from "../prisma/prisma.service";
@@ -219,9 +220,17 @@ export class BillingService {
       const read = () => this.prisma.subscription.findUnique({ where: { laboratoryId } });
       let own = await read();
       if (this.config.enabled && own?.stripeCustomerId) {
-        await this.closeOpenSessions(own.stripeCustomerId, "subscription");
-        await this.closeOpenSessions(own.stripeCustomerId, "payment");
-        await this.syncNow(laboratoryId);
+        try {
+          await this.closeOpenSessions(own.stripeCustomerId, "subscription");
+          await this.closeOpenSessions(own.stripeCustomerId, "payment");
+          await this.syncNow(laboratoryId);
+        } catch (error) {
+          this.logger.warn(`Laboratory ${laboratoryId} was not put on hold: its payments could not be settled`);
+          if (error instanceof ConflictException) {
+            throw new ConflictException("This laboratory is paying right now. Try again in half an hour.");
+          }
+          throw new ServiceUnavailableException("We couldn't ask Stripe whether this laboratory pays by card. Try again in a few minutes.");
+        }
         own = await read();
       }
       if (own?.stripeSubscriptionId && !own.arrangedByHand && own.status !== SubscriptionStatus.CANCELLED) {

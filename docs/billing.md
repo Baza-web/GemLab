@@ -29,7 +29,8 @@ is first approved. "On hold" and "Don't approve" are the `SUSPENDED` of
 `docs/platform-access.md`. It is refused while a card is being charged, since
 nobody there could cancel any more, and closes payment pages that are open. The
 older `PATCH /platform/laboratories/:id/suspend` and the ERP's list do neither:
-end a card plan in Stripe before using them.
+end a card plan in Stripe before using them. While Stripe doesn't answer, a
+laboratory that ever opened a payment page can only be held with the older route.
 
 ## Settings
 
@@ -47,6 +48,8 @@ for `checkout.session.completed`, `customer.subscription.*` and `invoice.*`.
 
 - **Switching off with paying customers:** Stripe goes on charging, and they
   can't cancel on our site meanwhile. End or pause their plans in Stripe first.
+  Payment pages already open stay open for half an hour: wait that long before
+  putting anyone on hold.
 - **Going back to the version before this one** after an online sign-up: the
   platform admin's list of laboratories fails, because that version doesn't know
   the new states. Issuing works.

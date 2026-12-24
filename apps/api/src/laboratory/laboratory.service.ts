@@ -62,8 +62,9 @@ export class LaboratoryService {
   }
 
   async setStatus(id: string, status: LaboratoryStatus) {
-    await this.findOneOrThrow(id);
-    return this.prisma.laboratory.update({ where: { id }, data: { status } });
+    const { approvedAt } = await this.findOneOrThrow(id);
+    const approval = status === LaboratoryStatus.ACTIVE && !approvedAt ? { approvedAt: new Date() } : {};
+    return this.prisma.laboratory.update({ where: { id }, data: { status, ...approval } });
   }
 
   /** Public-safe profile for the laboratory's own logged-in staff (the

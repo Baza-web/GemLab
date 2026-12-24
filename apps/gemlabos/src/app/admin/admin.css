@@ -67,6 +67,7 @@
 }
 
 .gl-admin li .gl-badge {
+  white-space: normal;
   margin-top: 0.9rem;
 }
 

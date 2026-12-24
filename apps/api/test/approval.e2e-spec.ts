@@ -155,6 +155,37 @@ describe("Approving laboratories (e2e)", () => {
     expect(await row(lab.id)).toMatchObject({ state: "OPEN", cardIsCharged: true });
   });
 
+  it("does not call a plan set by hand card-paid, whatever was paid before", async () => {
+    const lab = await signUp();
+    await decide(lab.id, "approve").expect(200);
+    await prisma.subscription.update({ where: { laboratoryId: lab.id }, data: { status: "CANCELLED", stripeSubscriptionId: `sub_${lab.slug}` } });
+    const setByHand = () =>
+      http().put(`/api/v1/platform/laboratories/${lab.id}/subscription`).set(platform).send({ tier: "ENTERPRISE" });
+    await setByHand().expect(200);
+    await setByHand().expect(200);
+    expect(await row(lab.id)).toMatchObject({ cardIsCharged: false, plan: "Enterprise" });
+    await decide(lab.id, "hold").expect(200);
+  });
+
+  it("says so when Stripe can't be asked, and holds nobody", async () => {
+    const lab = await signUp();
+    await decide(lab.id, "approve").expect(200);
+    await prisma.subscription.update({ where: { laboratoryId: lab.id }, data: { stripeCustomerId: `cus_${lab.slug}` } });
+    stripe.down = true;
+    const res = await decide(lab.id, "hold");
+    stripe.down = false;
+    expect(res.status).toBe(503);
+    expect(res.body.message).toContain("couldn't ask Stripe");
+    expect(await row(lab.id)).toMatchObject({ state: "OPEN" });
+  });
+
+  it("counts one activated the older way as approved", async () => {
+    const lab = await signUp();
+    await http().patch(`/api/v1/platform/laboratories/${lab.id}/activate`).set(platform).expect(200);
+    await decide(lab.id, "hold").expect(200);
+    expect(await row(lab.id)).toMatchObject({ state: "ON_HOLD", neverApproved: false });
+  });
+
   it("takes characters out of a name that change how it reads", async () => {
     const res = await http()
       .post("/api/v1/public/signup")

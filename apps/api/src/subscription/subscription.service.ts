@@ -133,7 +133,8 @@ export class SubscriptionService {
       if (!laboratory) {
         throw new NotFoundException("Laboratory not found");
       }
-      if (laboratory.subscription?.stripeSubscriptionId && laboratory.subscription.status !== SubscriptionStatus.CANCELLED) {
+      const current = laboratory.subscription;
+      if (current?.stripeSubscriptionId && !current.arrangedByHand && current.status !== SubscriptionStatus.CANCELLED) {
         throw new ConflictException(
           "This laboratory pays by card, so its plan follows Stripe. Cancel the card subscription there first.",
         );
