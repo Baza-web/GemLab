@@ -7,6 +7,10 @@ import { setNewPassword } from "../../lib/passwordApi";
 
 export default function ResetPasswordPage() {
   const token = useRef("");
+  const [email, setEmail] = useState("");
+  /** null until the address has been read. */
+  const [complete, setComplete] = useState<boolean | null>(null);
+  const done = useRef<HTMLHeadingElement>(null);
   const [laboratory, setLaboratory] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -15,10 +19,20 @@ export default function ResetPasswordPage() {
     // Also when the link is opened in a tab that already shows this page: then
     // only the part after "#" changes and nothing is loaded again.
     function read() {
-      if (!window.location.hash) return;
-      token.current = window.location.hash.slice(1);
+      if (!window.location.hash) {
+        setComplete(!!token.current);
+        return;
+      }
+      const [secret, address = ""] = window.location.hash.slice(1).split("~");
+      token.current = secret;
+      setComplete(/^[\w-]{43}$/.test(secret));
+      try {
+        setEmail(decodeURIComponent(address));
+      } catch {
+        setEmail("");
+      }
       // Out of the address bar and the browser's history.
-      window.history.replaceState(null, "", window.location.pathname);
+      window.history.replaceState(window.history.state, "", window.location.pathname);
       setLaboratory(null);
       setError(null);
     }
@@ -26,6 +40,10 @@ export default function ResetPasswordPage() {
     window.addEventListener("hashchange", read);
     return () => window.removeEventListener("hashchange", read);
   }, []);
+
+  useEffect(() => {
+    if (laboratory) done.current?.focus();
+  }, [laboratory]);
 
   async function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -50,8 +68,10 @@ export default function ResetPasswordPage() {
     <main className="gl-login-alone">
       <div className="gl-login-card">
         {laboratory ? (
-          <div role="status">
-            <h1>Your new password is set</h1>
+          <div>
+            <h1 ref={done} tabIndex={-1}>
+              Your new password is set
+            </h1>
             <p className="gl-login-lead">
               Your laboratory’s sign-in name is <b>{laboratory}</b>. Anyone who was signed in with the old password has been
               signed out.
@@ -60,10 +80,27 @@ export default function ResetPasswordPage() {
               Sign in
             </Link>
           </div>
+        ) : complete === null ? null : !complete ? (
+          <div>
+            <h1>This link is not complete</h1>
+            <p className="gl-login-lead">Open it again from the email, or ask for a new one.</p>
+            <Link href="/forgot-password" className="gl-button" style={{ width: "100%" }}>
+              Send a new link
+            </Link>
+          </div>
         ) : (
           <form onSubmit={submit}>
             <h1>Set a new password</h1>
-            <p className="gl-login-lead">Use at least 12 characters.</p>
+            <p className="gl-login-lead">
+              {email && (
+                <>
+                  For <b>{email}</b>.{" "}
+                </>
+              )}
+              Use at least 12 characters.
+            </p>
+            {/* For password managers, so they save the password under this name. */}
+            <input type="email" name="username" autoComplete="username" value={email} readOnly hidden />
             <div className="gl-field">
               <label htmlFor="password">New password</label>
               <input id="password" name="password" type="password" autoComplete="new-password" minLength={12} maxLength={200} required />

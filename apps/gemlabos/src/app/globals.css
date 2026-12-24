@@ -1011,6 +1011,10 @@ tbody tr:last-child td {
   padding: 3rem 1.5rem;
 }
 
+.gl-login-alone h1:focus {
+  outline: none;
+}
+
 .gl-login-alone h1 {
   margin: 0 0 0.4rem;
   font-size: 1.5rem;
