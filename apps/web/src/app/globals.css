@@ -74,7 +74,10 @@ button {
   color: var(--gl-fg);
   border: 1px solid var(--gl-border);
   border-radius: 6px;
+  min-height: 2.75rem;
   padding: 0.6rem 0.75rem;
+  /* Below 16px, iPhones zoom the page when the field is tapped. */
+  font-size: 1rem;
 }
 
 .gl-button {
@@ -82,8 +85,16 @@ button {
   color: #1a1304;
   border: none;
   border-radius: 6px;
+  min-height: 2.75rem;
   padding: 0.6rem 1.3rem;
   font-weight: 600;
+}
+
+.verify-again {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.75rem;
+  margin-top: 0.75rem;
 }
 
 .verify-badge {
@@ -126,9 +137,16 @@ button {
 
 .verify-field-list {
   display: grid;
-  grid-template-columns: max-content 1fr;
-  gap: 0.35rem 1rem;
+  gap: 0.6rem;
   margin: 0;
+}
+
+/* One label and its value per row; long values wrap inside the card. */
+.verify-field-list > div {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  gap: 1rem;
+  align-items: baseline;
 }
 
 .verify-field-list dt {
@@ -138,6 +156,7 @@ button {
 
 .verify-field-list dd {
   margin: 0;
+  overflow-wrap: anywhere;
 }
 
 .verify-photo-grid {

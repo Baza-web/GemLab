@@ -75,13 +75,23 @@ export default function LoginPage() {
               value={laboratorySlug}
               onChange={(e) => setLaboratorySlug(e.target.value)}
               placeholder="e.g. gem-research-lab-ceylon"
+              autoCapitalize="none"
+              autoCorrect="off"
+              spellCheck={false}
               required
             />
           </div>
 
           <div className="gl-field">
             <label htmlFor="email">Email</label>
-            <input id="email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} required />
+            <input
+              id="email"
+              type="email"
+              autoComplete="username"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              required
+            />
           </div>
 
           <div className="gl-field">
@@ -89,13 +99,14 @@ export default function LoginPage() {
             <input
               id="password"
               type="password"
+              autoComplete="current-password"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               required
             />
           </div>
 
-          {error && <p className="gl-error">{error}</p>}
+          {error && <p className="gl-error" role="alert">{error}</p>}
 
           <button type="submit" className="gl-button" disabled={submitting} style={{ width: "100%" }}>
             {submitting ? (

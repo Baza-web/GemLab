@@ -891,15 +891,6 @@ tbody tr:last-child td {
   grid-template-columns: 1.1fr 1fr;
 }
 
-@media (max-width: 860px) {
-  .gl-login-shell {
-    grid-template-columns: 1fr;
-  }
-  .gl-login-aside {
-    display: none;
-  }
-}
-
 .gl-login-aside {
   background: linear-gradient(155deg, #11182a 0%, #0a0e16 60%);
   border-right: 1px solid var(--gl-border-soft);
@@ -988,6 +979,27 @@ tbody tr:last-child td {
   color: var(--gl-fg);
   display: block;
   font-size: 0.88rem;
+}
+
+.gl-login-card .gl-field input,
+.gl-login-card .gl-button {
+  min-height: 2.75rem;
+}
+
+.gl-login-card .gl-field input {
+  /* Below 16px, iPhones zoom the page when a field is tapped. */
+  font-size: 1rem;
+}
+
+/* After the rules above, or their "display" would win and push the form
+ * below the first screen on a phone. */
+@media (max-width: 860px) {
+  .gl-login-shell {
+    grid-template-columns: 1fr;
+  }
+  .gl-login-aside {
+    display: none;
+  }
 }
 
 /* ---------- Print (QR Management "Print this QR code") ---------- */

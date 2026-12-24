@@ -2,8 +2,8 @@ import type { Metadata } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "GEM LABS",
-  description: "GEM LABS — Gemstone & Jewellery Laboratory Operating System, by Baza Group.",
+  title: "GemLog OS",
+  description: "GemLog OS: certificate software for gem and jewellery laboratories, by Baza Group.",
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {

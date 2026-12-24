@@ -19,7 +19,7 @@ export default function VerifyLandingPage() {
     <main style={{ maxWidth: 560, margin: "0 auto", padding: "3.5rem 1.5rem" }}>
       <h1 style={{ color: "var(--gl-accent)", marginBottom: "0.25rem" }}>Verify a certificate</h1>
       <p className="verify-muted">
-        Scanning the QR code printed on a GEM LABS certificate opens this page automatically. To verify
+        Scanning the QR code printed on a certificate opens its result automatically. To verify
         manually, enter the certificate number below.
       </p>
 
