@@ -318,7 +318,11 @@ async function commandResetPassword(): Promise<void> {
     });
     if (!user) throw new UsageError(`No user ${email} in laboratory "${slug}".`);
     const password = await promptNewPassword("New", email);
-    await prisma.user.update({ where: { id: user.id }, data: { passwordHash: await argon2.hash(password) } });
+    await prisma.user.update({
+      where: { id: user.id },
+      // The date ends every sign-in made with the old password.
+      data: { passwordHash: await argon2.hash(password), passwordChangedAt: new Date() },
+    });
     console.log(`Password changed for ${email} (${slug}).`);
     return;
   }

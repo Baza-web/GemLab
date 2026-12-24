@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { ApiError } from "../../lib/api";
 import { askForPasswordLink } from "../../lib/passwordApi";
@@ -9,6 +9,11 @@ export default function ForgotPasswordPage() {
   const [sentTo, setSentTo] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const sent = useRef<HTMLHeadingElement>(null);
+
+  useEffect(() => {
+    if (sentTo) sent.current?.focus();
+  }, [sentTo]);
 
   async function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -28,8 +33,10 @@ export default function ForgotPasswordPage() {
     <main className="gl-login-alone">
       <div className="gl-login-card">
         {sentTo ? (
-          <div role="status">
-            <h1>Check your email</h1>
+          <div>
+            <h1 ref={sent} tabIndex={-1}>
+              Check your email
+            </h1>
             <p className="gl-login-lead">
               If <b>{sentTo}</b> belongs to a laboratory, a message is on its way. It has your sign-in name and a link that
               works for one hour. Look in the spam folder too.

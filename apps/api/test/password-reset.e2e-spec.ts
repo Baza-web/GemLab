@@ -46,7 +46,7 @@ describe("Password reset (e2e)", () => {
     return fake.delivered.at(-1)!;
   }
   const quiet = () => new Promise((r) => setTimeout(r, 300));
-  const tokens = (text: string) => [...text.matchAll(/https:\/\/staff\.example\/reset-password#([\w-]{43})(?![\w-])/g)].map((m) => m[1]);
+  const tokens = (text: string) => [...text.matchAll(/https:\/\/staff\.example\/reset-password#([\w-]{43})~/g)].map((m) => m[1]);
   async function link(email: string) {
     const before = fake.delivered.length;
     await ask(email).expect(200);
@@ -129,6 +129,44 @@ describe("Password reset (e2e)", () => {
     expect((await set(first).expect(200)).body.laboratoryCode).toBe(a.slug);
     await login(b.slug, email, OLD).expect(201); // the other laboratory is untouched
     expect((await set(second).expect(200)).body.laboratoryCode).toBe(b.slug);
+  });
+
+  it("never takes one address for another that only looks like it", async () => {
+    const dotted = await user(`john.doe.${runId}@example.com`); // the older account
+    const lined = await user(`john_doe.${runId}@example.com`);
+    let before = fake.delivered.length;
+    await ask(lined.email).expect(200);
+    const message = await mail(before);
+    expect(message.to).toEqual([lined.email]);
+    expect(message.text).not.toContain(dotted.slug);
+    expect(tokens(message.text)).toHaveLength(1);
+
+    before = fake.delivered.length;
+    await ask(`%${runId}@example.com`).expect(200);
+    await ask(`____.doe.${runId}@example.com`).expect(200);
+    await quiet();
+    expect(fake.delivered.length).toBe(before);
+    expect(await prisma.passwordReset.count({ where: { userId: dotted.id } })).toBe(0);
+  });
+
+  it("sends at most three however many ask at once, and does not count failed ones", async () => {
+    const person = await user(`rush-${runId}@example.com`);
+    fake.failNext(500, "internal_server_error", 3);
+    for (let i = 0; i < 3; i++) {
+      await ask(person.email).expect(200);
+      await quiet();
+    }
+    const before = fake.delivered.length;
+    await Promise.all(Array.from({ length: 12 }, () => ask(person.email)));
+    await new Promise((r) => setTimeout(r, 1000));
+    expect(fake.delivered.length - before).toBe(3);
+  });
+
+  it("lets two different links at the same moment end in one new password", async () => {
+    const person = await user(`pair-${runId}@example.com`);
+    const [a, b] = [await link(person.email), await link(person.email)];
+    const answers = await Promise.all([set(a, `${NEW}a`), set(b, `${NEW}b`)]);
+    expect(answers.map((res) => res.status).sort()).toEqual([200, 400]);
   });
 
   it("refuses an old, wrong or weak request", async () => {
