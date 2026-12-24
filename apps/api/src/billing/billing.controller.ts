@@ -22,7 +22,7 @@ import { TenantJwtPayload } from "../auth/types";
 import { PrismaService } from "../prisma/prisma.service";
 import { BillingConfig } from "./billing.config";
 import { BillingService } from "./billing.service";
-import { ChoosePlanDto } from "./dto/choose-plan.dto";
+import { ChangePlanDto, ChoosePlanDto } from "./dto/choose-plan.dto";
 import { SignupDto } from "./dto/signup.dto";
 import { SignupService } from "./signup.service";
 import { isStripeSignatureValid } from "./stripe-signature";
@@ -105,8 +105,8 @@ export class LaboratoryBillingController {
 
   @Post("change-plan")
   @HttpCode(200)
-  async changePlan(@CurrentUser() user: TenantJwtPayload, @Body() dto: ChoosePlanDto) {
-    await this.billing.changePlan(user.laboratoryId, dto.tier);
+  async changePlan(@CurrentUser() user: TenantJwtPayload, @Body() dto: ChangePlanDto) {
+    await this.billing.changePlan(user.laboratoryId, dto.tier, dto.freeNow);
     return this.billing.overview(user.laboratoryId);
   }
 

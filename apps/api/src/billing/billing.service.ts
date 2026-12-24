@@ -5,7 +5,7 @@ import {
   Logger,
   NotFoundException,
 } from "@nestjs/common";
-import { Plan, PlanTier, Subscription, SubscriptionStatus } from "@prisma/client";
+import { LaboratoryStatus, Plan, PlanTier, Subscription, SubscriptionStatus } from "@prisma/client";
 import { PrismaService } from "../prisma/prisma.service";
 import { SubscriptionService } from "../subscription/subscription.service";
 import { BillingConfig, STARTER_PACK, TRIAL_DAYS } from "./billing.config";
@@ -24,8 +24,16 @@ const STATUS: Record<string, SubscriptionStatus> = {
   paused: SubscriptionStatus.CANCELLED,
   canceled: SubscriptionStatus.CANCELLED,
 };
-/** Being paid for, or about to be: a second subscription would charge twice. */
-const RUNNING = new Set(["incomplete", "trialing", "active", "past_due", "unpaid", "paused"]);
+/** Being paid for: a second subscription would charge twice. */
+const RUNNING = new Set(["trialing", "active", "past_due"]);
+/** Not usable and not ended either. Ended for good before a new start. */
+const STALLED = new Set(["incomplete", "unpaid", "paused"]);
+/** Stripe's shortest life for a payment page. */
+const PAGE_LIFE_S = 31 * 60;
+
+/** A plan agreed with the laboratory directly, not sold by card. */
+const isArranged = (own: Subscription) =>
+  own.arrangedByHand || (!own.stripeCustomerId && own.status !== SubscriptionStatus.INCOMPLETE);
 
 const fromUnix = (seconds: number | null) => (seconds === null ? null : new Date(seconds * 1000));
 
@@ -60,16 +68,18 @@ export class BillingService {
   async overview(laboratoryId: string) {
     const laboratory = await this.prisma.laboratory.findUniqueOrThrow({
       where: { id: laboratoryId },
-      select: { slug: true, subscription: { include: { plan: true } } },
+      select: { slug: true, status: true, signedUpOnline: true, subscription: { include: { plan: true } } },
     });
     const own = laboratory.subscription;
     // A plan the platform admin set by hand is not sold or changed here.
-    const arranged = !own || (!own.stripeCustomerId && own.status !== SubscriptionStatus.INCOMPLETE);
+    const arranged = !own || isArranged(own);
     return {
       enabled: this.config.enabled,
       testMode: this.config.testMode,
       laboratoryCode: laboratory.slug,
       arranged,
+      awaitingApproval: laboratory.signedUpOnline && laboratory.status !== LaboratoryStatus.ACTIVE,
+      cardPriceMonthly: own?.cardPriceMonthly ? Number(own.cardPriceMonthly) : null,
       status: own?.status ?? SubscriptionStatus.ACTIVE,
       plan: own ? { tier: own.plan.tier, name: own.plan.name } : null,
       trialEndsAt: own?.trialEndsAt ?? null,
@@ -86,13 +96,18 @@ export class BillingService {
   startPlan(laboratoryId: string, email: string, tier: PlanTier): Promise<{ url: string }> {
     return this.oneAtATime(laboratoryId, async () => {
       const own = await this.ownOrThrow(laboratoryId);
+      const plan = await this.sellablePlan(tier);
       const customer = await this.customer(own, email);
-      if ((await this.stripeSubscriptions(customer)).some((sub) => RUNNING.has(sub.status))) {
+      // In this order: once no page is open, nothing can start behind the check.
+      await this.closeOpenSessions(customer, "subscription");
+      const existing = await this.stripeSubscriptions(customer);
+      if (existing.some((sub) => RUNNING.has(sub.status))) {
         await this.syncNow(laboratoryId);
         throw new ConflictException("This laboratory already has a plan. Reload the page to see it.");
       }
-      const plan = await this.sellablePlan(tier);
-      await this.closeOpenSessions(customer, "subscription");
+      for (const sub of existing.filter(({ status }) => STALLED.has(status))) {
+        await this.stripe.delete(`/subscriptions/${sub.id}`);
+      }
       const session = await this.stripe.post<StripeSession>("/checkout/sessions", {
         mode: "subscription",
         customer,
@@ -102,7 +117,7 @@ export class BillingService {
           metadata: { laboratoryId },
           trial_period_days: own.trialEndsAt ? undefined : TRIAL_DAYS,
         },
-        ...this.returnUrls(),
+        ...this.pageOptions(),
       });
       return this.urlOf(session);
     });
@@ -113,19 +128,18 @@ export class BillingService {
     return this.oneAtATime(laboratoryId, async () => {
       let own = await this.ownOrThrow(laboratoryId);
       const customer = await this.customer(own, email);
+      // First close the page, then see whether it was paid: after that it
+      // can't be, so forgetting it below loses nobody's money.
+      await this.closeOpenSessions(customer, "payment");
       if (own.starterPackSessionId && !own.starterPackPaidAt) {
-        // Paid a moment ago in another tab, or still open there.
         await this.syncNow(laboratoryId);
         own = await this.ownOrThrow(laboratoryId);
       }
       if (own.starterPackPaidAt) throw new ConflictException("Each laboratory can buy the starter pack once.");
-      await this.closeOpenSessions(customer, "payment");
       const session = await this.stripe.post<StripeSession>("/checkout/sessions", {
         mode: "payment",
         customer,
         client_reference_id: laboratoryId,
-        // Cards only: they answer at once, so a pack is paid or it is not.
-        payment_method_types: { 0: "card" },
         line_items: [
           {
             quantity: 1,
@@ -136,7 +150,7 @@ export class BillingService {
             },
           },
         ],
-        ...this.returnUrls(),
+        ...this.pageOptions(),
       });
       await this.prisma.subscription.update({ where: { laboratoryId }, data: { starterPackSessionId: session.id } });
       return this.urlOf(session);
@@ -147,7 +161,7 @@ export class BillingService {
    * only to a larger one, charging the difference for the rest of the month
    * now. (Moving down is refused, or the larger allowance could be used and
    * handed back in the same day.) */
-  changePlan(laboratoryId: string, tier: PlanTier) {
+  changePlan(laboratoryId: string, tier: PlanTier, freeNow: boolean) {
     return this.oneAtATime(laboratoryId, async () => {
       const own = await this.ownOrThrow(laboratoryId);
       const running = own.stripeCustomerId
@@ -160,6 +174,10 @@ export class BillingService {
       const from = this.tierOf(running);
       if (from === tier) throw new BadRequestException("The laboratory is already on this plan.");
       const inTrial = running.status === "trialing";
+      if (inTrial !== freeNow) {
+        await this.syncNow(laboratoryId);
+        throw new ConflictException("Your free days have ended since you opened this page. Reload it to see the price.");
+      }
       if (!inTrial && (!from || TIER_ORDER.indexOf(tier) < TIER_ORDER.indexOf(from))) {
         throw new BadRequestException("Moving to a smaller plan isn't possible here yet. Please contact us.");
       }
@@ -182,8 +200,10 @@ export class BillingService {
 
   /** Stripe's page for the card, past bills and cancelling. */
   async openPortal(laboratoryId: string): Promise<{ url: string }> {
-    const own = await this.ownOrThrow(laboratoryId);
-    if (!own.stripeCustomerId) throw new BadRequestException("There is nothing to manage yet. Choose a plan first.");
+    if (!this.config.enabled) throw new NotFoundException();
+    // Open to everyone who has ever paid, so cancelling is never out of reach.
+    const own = await this.prisma.subscription.findUnique({ where: { laboratoryId } });
+    if (!own?.stripeCustomerId) throw new BadRequestException("There is nothing to manage yet. Choose a plan first.");
     const { url } = await this.stripe.post<{ url: string }>("/billing_portal/sessions", {
       customer: own.stripeCustomerId,
       configuration: await this.portal(),
@@ -207,6 +227,7 @@ export class BillingService {
   private async syncNow(laboratoryId: string): Promise<void> {
     const own = await this.prisma.subscription.findUnique({ where: { laboratoryId } });
     if (!own?.stripeCustomerId) return;
+    if (own.arrangedByHand) return this.endCardPlan(own.stripeCustomerId, laboratoryId);
 
     if (own.starterPackSessionId && !own.starterPackPaidAt) {
       const session = await this.stripe.get<StripeSession>(`/checkout/sessions/${own.starterPackSessionId}`);
@@ -221,7 +242,7 @@ export class BillingService {
     }
 
     const all = await this.stripeSubscriptions(own.stripeCustomerId);
-    const running = all.filter((sub) => RUNNING.has(sub.status));
+    const running = all.filter((sub) => RUNNING.has(sub.status) || STALLED.has(sub.status));
     if (running.length > 1) this.logger.error(`Laboratory ${laboratoryId} has ${running.length} running subscriptions`);
     const current = running[0] ?? all[0];
     if (!current) return;
@@ -242,11 +263,24 @@ export class BillingService {
         trialEndsAt: fromUnix(current.trial_end) ?? undefined,
         renewsAt: status === SubscriptionStatus.CANCELLED ? null : fromUnix(current.current_period_end),
         cancelAtPeriodEnd: current.cancel_at_period_end,
+        cardPriceMonthly: (current.items.data[0].price.unit_amount ?? 0) / 100,
         cancelledAt: status === SubscriptionStatus.CANCELLED ? (fromUnix(current.canceled_at) ?? new Date()) : null,
       },
     });
     if (own.planId !== plan.id || own.status !== status) {
       await this.audit(laboratoryId, own.id, "subscription.card", { tier: plan.tier, status });
+    }
+  }
+
+  /** A payment page that was still open when the admin set the plan by hand
+   * may have been finished since. */
+  private async endCardPlan(customer: string, laboratoryId: string): Promise<void> {
+    for (const sub of await this.stripeSubscriptions(customer)) {
+      if (!RUNNING.has(sub.status) && !STALLED.has(sub.status)) continue;
+      await this.stripe.delete(`/subscriptions/${sub.id}`);
+      this.logger.error(
+        `Laboratory ${laboratoryId} has a plan set by hand, so its card plan ${sub.id} was ended. Refund it if it was charged.`,
+      );
     }
   }
 
@@ -258,9 +292,15 @@ export class BillingService {
 
   private async ownOrThrow(laboratoryId: string): Promise<Subscription> {
     if (!this.config.enabled) throw new NotFoundException();
-    const own = await this.prisma.subscription.findUnique({ where: { laboratoryId } });
-    if (!own || (!own.stripeCustomerId && own.status !== SubscriptionStatus.INCOMPLETE)) {
+    const own = await this.prisma.subscription.findUnique({
+      where: { laboratoryId },
+      include: { laboratory: { select: { status: true, signedUpOnline: true } } },
+    });
+    if (!own || isArranged(own)) {
       throw new ConflictException("This laboratory's plan is arranged with us directly. Please contact us to change it.");
+    }
+    if (own.laboratory.signedUpOnline && own.laboratory.status !== LaboratoryStatus.ACTIVE) {
+      throw new ConflictException("We are still checking your laboratory. You can choose a plan once that is done.");
     }
     return own;
   }
@@ -295,7 +335,12 @@ export class BillingService {
       limit: 100,
     });
     for (const session of data.filter((open) => open.mode === mode)) {
-      await this.stripe.post(`/checkout/sessions/${session.id}/expire`);
+      try {
+        await this.stripe.post(`/checkout/sessions/${session.id}/expire`);
+      } catch (error) {
+        // 400: finished in the meantime. The caller looks at that next.
+        if (!(error instanceof StripeError && error.stripeStatus === 400)) throw error;
+      }
     }
   }
 
@@ -360,9 +405,17 @@ export class BillingService {
     return (this.portalConfiguration = id);
   }
 
-  private returnUrls() {
+  private pageOptions(): StripeParams {
     const page = `${this.config.appBase}/dashboard/billing`;
-    return { success_url: `${page}?from=payment`, cancel_url: page };
+    return {
+      // Cards only: they answer at once, so a thing is paid or it is not.
+      payment_method_types: { 0: "card" },
+      // Charge the price we show, not a converted one that moves each month.
+      adaptive_pricing: { enabled: false },
+      expires_at: Math.floor(Date.now() / 1000) + PAGE_LIFE_S,
+      success_url: `${page}?from=payment`,
+      cancel_url: page,
+    };
   }
 
   private urlOf(session: StripeSession): { url: string } {

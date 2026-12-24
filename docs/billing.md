@@ -15,8 +15,14 @@ reach our servers. **Off by default.**
 
 Stripe decides what has been paid. A return from the payment page and every
 notice lead to the same step (`BillingService.sync`), which reads the current
-state from Stripe. Laboratories whose plan the platform admin set by hand have
-no Stripe customer and are never touched by any of this.
+state from Stripe. A plan the platform admin sets by hand always wins: card
+payment is then closed to that laboratory, and a card plan it still finishes on
+an open page is ended.
+
+A laboratory that signs up can look around and prepare drafts. It can pay and
+issue only after the platform admin activates it
+(`PATCH /platform/laboratories/:id/activate`), because its certificates verify
+on our site under the name it typed. There is no screen for this yet.
 
 ## Settings
 
@@ -30,6 +36,17 @@ no Stripe customer and are never touched by any of this.
 In Stripe, add the notice address `https://<API_HOST>/api/v1/public/stripe-webhook`
 for `checkout.session.completed`, `customer.subscription.*` and `invoice.*`.
 
+## Switching off, going back, going live
+
+- **Switching off with paying customers:** Stripe goes on charging, and they
+  can't cancel on our site meanwhile. End or pause their plans in Stripe first.
+- **Going back to the version before this one** after an online sign-up: the
+  platform admin's list of laboratories fails, because that version doesn't know
+  the new states. Issuing works.
+- **From test to live:** test customers don't exist for a live key. Delete the
+  test laboratories first, or empty the `stripe…`, `trialEndsAt` and
+  `starterPack…` columns of their subscriptions.
+
 ## Before real payments
 
 - [ ] The Stripe account's business and bank details are complete, and the name
@@ -38,9 +55,8 @@ for `checkout.session.completed`, `customer.subscription.*` and `invoice.*`.
       payments retried, then the subscription cancelled.
 - [ ] Terms, a refund rule, a privacy notice and a contact address are published
       and linked from the sign-up page.
-- [ ] The owner has decided whether someone checks a new laboratory before its
-      first certificate. Today anyone who pays can issue under the name they
-      typed, and it verifies on our site.
+- [ ] There is a screen for approving new laboratories, and the owner is told when
+      one signs up.
 - [ ] The owner has paid once with a test card on Stripe's real page.
 - [ ] A way to reset a forgotten password, and confirmation of the e-mail
       address: neither exists yet.

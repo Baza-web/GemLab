@@ -107,8 +107,8 @@ export function PlanPicker({ plans, signup }: { plans: PublicPlan[]; signup: Sig
       {signup && (
         <div className="notice">
           <p>
-            A card is needed to start. You pay nothing for {signup.trialDays} days, then the monthly price until you
-            cancel. Cancel in the free days and you pay nothing.
+            We check each new laboratory before it can start. Then you give a card and pay nothing for{" "}
+            {signup.trialDays} days, then the monthly price until you cancel. Cancel in the free days and you pay nothing.
           </p>
           <p>
             Only want to try a few? <a href={`${signup.url}?plan=PACK`}>Buy {signup.starterPack.certificates} certificates for{" "}

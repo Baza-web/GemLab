@@ -97,6 +97,11 @@ model Subscription {
   /// Set when the free trial starts and never cleared: one trial each.
   trialEndsAt          DateTime?
   cancelAtPeriodEnd    Boolean   @default(false)
+  /// What the card is charged a month: Stripe keeps the price of the day the
+  /// plan was started, whatever the plans table says later.
+  cardPriceMonthly     Decimal?  @db.Decimal(12, 2)
+  /// The platform admin set this plan by hand, so card payment leaves it alone.
+  arrangedByHand       Boolean   @default(false)
   /// The one starter pack a laboratory may buy. The session is kept from the
   /// moment the payment page opens; paid only when starterPackPaidAt is set.
   starterPackSessionId String?   @unique
@@ -132,6 +137,9 @@ model Laboratory {
   country   String
   timezone  String           @default("UTC")
   status    LaboratoryStatus @default(PENDING)
+  /// Created on the public sign-up page. Such a laboratory can neither pay
+  /// nor issue until the platform admin activates it (docs/billing.md).
+  signedUpOnline Boolean     @default(false)
 
   // Branding (certificate engine reads this for default template assets).
   logoUrl      String?

@@ -1,5 +1,5 @@
 import { ConflictException, ForbiddenException, Injectable, NotFoundException } from "@nestjs/common";
-import { Plan, PlanTier, Prisma, SubscriptionStatus } from "@prisma/client";
+import { LaboratoryStatus, Plan, PlanTier, Prisma, SubscriptionStatus } from "@prisma/client";
 import { PrismaService } from "../prisma/prisma.service";
 import { SetSubscriptionDto } from "./dto/set-subscription.dto";
 import { UpdatePlanDto } from "./dto/update-plan.dto";
@@ -19,6 +19,8 @@ export interface CertificateAllowance {
   limit: number | null;
   used: number;
   remaining: number | null;
+  /** Signed up online and not activated yet: nothing can be issued. */
+  awaitingApproval: boolean;
   /** Certificates left in a starter pack. Used only when the plan itself
    * allows no more. */
   packRemaining: number;
@@ -143,6 +145,11 @@ export class SubscriptionService {
         status,
         agreedCertificatesPerMonth: dto.agreedCertificatesPerMonth ?? null,
         cancelledAt: status === SubscriptionStatus.CANCELLED ? new Date() : null,
+        // Without this the next notice about an old card plan would undo it.
+        arrangedByHand: true,
+        renewsAt: null,
+        cancelAtPeriodEnd: false,
+        cardPriceMonthly: null,
       };
       const subscription = await tx.subscription.upsert({
         where: { laboratoryId },
@@ -178,7 +185,7 @@ export class SubscriptionService {
   private async readAllowance(db: Db, laboratoryId: string): Promise<CertificateAllowance> {
     const laboratory = await db.laboratory.findUnique({
       where: { id: laboratoryId },
-      select: { timezone: true, subscription: { include: { plan: true } } },
+      select: { timezone: true, status: true, signedUpOnline: true, subscription: { include: { plan: true } } },
     });
     if (!laboratory) {
       throw new NotFoundException("Laboratory not found");
@@ -205,6 +212,7 @@ export class SubscriptionService {
       limit,
       used,
       remaining: limit === null ? null : Math.max(0, limit - used),
+      awaitingApproval: laboratory.signedUpOnline && laboratory.status !== LaboratoryStatus.ACTIVE,
       packRemaining: subscription?.packCertificatesLeft ?? 0,
       periodStart: start,
       renewsAt: end,
@@ -217,6 +225,14 @@ export class SubscriptionService {
   }
 
   private refuseIfNotAllowed(allowance: CertificateAllowance): void {
+    if (allowance.awaitingApproval) {
+      throw new ForbiddenException({
+        statusCode: 403,
+        error: "Forbidden",
+        code: "LABORATORY_NOT_APPROVED",
+        message: "We are still checking your laboratory, so certificates can't be issued yet. The draft is kept.",
+      });
+    }
     if (allowance.packRemaining > 0) return;
     if (allowance.state === "NOT_STARTED") {
       throw new ForbiddenException({

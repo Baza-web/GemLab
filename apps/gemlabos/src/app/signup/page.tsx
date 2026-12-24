@@ -57,8 +57,8 @@ export default function SignupPage() {
         ) : (
           <form onSubmit={submit}>
             <p className="gl-signup-lead">
-              Next you choose a plan, free for {offer.trialDays} days. You see the price and the first payment date before
-              you enter a card.
+              We check each new laboratory first. After that you choose a plan, free for {offer.trialDays} days. No card is
+              needed today.
             </p>
             <div className="gl-field">
               <label htmlFor="laboratoryName">Laboratory name</label>

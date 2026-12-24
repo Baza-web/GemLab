@@ -33,7 +33,11 @@ export class StripeError extends ServiceUnavailableException {
     readonly stripeStatus: number,
     readonly stripeCode: string | undefined,
   ) {
-    super("The payment service could not do that just now. You have not been charged by this step. Please try again.");
+    super(
+      stripeStatus
+        ? "The payment service could not do that just now. Please try again in a moment."
+        : "The payment service did not answer. Reload this page and check your plan before trying again.",
+    );
   }
 }
 
@@ -65,7 +69,11 @@ export class StripeClient {
     return this.call<T>("POST", path, encodeForm(params).join("&"));
   }
 
-  private async call<T>(method: "GET" | "POST", path: string, body?: string): Promise<T> {
+  delete<T>(path: string): Promise<T> {
+    return this.call<T>("DELETE", path);
+  }
+
+  private async call<T>(method: "GET" | "POST" | "DELETE", path: string, body?: string): Promise<T> {
     let response: Response;
     let answer: { error?: { code?: string; type?: string } };
     try {

@@ -24,7 +24,13 @@ function describe(billing: Billing): { title: string; text: string } {
   const { status, plan, plans, trialEndsAt, renewsAt, cancelAtPeriodEnd } = billing;
   const name = plan?.name ?? "";
   const own = plans.find((item) => item.tier === plan?.tier);
-  const price = own ? `${money(own.priceMonthly, own.currency)} a month` : "the monthly price";
+  const price = own ? `${money(billing.cardPriceMonthly ?? own.priceMonthly, own.currency)} a month` : "the monthly price";
+  if (billing.awaitingApproval) {
+    return {
+      title: "We’re checking your laboratory",
+      text: "Certificates here can be checked by anyone, so we look at each new laboratory first. You can look around, register stones and prepare drafts now. Come back here to choose a plan once the check is done.",
+    };
+  }
   if (status === "INCOMPLETE") {
     return { title: "Choose how to start", text: "You can look around now. To issue certificates, choose a plan or the starter pack." };
   }
@@ -52,7 +58,7 @@ function describe(billing: Billing): { title: string; text: string } {
       text: "Please check your card under “Card, bills and cancelling”. You can keep working while we try again.",
     };
   }
-  return { title: name, text: renewsAt ? `Next payment on ${longDate(renewsAt)}.` : "" };
+  return { title: name, text: renewsAt ? `Next payment: ${price.replace(" a month", "")} on ${longDate(renewsAt)}.` : "" };
 }
 
 export default function BillingPage() {
@@ -114,12 +120,13 @@ export default function BillingPage() {
   }
 
   const { status, plans, starterPack, trialDays } = billing;
-  const canStart = status === "INCOMPLETE" || status === "CANCELLED";
+  const canStart = !billing.awaitingApproval && (status === "INCOMPLETE" || status === "CANCELLED");
   const current = plans.findIndex((item) => item.tier === billing.plan?.tier);
   const { title, text } = describe(billing);
   const packPrice = money(starterPack.amountCents / 100, starterPack.currency);
 
   function button(plan: SellablePlan, index: number) {
+    if (billing!.awaitingApproval) return null;
     if (canStart) {
       return (
         <button type="button" className="gl-button" disabled={busy} onClick={() => run(() => startPlan(plan.tier as PlanTier))}>
@@ -164,17 +171,17 @@ export default function BillingPage() {
             </p>
           </section>
 
-          {(!canStart || billing.allowance.packRemaining > 0) && <AllowanceNote allowance={billing.allowance} />}
+          {!billing.awaitingApproval && (!canStart || billing.allowance.packRemaining > 0) && <AllowanceNote allowance={billing.allowance} />}
 
           <ul className="gl-plans">
             {plans.map((plan, index) => (
               <li
                 key={plan.tier}
-                className={`gl-card gl-plan${(canStart ? plan.tier === wanted : index === current) ? " is-marked" : ""}`}
+                className={`gl-card gl-plan${(canStart || billing.awaitingApproval ? plan.tier === wanted : index === current) ? " is-marked" : ""}`}
               >
                 <h2>{plan.name}</h2>
                 <p className="gl-plan-price">
-                  <b>{money(plan.priceMonthly, plan.currency)}</b> a month
+                  <b>{money((!canStart && index === current && billing.cardPriceMonthly) || plan.priceMonthly, plan.currency)}</b> a month
                 </p>
                 <p className="gl-billing-text">
                   {plan.maxCertificatesPerMonth === null
@@ -209,7 +216,7 @@ export default function BillingPage() {
                   className="gl-button"
                   autoFocus
                   disabled={busy}
-                  onClick={() => run(() => changePlan(upgrade.tier))}
+                  onClick={() => run(() => changePlan(upgrade.tier, status === "TRIALING"))}
                 >
                   {busy ? "Changing…" : `Move to ${upgrade.name}`}
                 </button>
@@ -230,9 +237,11 @@ export default function BillingPage() {
                   Paid once, with no monthly payment. One per laboratory. The certificates don’t expire.
                 </p>
               </div>
-              <button type="button" className="gl-button-secondary" disabled={busy} onClick={() => run(buyStarterPack)}>
-                Buy for {packPrice}
-              </button>
+              {!billing.awaitingApproval && (
+                <button type="button" className="gl-button-secondary" disabled={busy} onClick={() => run(buyStarterPack)}>
+                  Buy for {packPrice}
+                </button>
+              )}
             </section>
           )}
           <p className="gl-billing-text">Card payments are handled by Stripe. We never see or keep your card number.</p>

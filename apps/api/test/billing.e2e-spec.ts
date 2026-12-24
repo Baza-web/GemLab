@@ -44,10 +44,14 @@ describe("Billing (e2e)", () => {
   const signUp = (body: object, ip = `10.1.${count >> 8}.${count & 255}`) =>
     http().post("/api/v1/public/signup").set("X-Forwarded-For", ip).send(body);
 
-  async function newLab(): Promise<Lab> {
+  /** `approved: false` leaves it as sign-up made it. */
+  async function newLab(approved = true): Promise<Lab> {
     const body = form();
     const res = await signUp(body).expect(201);
-    const { id } = await prisma.laboratory.findUniqueOrThrow({ where: { slug: res.body.laboratoryCode } });
+    const { id } = await prisma.laboratory.update({
+      where: { slug: res.body.laboratoryCode },
+      data: { status: approved ? "ACTIVE" : "PENDING" },
+    });
     return { id, slug: res.body.laboratoryCode, email: body.email, token: res.body.accessToken };
   }
   const billing = async (lab: Lab) => (await http().get("/api/v1/laboratory/billing").set(as(lab)).expect(200)).body;
@@ -161,6 +165,23 @@ describe("Billing (e2e)", () => {
       await http().post("/api/v1/auth/login").send({ laboratorySlug: lab.slug, email: lab.email, password: PASSWORD }).expect(201);
     });
 
+    it("lets a new laboratory neither pay nor issue until the platform admin activates it", async () => {
+      const lab = await newLab(false);
+      expect((await billing(lab)).awaitingApproval).toBe(true);
+      await post(lab, "plan", { tier: "STARTER" }).expect(409);
+      await post(lab, "starter-pack").expect(409);
+      await prisma.subscription.update({ where: { laboratoryId: lab.id }, data: { packCertificatesLeft: 5 } });
+      expect((await issueOne(lab)).body.code).toBe("LABORATORY_NOT_APPROVED");
+      await prisma.laboratory.update({ where: { id: lab.id }, data: { status: "ACTIVE" } });
+      expect((await issueOne(lab)).status).toBe(201);
+    });
+
+    it("makes one laboratory when the button is pressed three times", async () => {
+      const body = form();
+      const answers = await Promise.all([signUp(body), signUp(body), signUp(body)]);
+      expect(answers.map((res) => res.status).sort()).toEqual([201, 409, 409]);
+    });
+
     it("gives two laboratories of one name their own sign-in names", async () => {
       const name = `Twin ${runId}`;
       const [a, b] = [await signUp(form({ laboratoryName: name })), await signUp(form({ laboratoryName: name }))];
@@ -175,6 +196,12 @@ describe("Billing (e2e)", () => {
       await signUp(form({ website: "https://spam.example" })).expect(400);
       const lab = await newLab();
       await signUp(form({ email: lab.email.toUpperCase() })).expect(409);
+    });
+
+    it("counts a whole IPv6 network as one address", async () => {
+      for (let i = 0; i < 5; i++) await signUp(form(), `2001:db8:1:2::${i + 1}`).expect(201);
+      await signUp(form(), "2001:db8:1:2:ffff::9").expect(429);
+      await signUp(form(), "2001:db8:1:3::1").expect(201);
     });
 
     it("stops the sixth sign-up in an hour from one address", async () => {
@@ -213,6 +240,34 @@ describe("Billing (e2e)", () => {
       expect((await billing(lab)).status).toBe("TRIALING");
     });
 
+    it.each(["beforeListing", "beforeExpiring"] as const)("sees a plan paid in another tab at the last moment (%s)", async (moment) => {
+      const lab = await newLab();
+      await post(lab, "plan", { tier: "STARTER" }).expect(201);
+      const { id } = stripe.latestSession();
+      stripe[moment] = () => stripe.pay(id);
+      await post(lab, "plan", { tier: "BUSINESS" }).expect(409);
+      expect(await billing(lab)).toMatchObject({ status: "TRIALING", plan: { tier: "STARTER" } });
+    });
+
+    it("lets a laboratory start again after Stripe gave up on the card", async () => {
+      const lab = await newLab();
+      await subscribe(lab);
+      const old = stripe.latestSubscription();
+      old.status = "unpaid";
+      expect((await refresh(lab)).status).toBe("CANCELLED");
+      await post(lab, "plan", { tier: "STARTER" }).expect(201);
+      expect(old.status).toBe("canceled");
+    });
+
+    it("shows the price the card is charged, not a newer one", async () => {
+      const lab = await newLab();
+      await subscribe(lab, "STARTER");
+      await prisma.plan.update({ where: { tier: "STARTER" }, data: { priceMonthly: 29 } });
+      const after = await refresh(lab);
+      await prisma.plan.update({ where: { tier: "STARTER" }, data: { priceMonthly: 39 } });
+      expect(after.cardPriceMonthly).toBe(39);
+    });
+
     it("gives one trial only", async () => {
       const lab = await newLab();
       await subscribe(lab);
@@ -226,17 +281,19 @@ describe("Billing (e2e)", () => {
     it("moves freely in the trial, later only up, and not at all when the card is refused", async () => {
       const lab = await newLab();
       await subscribe(lab, "PROFESSIONAL");
-      expect((await post(lab, "change-plan", { tier: "STARTER" }).expect(200)).body.plan.tier).toBe("STARTER");
+      expect((await post(lab, "change-plan", { tier: "STARTER", freeNow: true }).expect(200)).body.plan.tier).toBe("STARTER");
       expect(stripe.calls.filter((call) => call.path.startsWith("/subscriptions/")).at(-1)!.form.get("proration_behavior")).toBe("none");
 
       stripe.latestSubscription().status = "active";
       stripe.refuseCard = true;
-      await post(lab, "change-plan", { tier: "BUSINESS" }).expect(400);
+      await post(lab, "change-plan", { tier: "BUSINESS", freeNow: false }).expect(400);
       expect((await billing(lab)).plan.tier).toBe("STARTER");
       stripe.refuseCard = false;
-      expect((await post(lab, "change-plan", { tier: "BUSINESS" }).expect(200)).body.plan.tier).toBe("BUSINESS");
+      // The page was opened in the free days and promised nothing is charged.
+      await post(lab, "change-plan", { tier: "BUSINESS", freeNow: true }).expect(409);
+      expect((await post(lab, "change-plan", { tier: "BUSINESS", freeNow: false }).expect(200)).body.plan.tier).toBe("BUSINESS");
       expect(stripe.calls.filter((call) => call.path.startsWith("/subscriptions/")).at(-1)!.form.get("proration_behavior")).toBe("always_invoice");
-      await post(lab, "change-plan", { tier: "STARTER" }).expect(400);
+      await post(lab, "change-plan", { tier: "STARTER", freeNow: false }).expect(400);
       await post(lab, "plan", { tier: "ENTERPRISE" }).expect(400);
     });
 
@@ -244,7 +301,7 @@ describe("Billing (e2e)", () => {
       const lab = await newLab();
       stripe.down = true;
       const res = await post(lab, "plan", { tier: "STARTER" }).expect(503);
-      expect(res.body.message).toContain("You have not been charged");
+      expect(res.body.message).toContain("Please try again");
     });
   });
 
@@ -266,10 +323,12 @@ describe("Billing (e2e)", () => {
       expect((await subscribe(lab, "STARTER")).allowance).toMatchObject({ state: "OK", used: 0 });
     });
 
-    it("finds a pack paid in another tab instead of selling a second", async () => {
+    it.each(["now", "beforeListing", "beforeExpiring"] as const)("finds a pack paid in another tab instead of selling a second (%s)", async (moment) => {
       const lab = await newLab();
       await post(lab, "starter-pack").expect(201);
-      stripe.pay(stripe.latestSession().id);
+      const { id } = stripe.latestSession();
+      if (moment === "now") stripe.pay(id);
+      else stripe[moment] = () => stripe.pay(id);
       await post(lab, "starter-pack").expect(409);
       expect((await billing(lab)).starterPack.left).toBe(5);
     });
@@ -328,14 +387,29 @@ describe("Billing (e2e)", () => {
 
       const paying = await newLab();
       await subscribe(paying);
+      const paid = stripe.latestSubscription();
       const email = `bill-platform-${runId}@example.com`;
       await prisma.platformUser.create({ data: { email, fullName: "P", passwordHash: await argon2.hash(PASSWORD) } });
       const { body } = await http().post("/api/v1/platform/auth/login").send({ email, password: PASSWORD });
-      await http()
-        .put(`/api/v1/platform/laboratories/${paying.id}/subscription`)
-        .set({ Authorization: `Bearer ${body.accessToken}` })
-        .send({ tier: "ENTERPRISE" })
-        .expect(409);
+      const setByHand = () =>
+        http()
+          .put(`/api/v1/platform/laboratories/${paying.id}/subscription`)
+          .set({ Authorization: `Bearer ${body.accessToken}` })
+          .send({ tier: "ENTERPRISE" });
+      await setByHand().expect(409);
+
+      // Once the card plan has ended it may be, and then it stays that way.
+      paid.status = "canceled";
+      await refresh(paying);
+      await setByHand().expect(200);
+      await notice(await customerOf(paying)).expect(200);
+      expect(await refresh(paying)).toMatchObject({ arranged: true, status: "ACTIVE", plan: { tier: "ENTERPRISE" } });
+      await post(paying, "plan", { tier: "STARTER" }).expect(409);
+      // A card plan finished on a page left open does not run beside it.
+      paid.status = "trialing";
+      await notice(await customerOf(paying)).expect(200);
+      expect(paid.status).toBe("canceled");
+      expect((await billing(paying)).plan.tier).toBe("ENTERPRISE");
     });
   });
 });

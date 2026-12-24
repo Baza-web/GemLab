@@ -24,7 +24,7 @@ function validTimezone(timezone: string | undefined): string {
 }
 
 /** Online sign-up (docs/billing.md): a laboratory and its owner. Nothing can
- * be issued until a plan or a starter pack is paid for on Stripe's page. */
+ * be paid or issued until the platform admin has activated the laboratory. */
 @Injectable()
 export class SignupService {
   private readonly limit = new HourlyLimit(5, "Too many sign-ups from here. Please wait an hour and try again.");
@@ -39,19 +39,6 @@ export class SignupService {
     if (!this.config.enabled) throw new NotFoundException();
     this.limit.take(ip);
     if (dto.website) throw new BadRequestException("Please try again");
-
-    const existing = await this.prisma.user.findFirst({
-      where: {
-        email: dto.email,
-        laboratory: {
-          subscription: { OR: [{ status: SubscriptionStatus.INCOMPLETE }, { stripeCustomerId: { not: null } }] },
-        },
-      },
-      select: { id: true },
-    });
-    if (existing) {
-      throw new ConflictException("There is already a laboratory for this email address. Please sign in instead.");
-    }
 
     const passwordHash = await AuthService.hashPassword(dto.password);
     const slug = await this.freeSlug(dto.laboratoryName);
@@ -70,6 +57,15 @@ export class SignupService {
 
   private create(dto: SignupDto, slug: string, certificateNumberPrefix: string, passwordHash: string) {
     return this.prisma.$transaction(async (tx) => {
+      // One at a time for each address, or two quick presses make two.
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`signup:${dto.email}`}))`;
+      const existing = await tx.user.findFirst({
+        where: { email: dto.email, laboratory: { signedUpOnline: true } },
+        select: { id: true },
+      });
+      if (existing) {
+        throw new ConflictException("There is already a laboratory for this email address. Please sign in instead.");
+      }
       const laboratory = await tx.laboratory.create({
         data: {
           name: dto.laboratoryName,
@@ -78,6 +74,7 @@ export class SignupService {
           timezone: validTimezone(dto.timezone),
           certificateNumberPrefix,
           status: LaboratoryStatus.PENDING,
+          signedUpOnline: true,
           branches: { create: { name: "Head Office", code: "HQ", country: dto.country, isHeadOffice: true } },
           subscription: {
             create: { status: SubscriptionStatus.INCOMPLETE, plan: { connect: { tier: PlanTier.STARTER } } },

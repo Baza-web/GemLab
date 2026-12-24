@@ -14,6 +14,11 @@ export class FakeStripe {
   private next = 1;
   refuseCard = false;
   down = false;
+  /** Runs just before the next list of open pages is answered: a customer
+   * finishing in another tab at the worst moment. */
+  beforeListing: (() => void) | null = null;
+  /** The same, after the list and before a page is closed. */
+  beforeExpiring: (() => void) | null = null;
   private server: Server | null = null;
 
   constructor(private readonly key: string) {}
@@ -93,6 +98,8 @@ export class FakeStripe {
       case "GET /subscriptions":
         return [200, own(this.subscriptions.values())];
       case "GET /checkout/sessions":
+        this.beforeListing?.();
+        this.beforeListing = null;
         return [200, { data: own(this.sessions.values()).data.filter((row) => row.status === form.get("status")) }];
       case "POST /checkout/sessions": {
         const id = `cs_test_${process.pid}_${Date.now()}_${this.next++}`;
@@ -117,11 +124,17 @@ export class FakeStripe {
 
     const session = this.sessions.get(path.split("/")[3] ?? "");
     if (path.startsWith("/checkout/sessions/") && session) {
-      if (path.endsWith("/expire")) session.status = "expired";
+      if (path.endsWith("/expire")) {
+        this.beforeExpiring?.();
+        this.beforeExpiring = null;
+        if (session.status !== "open") return [400, { error: { type: "invalid_request_error" } }];
+        session.status = "expired";
+      }
       return [200, { id: session.id, status: session.status, payment_status: session.payment_status }];
     }
     const subscription = this.subscriptions.get(path.split("/")[2] ?? "");
     if (path.startsWith("/subscriptions/") && subscription) {
+      if (req.method === "DELETE") return [200, Object.assign(subscription, { status: "canceled" })];
       if (this.refuseCard) return [402, { error: { type: "card_error", code: "card_declined" } }];
       subscription.items = { data: [this.item(form, "items[0]")] };
       return [200, subscription];

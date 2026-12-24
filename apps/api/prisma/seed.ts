@@ -343,39 +343,33 @@ export async function seed(options: SeedOptions = {}) {
     },
   });
 
-  // Seed built-in roles for GRL and grant Phase 1 permissions.
-  const roleByKey = new Map<string, string>();
   // Laboratories that signed up online (docs/billing.md) get the same roles
-  // and, with each update, the same new permissions.
-  const signedUp = await prisma.laboratory.findMany({
-    where: { id: { not: grl.id }, roles: { some: { key: "LABORATORY_OWNER", isBuiltIn: true } } },
-    select: { id: true },
+  // and, with each update, the same new permissions. In bulk: this runs at
+  // every start of the server.
+  const laboratoryIds = [
+    grl.id,
+    ...(await prisma.laboratory.findMany({ where: { signedUpOnline: true }, select: { id: true } })).map(({ id }) => id),
+  ];
+  await prisma.role.createMany({
+    data: laboratoryIds.flatMap((laboratoryId) =>
+      BUILT_IN_ROLE_KEYS.map((key) => ({ laboratoryId, key, name: key.replace(/_/g, " "), isBuiltIn: true })),
+    ),
+    skipDuplicates: true,
   });
-  for (const { laboratoryId, roleKey } of [grl, ...signedUp].flatMap(({ id }) =>
-    BUILT_IN_ROLE_KEYS.map((roleKey) => ({ laboratoryId: id, roleKey })),
-  )) {
-    const role = await prisma.role.upsert({
-      where: { laboratoryId_key: { laboratoryId, key: roleKey } },
-      update: {},
-      create: {
-        laboratoryId,
-        key: roleKey,
-        name: roleKey.replace(/_/g, " "),
-        isBuiltIn: true,
-      },
-    });
-    if (laboratoryId === grl.id) roleByKey.set(roleKey, role.id);
-
-    const grants = ROLE_PERMISSION_GRANTS[roleKey] ?? [];
-    for (const permissionKey of grants) {
-      const permission = await prisma.permission.findUniqueOrThrow({ where: { key: permissionKey } });
-      await prisma.rolePermission.upsert({
-        where: { roleId_permissionId: { roleId: role.id, permissionId: permission.id } },
-        update: {},
-        create: { roleId: role.id, permissionId: permission.id },
-      });
-    }
+  const permissionIds = new Map(
+    (await prisma.permission.findMany({ select: { id: true, key: true } })).map(({ id, key }) => [key, id]),
+  );
+  const roles = await prisma.role.findMany({
+    where: { laboratoryId: { in: laboratoryIds }, key: { in: [...BUILT_IN_ROLE_KEYS] } },
+    select: { id: true, key: true, laboratoryId: true },
+  });
+  const grants = roles.flatMap((role) =>
+    (ROLE_PERMISSION_GRANTS[role.key] ?? []).map((key) => ({ roleId: role.id, permissionId: permissionIds.get(key)! })),
+  );
+  for (let i = 0; i < grants.length; i += 5000) {
+    await prisma.rolePermission.createMany({ data: grants.slice(i, i + 5000), skipDuplicates: true });
   }
+  const roleByKey = new Map(roles.filter((role) => role.laboratoryId === grl.id).map((role) => [role.key, role.id]));
 
   // First GRL Owner user.
   if (options.grlOwner) {

@@ -15,8 +15,9 @@ function renewalDate(allowance: CertificateAllowance): string {
 export function issuingIsPaused(allowance: CertificateAllowance | null): boolean {
   return (
     !!allowance &&
-    allowance.packRemaining === 0 &&
-    (allowance.state === "USED_UP" || allowance.state === "STOPPED" || allowance.state === "NOT_STARTED")
+    (allowance.awaitingApproval ||
+      (allowance.packRemaining === 0 &&
+        (allowance.state === "USED_UP" || allowance.state === "STOPPED" || allowance.state === "NOT_STARTED")))
   );
 }
 
@@ -24,6 +25,20 @@ export function issuingIsPaused(allowance: CertificateAllowance | null): boolean
  * renews and, near or at the limit, what that means for the person issuing. */
 export function AllowanceNote({ allowance }: { allowance: CertificateAllowance }) {
   const { state, used, limit, remaining, packRemaining, plan } = allowance;
+
+  if (allowance.awaitingApproval) {
+    return (
+      <section className="gl-allowance is-warning" role="status">
+        <TriangleAlert aria-hidden="true" />
+        <div className="gl-allowance-body">
+          <p className="gl-allowance-title">We’re checking your laboratory</p>
+          <p className="gl-allowance-text">
+            You can register stones and prepare drafts now. Issuing certificates opens once the check is done.
+          </p>
+        </div>
+      </section>
+    );
+  }
 
   if (packRemaining > 0 && (state === "USED_UP" || state === "STOPPED" || state === "NOT_STARTED")) {
     return (

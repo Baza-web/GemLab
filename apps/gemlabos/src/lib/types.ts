@@ -437,6 +437,8 @@ export interface CertificateAllowance {
   limit: number | null;
   used: number;
   remaining: number | null;
+  /** Signed up online and not checked by us yet: nothing can be issued. */
+  awaitingApproval: boolean;
   /** Left in a starter pack; used only when the plan allows no more. */
   packRemaining: number;
   periodStart: string;

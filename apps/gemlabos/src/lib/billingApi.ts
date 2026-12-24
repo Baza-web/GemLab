@@ -29,6 +29,10 @@ export interface Billing {
   laboratoryCode: string;
   /** The plan was set by hand: nothing to pay or change here. */
   arranged: boolean;
+  /** Signed up online and not checked by us yet: nothing can be paid or issued. */
+  awaitingApproval: boolean;
+  /** What the card is really charged a month. */
+  cardPriceMonthly: number | null;
   status: "INCOMPLETE" | "TRIALING" | "ACTIVE" | "PAST_DUE" | "CANCELLED";
   plan: { tier: string; name: string } | null;
   trialEndsAt: string | null;
@@ -83,7 +87,10 @@ export const fetchBilling = () => call<Billing>("GET", "/laboratory/billing");
 export const refreshBilling = () => call<Billing>("POST", "/laboratory/billing/refresh");
 export const startPlan = (tier: PlanTier) => call<{ url: string }>("POST", "/laboratory/billing/plan", { tier });
 export const buyStarterPack = () => call<{ url: string }>("POST", "/laboratory/billing/starter-pack");
-export const changePlan = (tier: PlanTier) => call<Billing>("POST", "/laboratory/billing/change-plan", { tier });
+/** `freeNow`: the person was told nothing is charged now. The server refuses if
+ * that is no longer true. */
+export const changePlan = (tier: PlanTier, freeNow: boolean) =>
+  call<Billing>("POST", "/laboratory/billing/change-plan", { tier, freeNow });
 export const openBillingPortal = () => call<{ url: string }>("POST", "/laboratory/billing/portal");
 
 export function money(amount: number, currency: string): string {
