@@ -19,6 +19,7 @@ import { SubscriptionModule } from "./subscription/subscription.module";
 import { DemoRequestModule } from "./demo-request/demo-request.module";
 import { DriveBackupModule } from "./drive-backup/drive-backup.module";
 import { ClientEmailModule } from "./client-email/client-email.module";
+import { PasswordResetModule } from "./password-reset/password-reset.module";
 import { HealthController } from "./health/health.controller";
 
 @Module({
@@ -43,6 +44,7 @@ import { HealthController } from "./health/health.controller";
     DemoRequestModule,
     DriveBackupModule,
     ClientEmailModule,
+    PasswordResetModule,
   ],
   controllers: [HealthController],
 })
