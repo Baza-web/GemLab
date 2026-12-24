@@ -51,7 +51,7 @@ for `checkout.session.completed`, `customer.subscription.*` and `invoice.*`.
 ## Before real payments
 
 - [ ] The Stripe account's business and bank details are complete, and the name
-      on card statements is one GemLog OS customers know.
+      on card statements is one GemLab OS customers know.
 - [ ] Stripe, Billing settings: a reminder e-mail before a trial ends, failed
       payments retried, then the subscription cancelled.
 - [ ] Terms, a refund rule, a privacy notice and a contact address are published

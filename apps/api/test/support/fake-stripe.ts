@@ -3,7 +3,7 @@ import { AddressInfo } from "net";
 
 type Row = Record<string, unknown> & { id: string };
 
-/** A small stand-in for the Stripe calls GemLog OS makes. It keeps what the
+/** A small stand-in for the Stripe calls GemLab OS makes. It keeps what the
  * design leans on: a fixed product id is made once, a payment page is open
  * until paid or expired, and a refused card answers 402. Test-only. */
 export class FakeStripe {

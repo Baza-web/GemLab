@@ -65,7 +65,7 @@ async function call<T>(method: "GET" | "POST", path: string, body?: object): Pro
       body: body && JSON.stringify(body),
     });
   } catch {
-    throw new ApiError(0, "We couldn’t reach GemLog OS. Check your connection and try again.");
+    throw new ApiError(0, "We couldn’t reach GemLab OS. Check your connection and try again.");
   }
   if (!res.ok) {
     const answer = (await res.json().catch(() => null)) as { message?: string | string[] } | null;

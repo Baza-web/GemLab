@@ -154,7 +154,7 @@ export default function BillingPage() {
       {billing.arranged || !billing.enabled ? (
         <div className="gl-card">
           <h2 className="gl-card-title">{billing.plan?.name ?? "Your plan"}</h2>
-          <p className="gl-billing-text">Your plan is arranged with GemLog OS directly. Contact us to change it.</p>
+          <p className="gl-billing-text">Your plan is arranged with GemLab OS directly. Contact us to change it.</p>
         </div>
       ) : (
         <>

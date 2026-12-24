@@ -146,7 +146,7 @@ export class BillingService {
             price_data: {
               currency: STARTER_PACK.currency,
               unit_amount: STARTER_PACK.amountCents,
-              product: await this.product("starter_pack", `GemLog OS starter pack, ${STARTER_PACK.certificates} certificates`),
+              product: await this.product("starter_pack", `GemLab OS starter pack, ${STARTER_PACK.certificates} certificates`),
             },
           },
         ],
@@ -251,7 +251,7 @@ export class BillingService {
     const tier = this.tierOf(current);
     const plan = tier && (await this.prisma.plan.findUnique({ where: { tier } }));
     if (!plan) {
-      this.logger.error(`Subscription ${current.id} is for a product that is not a GemLog OS plan`);
+      this.logger.error(`Subscription ${current.id} is for a product that is not a GemLab OS plan`);
       return;
     }
     const status = STATUS[current.status] ?? SubscriptionStatus.CANCELLED;
@@ -374,7 +374,7 @@ export class BillingService {
       currency: plan.currency.toLowerCase(),
       unit_amount: Math.round(Number(plan.priceMonthly) * 100),
       recurring: { interval: "month" },
-      product: await this.product(plan.tier.toLowerCase(), `GemLog OS ${plan.name}`),
+      product: await this.product(plan.tier.toLowerCase(), `GemLab OS ${plan.name}`),
     };
   }
 
@@ -405,7 +405,7 @@ export class BillingService {
     const { id } =
       found ??
       (await this.stripe.post<{ id: string }>("/billing_portal/configurations", {
-        business_profile: { headline: "GemLog OS" },
+        business_profile: { headline: "GemLab OS" },
         metadata: { app: "gemlog" },
         features: {
           invoice_history: { enabled: true },

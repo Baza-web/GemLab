@@ -52,7 +52,7 @@ export function encodeForm(params: StripeParams, prefix = ""): string[] {
   });
 }
 
-/** The few Stripe calls GemLog OS makes. Card details never reach this
+/** The few Stripe calls GemLab OS makes. Card details never reach this
  * server: people type them on Stripe's own page. */
 @Injectable()
 export class StripeClient {
