@@ -232,7 +232,11 @@ model User {
   fullName     String
   isActive     Boolean @default(true)
   mfaEnabled   Boolean @default(false)
+  /// Set when the password is replaced by e-mail: sign-ins from before it
+  /// stop working (JwtTenantStrategy).
+  passwordChangedAt DateTime?
 
+  passwordResets           PasswordReset[]
   userRoles                UserRole[]
   auditLogs                AuditLog[]
   uploadedDocuments        Document[]
@@ -254,6 +258,21 @@ model User {
   @@unique([laboratoryId, email])
   @@index([laboratoryId])
   @@map("users")
+}
+
+/// A "forgot password" link. Only a hash is kept: someone who reads the
+/// database cannot use one.
+model PasswordReset {
+  id        String    @id @default(cuid())
+  userId    String
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tokenHash String    @unique
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([userId, createdAt])
+  @@map("password_resets")
 }
 
 model Role {

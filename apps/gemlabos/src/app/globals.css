@@ -991,6 +991,38 @@ tbody tr:last-child td {
   font-size: 1rem;
 }
 
+.gl-login-help {
+  margin: 0.75rem 0 0;
+  font-size: 0.9rem;
+  text-align: center;
+}
+
+.gl-login-help a {
+  display: inline-block;
+  padding: 0.7rem 0.25rem;
+}
+
+/* A page with only the card: forgotten and new password. */
+.gl-login-alone {
+  display: flex;
+  justify-content: center;
+  min-height: 100vh;
+  padding: 3rem 1.5rem;
+}
+
+.gl-login-alone h1 {
+  margin: 0 0 0.4rem;
+  font-size: 1.5rem;
+}
+
+.gl-login-lead {
+  margin: 0 0 1.5rem;
+  color: var(--gl-fg-muted);
+  font-size: 0.92rem;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
 /* After the rules above, or their "display" would win and push the form
  * below the first screen on a phone. */
 @media (max-width: 860px) {
