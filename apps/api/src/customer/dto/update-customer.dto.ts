@@ -6,4 +6,9 @@ export class UpdateCustomerDto extends PartialType(CreateCustomerDto) {
   @IsOptional()
   @IsBoolean()
   isActive?: boolean;
+
+  /** false = this client asked not to be e-mailed about certificates. */
+  @IsOptional()
+  @IsBoolean()
+  certificateEmails?: boolean;
 }

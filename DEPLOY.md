@@ -510,6 +510,45 @@ docker compose exec api gemlab-pdf-check GRL-2026-000001
 
 Every line should say `OK`. If one says `FAIL`, the reason is next to it.
 
+## Turning on e-mails to clients
+
+A laboratory can tell its clients by e-mail when a certificate is ready
+([`docs/client-emails.md`](docs/client-emails.md)). The messages go through
+**Resend** (resend.com), so the server itself needs no mail server.
+
+1. Create an account at resend.com and add a domain to send from. A
+   subdomain such as `mail.baza-boutique.com` keeps these messages apart from
+   your normal mail.
+2. Resend shows a few DNS records. Add them where the domain's DNS is managed
+   (Hostinger) and wait until Resend says **Verified**. Add only what is
+   shown; do not replace existing records.
+3. In Resend, create an API key with **Sending access** only.
+4. Fill these lines in `~/gemlab/.env` on the server. Never send the key by
+   chat or e-mail:
+
+   ```
+   RESEND_API_KEY=
+   CLIENT_EMAIL_FROM=certificates@mail.baza-boutique.com
+   ```
+
+5. Apply it:
+
+   ```bash
+   cd ~/gemlab && docker compose up -d api
+   ```
+
+6. In GemlabOS, sign in as Owner or Admin, open **Settings → E-mails to your
+   clients**, press **Send me a test**, and check that it arrives and is not
+   in spam. Only then fill in the reply address and switch it on.
+
+Nothing is sent to any client until a laboratory switches it on, and then only
+about certificates finished from that moment. To stop everything at once, empty
+`RESEND_API_KEY` and repeat step 5.
+
+If a message is not sent, the reason is on the certificate's row in **Issued
+Certificates** (button **E-mail**). "Sent" means Resend accepted it; whether it
+reached the inbox is shown in Resend's own **Emails** list.
+
 ## Printing from the lab computer
 
 Certificates are printed from the browser on the computer the printer is
@@ -679,6 +718,7 @@ Afterwards, save the new `.env` in your password manager.
 | `STORAGE_SECRET_ACCESS_KEY`, `REDIS_PASSWORD` | Empty the value in `.env`, `./scripts/generate-secrets.sh --write .env`, `docker compose up -d`. |
 | `POSTGRES_PASSWORD` | The database must be told first: `docker compose exec postgres psql -U gemlab -d gemlab`, type `\password gemlab`, enter the new password twice, `\q`. Then put the same value in `.env` and `docker compose up -d`. |
 | `GOOGLE_CLIENT_SECRET` | Create a new secret in Google Cloud Console, put it in `.env`, `docker compose up -d api`. |
+| `RESEND_API_KEY` | Create a new key in Resend, put it here, restart the API, then delete the old key in Resend. Nothing is lost: waiting e-mails go out with the new key. |
 | `DRIVE_TOKEN_ENCRYPTION_KEY` | Changing it makes the stored Google connection unreadable: afterwards, connect Google Drive again as in `docs/drive-backup.md`. |
 | The https certificate | Nothing to do — renewed automatically. |
 | A Partner API key (ERP connection) | Issued and revoked inside GEM LABS; paste the new key into the ERP's Settings. |

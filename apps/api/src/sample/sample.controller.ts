@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Param, Post, Query, UseGuards } from "@nestjs/common";
+import { Body, Controller, ForbiddenException, Get, Param, Post, Put, Query, UseGuards } from "@nestjs/common";
 import { SampleStatus } from "@prisma/client";
 import { CurrentUser } from "../auth/decorators/current-user.decorator";
 import { RequirePermission } from "../auth/decorators/require-permission.decorator";
@@ -7,6 +7,7 @@ import { PermissionGuard } from "../auth/guards/permission.guard";
 import { TenantJwtPayload } from "../auth/types";
 import { RecordCustodyEventDto } from "./dto/record-custody-event.dto";
 import { RegisterSampleDto } from "./dto/register-sample.dto";
+import { SetSampleCustomerDto } from "./dto/set-sample-customer.dto";
 import { SampleService } from "./sample.service";
 
 @UseGuards(JwtTenantAuthGuard, PermissionGuard)
@@ -30,6 +31,15 @@ export class SampleController {
   @RequirePermission("sample:read")
   findOne(@CurrentUser() user: TenantJwtPayload, @Param("id") id: string) {
     return this.sampleService.findOneOrThrow(user.laboratoryId, id);
+  }
+
+  @Put(":id/customer")
+  @RequirePermission("sample:create")
+  setCustomer(@CurrentUser() user: TenantJwtPayload, @Param("id") id: string, @Body() dto: SetSampleCustomerDto) {
+    if (!user.permissions.includes("customer:read")) {
+      throw new ForbiddenException("Missing required permission: customer:read");
+    }
+    return this.sampleService.setCustomer(user.laboratoryId, id, user.sub, dto.customerId);
   }
 
   @Post(":id/custody-events")

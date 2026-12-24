@@ -1,0 +1,194 @@
+/* E-mails to clients: the Settings card, the client form, and the client
+ * column of Issued Certificates (docs/client-emails.md). */
+
+.ce :focus-visible {
+  outline: 2px solid var(--gl-accent-strong);
+  outline-offset: 2px;
+}
+
+.ce .gl-button,
+.ce .gl-button-secondary {
+  min-height: 44px;
+}
+
+.ce-intro {
+  margin: -0.5rem 0 1.25rem;
+  color: var(--gl-fg-muted);
+  font-size: 0.875rem;
+  line-height: 1.55;
+  max-width: 68ch;
+}
+
+.ce-group {
+  border: 0;
+  padding: 0;
+  margin: 0 0 1.5rem;
+  min-width: 0;
+}
+
+.ce-group legend {
+  padding: 0;
+  margin-bottom: 0.6rem;
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+/* One full-width, easy-to-hit row per choice. */
+.ce-choice {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.7rem;
+  min-height: 44px;
+  padding: 0.7rem 0.85rem;
+  border: 1px solid var(--gl-border);
+  border-radius: var(--gl-radius-sm);
+  cursor: pointer;
+  line-height: 1.45;
+}
+
+.ce-choice + .ce-choice {
+  margin-top: 0.5rem;
+}
+
+.ce-choice:hover {
+  background: var(--gl-surface-2);
+}
+
+.ce-choice:has(input:checked) {
+  border-color: var(--gl-accent);
+  background: var(--gl-accent-soft);
+}
+
+.ce-choice:has(input:disabled) {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+.ce-choice input {
+  width: 18px;
+  height: 18px;
+  margin: 0.1rem 0 0;
+  flex-shrink: 0;
+  accent-color: var(--gl-accent);
+}
+
+.ce-choice strong {
+  display: block;
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+
+.ce-hint {
+  display: block;
+  color: var(--gl-fg-muted);
+  font-size: 0.8125rem;
+  line-height: 1.5;
+}
+
+.ce-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  align-items: center;
+}
+
+.ce-notice {
+  display: flex;
+  gap: 0.65rem;
+  align-items: flex-start;
+  padding: 0.8rem 0.95rem;
+  margin: 0 0 1.25rem;
+  border: 1px solid var(--gl-border);
+  border-radius: var(--gl-radius-sm);
+  background: var(--gl-surface-2);
+  font-size: 0.875rem;
+  line-height: 1.5;
+}
+
+.ce-notice svg {
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
+  margin-top: 0.1rem;
+}
+
+.ce-notice-ok svg {
+  color: var(--gl-success);
+}
+
+.ce-notice-warn svg {
+  color: var(--gl-warning);
+}
+
+.ce-notice-bad svg {
+  color: var(--gl-danger);
+}
+
+.ce-actions + .ce-notice {
+  margin-top: 1rem;
+}
+
+.ce-preview {
+  margin-top: 1.25rem;
+  border: 1px solid var(--gl-border);
+  border-radius: var(--gl-radius-sm);
+  overflow: hidden;
+}
+
+.ce-preview-head {
+  padding: 0.75rem 0.95rem;
+  background: var(--gl-surface-2);
+  font-size: 0.875rem;
+  overflow-wrap: anywhere;
+}
+
+.ce-preview iframe {
+  display: block;
+  width: 100%;
+  height: 600px;
+  border: 0;
+  background: #f2f4f8;
+}
+
+.ce-client {
+  min-width: 150px;
+  max-width: 220px;
+  overflow-wrap: anywhere;
+}
+
+.ce-state {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  margin-top: 0.2rem;
+  font-size: 0.8125rem;
+  color: var(--gl-fg-muted);
+}
+
+.ce-state svg {
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+}
+
+.ce-state-sent {
+  color: var(--gl-success);
+}
+
+.ce-state-failed {
+  color: var(--gl-danger);
+}
+
+.ce-log {
+  margin: 0.9rem 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: 0.875rem;
+  color: var(--gl-fg-muted);
+}
+
+.ce-log li {
+  padding: 0.5rem 0;
+  border-top: 1px solid var(--gl-border-soft);
+  overflow-wrap: anywhere;
+}

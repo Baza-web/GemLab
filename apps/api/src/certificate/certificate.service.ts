@@ -8,6 +8,7 @@ import { JewelleryService } from "../jewellery/jewellery.service";
 import { DocumentService } from "../document/document.service";
 import { withFreePrefix } from "../laboratory/number-prefix";
 import { SubscriptionService } from "../subscription/subscription.service";
+import { ClientEmailQueueService } from "../client-email/client-email-queue.service";
 import { BackupQueueService } from "../drive-backup/backup-queue.service";
 import { LaboratorySignatureService } from "../laboratory/laboratory-signature.service";
 import { CERTIFICATE_DATA_DTO_BY_TYPE } from "./certificate-data-dto-map";
@@ -50,6 +51,7 @@ export class CertificateService {
     private readonly documentService: DocumentService,
     private readonly subscriptions: SubscriptionService,
     private readonly backupQueue: BackupQueueService,
+    private readonly clientEmails: ClientEmailQueueService,
     private readonly laboratorySignatureService: LaboratorySignatureService,
   ) {}
 
@@ -478,6 +480,8 @@ export class CertificateService {
         // a Drive problem can neither fail nor slow down issuing
         // (docs/drive-backup.md).
         void this.backupQueue.enqueueAfterIssue(laboratoryId, id);
+        // Same rule for telling the client (docs/client-emails.md).
+        void this.clientEmails.enqueue(laboratoryId, id, "ISSUED");
 
         return issued;
       } catch (error) {

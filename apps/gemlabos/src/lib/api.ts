@@ -162,6 +162,10 @@ export function registerSample(input: { customerId?: string; description: string
   return authFetch<Sample>("/samples", { method: "POST", body: JSON.stringify(input) });
 }
 
+export function setSampleCustomer(sampleId: string, customerId: string): Promise<Sample> {
+  return authFetch<Sample>(`/samples/${sampleId}/customer`, { method: "PUT", body: JSON.stringify({ customerId }) });
+}
+
 export function fetchGemstones(sampleId?: string): Promise<Gemstone[]> {
   const query = sampleId ? `?sampleId=${encodeURIComponent(sampleId)}` : "";
   return authFetch<Gemstone[]>(`/gemstones${query}`);
@@ -209,6 +213,22 @@ export function createCustomer(input: {
   notes?: string;
 }): Promise<Customer> {
   return authFetch<Customer>("/customers", { method: "POST", body: JSON.stringify(input) });
+}
+
+/** null clears a field; a field left out is unchanged. */
+export function updateCustomer(
+  id: string,
+  input: {
+    type?: string;
+    fullName?: string | null;
+    companyName?: string | null;
+    country?: string;
+    email?: string | null;
+    phone?: string | null;
+    certificateEmails?: boolean;
+  },
+): Promise<Customer> {
+  return authFetch<Customer>(`/customers/${id}`, { method: "PATCH", body: JSON.stringify(input) });
 }
 
 export function fetchCertificates(): Promise<Certificate[]> {

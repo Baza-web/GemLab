@@ -4,12 +4,13 @@ import { JewelleryModule } from "../jewellery/jewellery.module";
 import { DocumentModule } from "../document/document.module";
 import { SubscriptionModule } from "../subscription/subscription.module";
 import { BackupQueueModule } from "../drive-backup/backup-queue.module";
+import { ClientEmailQueueModule } from "../client-email/client-email-queue.module";
 import { LaboratoryModule } from "../laboratory/laboratory.module";
 import { CertificateController } from "./certificate.controller";
 import { CertificateService } from "./certificate.service";
 
 @Module({
-  imports: [GemstoneModule, JewelleryModule, DocumentModule, LaboratoryModule, BackupQueueModule, SubscriptionModule],
+  imports: [GemstoneModule, JewelleryModule, DocumentModule, LaboratoryModule, BackupQueueModule, SubscriptionModule, ClientEmailQueueModule],
   controllers: [CertificateController],
   providers: [CertificateService],
   exports: [CertificateService],

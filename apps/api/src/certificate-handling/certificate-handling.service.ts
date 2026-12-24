@@ -1,6 +1,8 @@
 import { BadRequestException, Injectable, NotFoundException } from "@nestjs/common";
 import { CertificateHandlingEventType, CertificateStatus, Prisma } from "@prisma/client";
+import { ClientEmailQueueService } from "../client-email/client-email-queue.service";
 import { PrismaService } from "../prisma/prisma.service";
+import { getOpenProblem } from "./handling-state";
 
 export type IssuedCertificateStage = "ISSUED" | "PRINTED" | "CHECKED" | "DISPATCHED";
 
@@ -40,29 +42,12 @@ const ISSUED_CERTIFICATE_SELECT = {
 } satisfies Prisma.CertificateSelect;
 
 type IssuedCertificateRow = Prisma.CertificateGetPayload<{ select: typeof ISSUED_CERTIFICATE_SELECT }>;
-type HandlingEventRow = IssuedCertificateRow["handlingEvents"][number];
 
 function computeStage(row: IssuedCertificateRow): IssuedCertificateStage {
   if (row.handlingEvents.some((e) => e.type === CertificateHandlingEventType.DISPATCHED)) return "DISPATCHED";
   if (row.handlingEvents.some((e) => e.type === CertificateHandlingEventType.CHECKED)) return "CHECKED";
   if (row.printEvents.length > 0) return "PRINTED";
   return "ISSUED";
-}
-
-/** A problem is "open" when the newest PROBLEM_REPORTED event is more
- * recent than the newest CHECKED event (or there's no CHECKED event at
- * all yet) — i.e. nobody has looked at the certificate again since the
- * problem was reported. `handlingEvents` is already ordered newest-first
- * (see ISSUED_CERTIFICATE_SELECT), so the first match of each type is the
- * latest one. Deliberately independent of `computeStage`/DISPATCHED: a
- * problem reported after dispatch still shows as open until it's
- * checked, even though that doesn't change the certificate's stage. */
-function getOpenProblem(handlingEvents: HandlingEventRow[]): HandlingEventRow | null {
-  const latestProblem = handlingEvents.find((e) => e.type === CertificateHandlingEventType.PROBLEM_REPORTED);
-  if (!latestProblem) return null;
-  const latestCheck = handlingEvents.find((e) => e.type === CertificateHandlingEventType.CHECKED);
-  if (latestCheck && latestCheck.createdAt.getTime() > latestProblem.createdAt.getTime()) return null;
-  return latestProblem;
 }
 
 /**
@@ -79,7 +64,10 @@ function getOpenProblem(handlingEvents: HandlingEventRow[]): HandlingEventRow | 
  */
 @Injectable()
 export class CertificateHandlingService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly clientEmails: ClientEmailQueueService,
+  ) {}
 
   async list(laboratoryId: string, options: { stage?: string; q?: string }) {
     const q = options.q?.trim();
@@ -232,6 +220,9 @@ export class CertificateHandlingService {
         data: { laboratoryId, certificateId: id, userId, type: CertificateHandlingEventType.CHECKED, note },
       });
     });
+    // After the commit, not awaited, and it never rejects: telling the client
+    // can neither fail nor slow down handling (docs/client-emails.md).
+    void this.clientEmails.enqueue(laboratoryId, id, "CHECKED");
     return this.getOne(laboratoryId, id);
   }
 
@@ -252,6 +243,7 @@ export class CertificateHandlingService {
         data: { laboratoryId, certificateId: id, userId, type: CertificateHandlingEventType.DISPATCHED, note },
       });
     });
+    void this.clientEmails.enqueue(laboratoryId, id, "DISPATCHED");
     return this.getOne(laboratoryId, id);
   }
 

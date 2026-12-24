@@ -107,6 +107,9 @@ export interface Sample {
   sampleNumber: string;
   description: string;
   status: string;
+  customerId?: string | null;
+  /** The customer can no longer be changed (a certificate has been issued). */
+  customerLocked?: boolean;
 }
 
 export interface Gemstone {
@@ -131,9 +134,30 @@ export interface Customer {
   fullName?: string | null;
   companyName?: string | null;
   email?: string | null;
+  phone?: string | null;
   country?: string;
-  type?: string;
+  type?: CustomerType;
+  isActive?: boolean;
+  /** false = asked not to be e-mailed about certificates. */
+  certificateEmails?: boolean;
 }
+
+export type CustomerType =
+  | "INDIVIDUAL"
+  | "DEALER"
+  | "JEWELLERY_BUSINESS"
+  | "MANUFACTURER"
+  | "RETAILER"
+  | "CORPORATE";
+
+export const CUSTOMER_TYPE_LABELS: Record<CustomerType, string> = {
+  DEALER: "Gem dealer / trader",
+  JEWELLERY_BUSINESS: "Jewellery business",
+  MANUFACTURER: "Manufacturer",
+  RETAILER: "Retailer",
+  CORPORATE: "Other company",
+  INDIVIDUAL: "Private individual",
+};
 
 export interface QrIdentifier {
   id: string;

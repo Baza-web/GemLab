@@ -169,6 +169,10 @@ services:
       # Only ever reached through a proxy on a private Docker network, so
       # private-range peers may be believed about the visitor's address.
       TRUST_PROXY: loopback, linklocal, uniquelocal
+      # E-mails to the laboratories' clients (optional - docs/client-emails.md).
+      RESEND_API_KEY: ${RESEND_API_KEY:-}
+      CLIENT_EMAIL_FROM: ${CLIENT_EMAIL_FROM:-}
+      CLIENT_EMAIL_DELAY_MINUTES: ${CLIENT_EMAIL_DELAY_MINUTES:-10}
       # Google Drive certificate backup (optional - docs/drive-backup.md).
       GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
       GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}

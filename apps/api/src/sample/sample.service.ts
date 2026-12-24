@@ -1,5 +1,5 @@
-import { Injectable, NotFoundException } from "@nestjs/common";
-import { ChainOfCustodyEventType, SampleStatus } from "@prisma/client";
+import { ConflictException, Injectable, NotFoundException } from "@nestjs/common";
+import { CertificateStatus, ChainOfCustodyEventType, SampleStatus } from "@prisma/client";
 import { PrismaService } from "../prisma/prisma.service";
 import { CustomerService } from "../customer/customer.service";
 import { RegisterSampleDto } from "./dto/register-sample.dto";
@@ -37,11 +37,23 @@ export class SampleService {
     });
   }
 
-  findAll(laboratoryId: string, status?: SampleStatus) {
-    return this.prisma.sample.findMany({
-      where: { laboratoryId, ...(status ? { status } : {}) },
-      orderBy: { createdAt: "desc" },
-    });
+  async findAll(laboratoryId: string, status?: SampleStatus) {
+    const [samples, certified] = await Promise.all([
+      this.prisma.sample.findMany({
+        where: { laboratoryId, ...(status ? { status } : {}) },
+        orderBy: { createdAt: "desc" },
+      }),
+      this.prisma.certificate.findMany({
+        where: { laboratoryId, status: { not: CertificateStatus.DRAFT } },
+        select: { gemstone: { select: { sampleId: true } }, jewelleryItem: { select: { sampleId: true } } },
+      }),
+    ]);
+    const certifiedIds = new Set(certified.map((c) => (c.gemstone ?? c.jewelleryItem)?.sampleId));
+    return samples.map((sample) => ({
+      ...sample,
+      /** See setCustomer: a missing customer can still be added. */
+      customerLocked: sample.customerId !== null && certifiedIds.has(sample.id),
+    }));
   }
 
   async findOneOrThrow(laboratoryId: string, id: string) {
@@ -53,6 +65,53 @@ export class SampleService {
       throw new NotFoundException("Sample not found");
     }
     return sample;
+  }
+
+  /** Fills in a customer that was left out at intake, or corrects a wrong one
+   * until a certificate has been issued. After that the record of who
+   * submitted the item stands; only a missing customer can still be added. */
+  async setCustomer(laboratoryId: string, sampleId: string, userId: string, customerId: string) {
+    const sample = await this.findOneOrThrow(laboratoryId, sampleId);
+    await this.customerService.findOneOrThrow(laboratoryId, customerId);
+    if (sample.customerId === customerId) return sample;
+
+    if (sample.customerId) {
+      const ofThisSample = { sampleId, laboratoryId };
+      const issued = await this.prisma.certificate.count({
+        where: {
+          laboratoryId,
+          status: { not: CertificateStatus.DRAFT },
+          OR: [{ gemstone: ofThisSample }, { jewelleryItem: ofThisSample }],
+        },
+      });
+      if (issued > 0) {
+        throw new ConflictException(
+          "A certificate has already been issued for this sample, so its customer can no longer be changed.",
+        );
+      }
+    }
+
+    await this.prisma.$transaction(async (tx) => {
+      const changed = await tx.sample.updateMany({
+        where: { id: sampleId, laboratoryId, customerId: sample.customerId },
+        data: { customerId },
+      });
+      if (changed.count === 0) {
+        throw new ConflictException("Someone else changed this sample just now. Reload the page and try again.");
+      }
+      await tx.auditLog.create({
+        data: {
+          laboratoryId,
+          actorUserId: userId,
+          action: "sample.customer",
+          entityType: "Sample",
+          entityId: sampleId,
+          beforeData: { customerId: sample.customerId },
+          afterData: { customerId },
+        },
+      });
+    });
+    return this.findOneOrThrow(laboratoryId, sampleId);
   }
 
   async recordCustodyEvent(

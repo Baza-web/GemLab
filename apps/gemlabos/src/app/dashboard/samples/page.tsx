@@ -1,9 +1,13 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { PackageSearch, Plus } from "lucide-react";
-import { ApiError, fetchCustomers, fetchSamples, registerSample } from "../../../lib/api";
+import { PackageSearch, Pencil, Plus } from "lucide-react";
+import { ApiError, fetchCustomers, fetchSamples, hasPermission, registerSample, setSampleCustomer } from "../../../lib/api";
 import type { Customer, Sample } from "../../../lib/types";
+
+function customerName(customer: Customer): string {
+  return customer.companyName || customer.fullName || customer.email || "Unnamed customer";
+}
 
 export default function SamplesPage() {
   const [samples, setSamples] = useState<Sample[]>([]);
@@ -13,6 +17,11 @@ export default function SamplesPage() {
   const [description, setDescription] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [editing, setEditing] = useState<{ sampleId: string; customerId: string } | null>(null);
+  const [rowError, setRowError] = useState<string | null>(null);
+
+  const canSetCustomer = !loading && hasPermission("sample:create") && hasPermission("customer:read");
+  const nameOf = new Map(customers.map((c) => [c.id, customerName(c)]));
 
   async function refresh() {
     const [s, c] = await Promise.all([fetchSamples(), fetchCustomers()]);
@@ -42,6 +51,22 @@ export default function SamplesPage() {
     }
   }
 
+  async function saveCustomer(e: React.FormEvent) {
+    e.preventDefault();
+    if (!editing?.customerId) return;
+    setRowError(null);
+    setSubmitting(true);
+    try {
+      await setSampleCustomer(editing.sampleId, editing.customerId);
+      setEditing(null);
+      await refresh();
+    } catch (err) {
+      setRowError(err instanceof ApiError ? err.message : "Could not save the customer. Try again.");
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
   return (
     <div>
       <div className="gl-page-header">
@@ -63,10 +88,13 @@ export default function SamplesPage() {
               <option value="">— none —</option>
               {customers.map((c) => (
                 <option key={c.id} value={c.id}>
-                  {c.fullName ?? c.companyName ?? c.id}
+                  {customerName(c)}
                 </option>
               ))}
             </select>
+            <span style={{ fontSize: "0.8125rem", lineHeight: 1.5, color: "var(--gl-fg-muted)" }}>
+              Certificate e-mails go to this customer.
+            </span>
           </div>
           <div className="gl-field">
             <label htmlFor="description">Description</label>
@@ -106,6 +134,7 @@ export default function SamplesPage() {
                   <tr>
                     <th>Sample #</th>
                     <th>Description</th>
+                    <th>Customer</th>
                     <th>Status</th>
                   </tr>
                 </thead>
@@ -114,6 +143,65 @@ export default function SamplesPage() {
                     <tr key={s.id}>
                       <td>{s.sampleNumber}</td>
                       <td>{s.description}</td>
+                      <td>
+                        {editing?.sampleId === s.id ? (
+                          <form onSubmit={saveCustomer} className="gl-field" style={{ minWidth: 190, margin: 0 }}>
+                            <select
+                              autoFocus
+                              required
+                              aria-label={`Customer of ${s.sampleNumber}`}
+                              value={editing.customerId}
+                              onChange={(e) => setEditing({ sampleId: s.id, customerId: e.target.value })}
+                            >
+                              <option value="" disabled>
+                                Choose…
+                              </option>
+                              {customers.map((c) => (
+                                <option key={c.id} value={c.id}>
+                                  {customerName(c)}
+                                </option>
+                              ))}
+                            </select>
+                            {rowError && (
+                              <p className="gl-error" role="alert" style={{ margin: 0 }}>
+                                {rowError}
+                              </p>
+                            )}
+                            <div style={{ display: "flex", gap: "0.5rem" }}>
+                              <button type="submit" className="gl-button gl-button-sm" disabled={submitting}>
+                                Save
+                              </button>
+                              <button
+                                type="button"
+                                className="gl-button-secondary gl-button-sm"
+                                onClick={() => setEditing(null)}
+                              >
+                                Cancel
+                              </button>
+                            </div>
+                          </form>
+                        ) : (
+                          <div style={{ display: "flex", flexWrap: "wrap", gap: "0.5rem", alignItems: "center" }}>
+                            {s.customerId && <span>{nameOf.get(s.customerId) ?? "—"}</span>}
+                            {canSetCustomer && !s.customerLocked ? (
+                              <button
+                                type="button"
+                                className="gl-button-secondary gl-button-sm"
+                                aria-label={`${s.customerId ? "Change" : "Add"} customer of ${s.sampleNumber}`}
+                                onClick={() => {
+                                  setRowError(null);
+                                  setEditing({ sampleId: s.id, customerId: s.customerId ?? "" });
+                                }}
+                              >
+                                {s.customerId ? <Pencil aria-hidden /> : <Plus aria-hidden />}
+                                {s.customerId ? "Change" : "Add"}
+                              </button>
+                            ) : (
+                              !s.customerId && "—"
+                            )}
+                          </div>
+                        )}
+                      </td>
                       <td>
                         <span className="gl-badge gl-badge-neutral">{s.status}</span>
                       </td>

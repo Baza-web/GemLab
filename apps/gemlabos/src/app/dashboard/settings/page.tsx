@@ -9,6 +9,7 @@ import {
   uploadLaboratorySignature,
 } from "../../../lib/api";
 import type { LaboratorySignature } from "../../../lib/types";
+import { ClientEmailSettingsCard } from "./ClientEmailSettingsCard";
 
 const MAX_SIGNATURE_BYTES = 500 * 1024;
 
@@ -222,6 +223,8 @@ export default function SettingsPage() {
           </>
         )}
       </div>
+
+      <ClientEmailSettingsCard />
     </div>
   );
 }

@@ -230,3 +230,17 @@ staff — see `docs/partner-api.md` "Partners and keys".
 There is still no permission that maps to the partner key itself: a
 partner key is not a user and holds scopes, not permissions. It can never
 reach a staff route, and a staff token can never reach `/api/v1/partner/*`.
+
+## E-mails to clients
+
+No new permissions; existing ones are combined (`docs/client-emails.md`):
+
+| Action | Permission |
+|---|---|
+| Settings, example and test message | `laboratory:update` (Owner, Admin) |
+| See a certificate's client and the e-mails sent | `customer:read` and `certificate:read` |
+| Send a certificate's e-mail by hand | `certificate:handle` and `customer:read` |
+| Add or correct a sample's customer | `sample:create` and `customer:read` |
+
+`certificate:handle` alone is not enough to send, because sending shows and
+uses a client's address.

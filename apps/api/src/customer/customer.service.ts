@@ -42,9 +42,12 @@ export class CustomerService {
   }
 
   async update(laboratoryId: string, id: string, dto: UpdateCustomerDto) {
-    await this.findOneOrThrow(laboratoryId, id);
+    const current = await this.findOneOrThrow(laboratoryId, id);
 
-    if (dto.fullName === "" && dto.companyName === "") {
+    // Judged on the result, so clearing one name while the other was never
+    // filled in is caught too.
+    const next = { ...current, ...dto };
+    if (!next.fullName && !next.companyName) {
       throw new BadRequestException("Either fullName or companyName is required");
     }
 

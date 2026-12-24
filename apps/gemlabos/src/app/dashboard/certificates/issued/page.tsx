@@ -17,7 +17,14 @@ import {
   type IssuedCertificateRow,
   type IssuedCertificateStage,
 } from "../../../../lib/types";
+import {
+  fetchCertificateClients,
+  sendClientEmailNow,
+  type CertificateClient,
+} from "../../../../lib/clientEmailApi";
 import { RevokeCertificateDialog } from "../RevokeCertificateDialog";
+import { ClientEmailCell, ClientEmailPanel } from "./ClientEmailCell";
+import "../../clientEmails.css";
 
 const STAGE_FILTERS: Array<IssuedCertificateStage | "ALL" | "PROBLEM"> = [
   "ALL",
@@ -58,6 +65,34 @@ export default function IssuedCertificatesPage() {
   const [openAction, setOpenAction] = useState<OpenAction>(null);
   const [noteDraft, setNoteDraft] = useState("");
   const [busyId, setBusyId] = useState<string | null>(null);
+  // Who each certificate is for, and the e-mails sent about it. Only loaded
+  // for people who may see customers; the server checks the same.
+  const [clients, setClients] = useState<Record<string, CertificateClient> | null>(null);
+  const [emailsOn, setEmailsOn] = useState(false);
+  const [emailId, setEmailId] = useState<string | null>(null);
+  const [emailBusy, setEmailBusy] = useState(false);
+  const [emailError, setEmailError] = useState<string | null>(null);
+
+  const loadClients = useCallback(async (ids: string[]) => {
+    if (ids.length === 0 || !hasPermission("customer:read")) return;
+    try {
+      const res = await fetchCertificateClients(ids);
+      setEmailsOn(res.enabled);
+      setClients((prev) => ({ ...prev, ...Object.fromEntries(res.certificates.map((c) => [c.certificateId, c])) }));
+    } catch {
+      // The list itself works without this column.
+    }
+  }, []);
+
+  // The server sends in the background; look again a moment later so the
+  // row says what really happened.
+  const refreshClientSoon = useCallback(
+    (id: string) => {
+      setTimeout(() => void loadClients([id]), 700);
+      setTimeout(() => void loadClients([id]), 4000);
+    },
+    [loadClients],
+  );
 
   const load = useCallback(() => {
     setLoading(true);
@@ -70,13 +105,14 @@ export default function IssuedCertificatesPage() {
         setRows(res.certificates);
         setTruncated(res.truncated);
         setTotal(res.total);
+        void loadClients(res.certificates.map((c) => c.id));
       })
       .catch((err) => {
         if (err instanceof ApiError && err.status === 403) setForbidden(true);
         else setError(err instanceof ApiError ? err.message : "Failed to load issued certificates");
       })
       .finally(() => setLoading(false));
-  }, [stageFilter, query]);
+  }, [stageFilter, query, loadClients]);
 
   useEffect(() => {
     const handle = setTimeout(load, query ? 300 : 0);
@@ -120,6 +156,7 @@ export default function IssuedCertificatesPage() {
         updated = await reportIssuedCertificateProblem(openAction.rowId, noteDraft.trim());
       }
       setRows((prev) => prev.map((r) => (r.id === updated.id ? updated : r)));
+      if (clients) refreshClientSoon(updated.id);
       setOpenAction(null);
       setNoteDraft("");
     } catch (err) {
@@ -128,6 +165,24 @@ export default function IssuedCertificatesPage() {
       setBusyId(null);
     }
   }
+
+  async function sendEmail(id: string) {
+    setEmailBusy(true);
+    setEmailError(null);
+    try {
+      const res = await sendClientEmailNow(id);
+      setClients((prev) => ({ ...prev, ...Object.fromEntries(res.certificates.map((c) => [c.certificateId, c])) }));
+      refreshClientSoon(id);
+    } catch (err) {
+      setEmailError(err instanceof ApiError ? err.message : "The e-mail could not be sent. Try again.");
+    } finally {
+      setEmailBusy(false);
+    }
+  }
+
+  const emailRow = rows.find((r) => r.id === emailId);
+  const emailInfo = emailId ? clients?.[emailId] : undefined;
+  const canSendEmail = emailsOn && hasPermission("certificate:handle");
 
   return (
     <div>
@@ -212,6 +267,7 @@ export default function IssuedCertificatesPage() {
                     <tr>
                       <th>Certificate #</th>
                       <th>Subject</th>
+                      {clients && <th>Client</th>}
                       <th>Type</th>
                       <th>Issued</th>
                       <th>Printed</th>
@@ -224,6 +280,15 @@ export default function IssuedCertificatesPage() {
                       <RowGroup
                         key={row.id}
                         row={row}
+                        client={clients ? { info: clients[row.id] } : null}
+                        onEmail={
+                          canSendEmail && clients?.[row.id]
+                            ? () => {
+                                setEmailError(null);
+                                setEmailId(emailId === row.id ? null : row.id);
+                              }
+                            : undefined
+                        }
                         expanded={expandedId === row.id}
                         onToggleExpand={() => setExpandedId(expandedId === row.id ? null : row.id)}
                         onOpenAction={(kind) => openActionForm(row.id, kind)}
@@ -232,6 +297,17 @@ export default function IssuedCertificatesPage() {
                   </tbody>
                 </table>
               </div>
+            )}
+            {emailRow && emailInfo && (
+              <ClientEmailPanel
+                certificateNumber={emailRow.certificateNumber}
+                stage={emailRow.stage}
+                info={emailInfo}
+                busy={emailBusy}
+                error={emailError}
+                onSend={() => sendEmail(emailRow.id)}
+                onClose={() => setEmailId(null)}
+              />
             )}
             {Array.from(new Set([openAction?.rowId, expandedId].filter((id): id is string => Boolean(id)))).map(
               (rowId) => {
@@ -268,11 +344,16 @@ export default function IssuedCertificatesPage() {
 
 function RowGroup({
   row,
+  client,
+  onEmail,
   expanded,
   onToggleExpand,
   onOpenAction,
 }: {
   row: IssuedCertificateRow;
+  /** null = the Client column is not shown. */
+  client: { info: CertificateClient | undefined } | null;
+  onEmail?: () => void;
   expanded: boolean;
   onToggleExpand: () => void;
   onOpenAction: (kind: "check" | "dispatch" | "problem" | "revoke") => void;
@@ -283,6 +364,11 @@ function RowGroup({
     <tr>
       <td>{row.certificateNumber ?? "—"}</td>
       <td>{row.subjectSummary}</td>
+      {client && (
+        <td>
+          <ClientEmailCell info={client.info} certificateNumber={row.certificateNumber} onOpen={onEmail} />
+        </td>
+      )}
       <td>{CERTIFICATE_TYPE_LABELS[row.type]}</td>
       <td>{formatDate(row.issuedAt)}</td>
       <td>{row.printCount > 0 ? `${row.printCount}× · ${formatDate(row.lastPrintedAt)}` : "Not printed yet"}</td>

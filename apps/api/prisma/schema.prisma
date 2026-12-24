@@ -162,6 +162,9 @@ model Laboratory {
   driveConnection    DriveConnection?
   driveOAuthStates   DriveOAuthState[]
   certificateBackups CertificateBackup[]
+  clientEmailSettings ClientEmailSettings?
+  clientEmails       ClientEmail[]
+  clientEmailCertificates ClientEmailCertificate[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -313,8 +316,12 @@ model Customer {
   phone        String?
   notes        String?
   isActive     Boolean      @default(true)
+  /// false = this client asked not to be e-mailed about certificates. Always
+  /// respected, also when staff press "Send" by hand (docs/client-emails.md).
+  certificateEmails Boolean @default(true)
 
   samples Sample[]
+  clientEmails ClientEmail[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -728,6 +735,7 @@ model Certificate {
   handlingEvents  CertificateHandlingEvent[]
   revocation      CertificateRevocation?
   backup          CertificateBackup?
+  clientEmails ClientEmailCertificate[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -1206,4 +1214,122 @@ model DemoRequest {
 
   @@index([handledAt, createdAt])
   @@map("demo_requests")
+}
+
+// ---------------------------------------------------------------------------
+// E-mails from a laboratory to its own clients (docs/client-emails.md).
+// Tenant-scoped: a client is only ever e-mailed about the certificates of the
+// samples registered to them, by the laboratory that registered them.
+// ---------------------------------------------------------------------------
+
+/// The moment a certificate counts as "ready" for the client.
+enum ClientEmailReadyTrigger {
+  /// As soon as it is issued.
+  ISSUED
+  /// Once staff have printed it and pressed Check - a mistake found while
+  /// checking never reaches the client.
+  CHECKED
+}
+
+enum ClientEmailAudience {
+  /// Trade clients only: every customer type except INDIVIDUAL.
+  TRADE
+  ALL
+}
+
+/// One row per laboratory, created the first time it saves the settings. No
+/// row means off.
+model ClientEmailSettings {
+  id           String     @id @default(cuid())
+  laboratoryId String     @unique
+  laboratory   Laboratory @relation(fields: [laboratoryId], references: [id], onDelete: Cascade)
+
+  enabled        Boolean                 @default(false)
+  audience       ClientEmailAudience     @default(TRADE)
+  readyTrigger   ClientEmailReadyTrigger @default(CHECKED)
+  sendOnDispatch Boolean                 @default(false)
+  /// Where a client's reply goes. Required to switch the feature on.
+  replyToEmail   String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@map("client_email_settings")
+}
+
+enum ClientEmailKind {
+  READY
+  DISPATCHED
+}
+
+enum ClientEmailStatus {
+  PENDING
+  SENDING
+  /// Accepted by the e-mail service. Not proof that it was read, or that the
+  /// client's mailbox accepted it.
+  SENT
+  /// Stopped. nextAttemptAt is null; staff can send again.
+  FAILED
+  /// Deliberately not sent (client has no address, certificate revoked, ...);
+  /// the reason is in lastError.
+  SKIPPED
+}
+
+/// DB-backed outbox: one row per message, which may cover several
+/// certificates of one client (a trader who submits forty stones gets one
+/// e-mail, not forty). Processed by ClientEmailWorker, which claims rows with
+/// `FOR UPDATE SKIP LOCKED`.
+model ClientEmail {
+  id           String     @id @default(cuid())
+  laboratoryId String
+  laboratory   Laboratory @relation(fields: [laboratoryId], references: [id], onDelete: Cascade)
+  customerId   String
+  customer     Customer   @relation(fields: [customerId], references: [id], onDelete: Cascade)
+
+  kind   ClientEmailKind
+  status ClientEmailStatus @default(PENDING)
+  /// true = a member of staff pressed Send; false = sent by the settings.
+  manual Boolean           @default(false)
+
+  toEmail           String? // the address it was sent to, set when it is sent
+  attempts          Int       @default(0)
+  lastError         String? // human-readable, never the provider's raw answer
+  nextAttemptAt     DateTime? @default(now())
+  lockedAt          DateTime?
+  sentAt            DateTime?
+  providerMessageId String?
+
+  certificates ClientEmailCertificate[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  // The worker's claim query: due rows by status, oldest first.
+  @@index([status, nextAttemptAt])
+  // "Is a message to this client still being collected?" and the summary.
+  @@index([laboratoryId, status])
+  @@index([customerId, status])
+  @@map("client_emails")
+}
+
+model ClientEmailCertificate {
+  id            String      @id @default(cuid())
+  laboratoryId  String
+  laboratory    Laboratory  @relation(fields: [laboratoryId], references: [id], onDelete: Cascade)
+  clientEmailId String
+  clientEmail   ClientEmail @relation(fields: [clientEmailId], references: [id], onDelete: Cascade)
+  certificateId String
+  certificate   Certificate @relation(fields: [certificateId], references: [id], onDelete: Cascade)
+
+  /// "<certificateId>:<kind>" on automatic messages, null on manual ones:
+  /// the database itself guarantees a certificate is announced
+  /// automatically at most once per kind, however often it is re-checked.
+  autoKey String? @unique
+
+  createdAt DateTime @default(now())
+
+  @@unique([clientEmailId, certificateId])
+  @@index([certificateId])
+  @@index([laboratoryId])
+  @@map("client_email_certificates")
 }
