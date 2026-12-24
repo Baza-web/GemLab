@@ -89,6 +89,21 @@ model Subscription {
   startedAt                  DateTime           @default(now())
   renewsAt                   DateTime?
   cancelledAt                DateTime?
+
+  // Card payment (docs/billing.md). Empty for a laboratory whose plan the
+  // platform admin set by hand.
+  stripeCustomerId     String?   @unique
+  stripeSubscriptionId String?   @unique
+  /// Set when the free trial starts and never cleared: one trial each.
+  trialEndsAt          DateTime?
+  cancelAtPeriodEnd    Boolean   @default(false)
+  /// The one starter pack a laboratory may buy. The session is kept from the
+  /// moment the payment page opens; paid only when starterPackPaidAt is set.
+  starterPackSessionId String?   @unique
+  starterPackPaidAt    DateTime?
+  /// Certificates bought outside the monthly plan and not issued yet.
+  packCertificatesLeft Int       @default(0)
+
   createdAt                  DateTime           @default(now())
   updatedAt                  DateTime           @updatedAt
 
@@ -96,6 +111,9 @@ model Subscription {
 }
 
 enum SubscriptionStatus {
+  /// Signed up online, no plan chosen or paid for yet.
+  INCOMPLETE
+  TRIALING
   ACTIVE
   PAST_DUE
   CANCELLED
@@ -724,6 +742,8 @@ model Certificate {
   data Json
 
   issuedAt       DateTime?
+  /// Issued from a starter pack, so it does not count towards the month.
+  fromPack       Boolean   @default(false)
   issuedByUserId String?
   issuedByUser   User?     @relation("CertificateIssuedBy", fields: [issuedByUserId], references: [id], onDelete: SetNull)
 

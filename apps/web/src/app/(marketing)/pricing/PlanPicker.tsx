@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import type { PublicPlan } from "../../../lib/plans-api";
+import type { PublicPlan, SignupOffer } from "../../../lib/plans-api";
 
 /** What the slider moves through: finer where laboratories choose between
  * small plans, coarser above. */
@@ -27,7 +27,12 @@ function price(plan: PublicPlan): string {
 const upTo = (limit: number | null, one: string, many: string) =>
   limit === null ? `No limit on ${many}` : `${limit} ${limit === 1 ? one : many}`;
 
-export function PlanPicker({ plans }: { plans: PublicPlan[] }) {
+const packPrice = ({ amountCents, currency }: SignupOffer["starterPack"]) =>
+  new Intl.NumberFormat("en-US", { style: "currency", currency, maximumFractionDigits: 2, minimumFractionDigits: amountCents % 100 ? 2 : 0 }).format(
+    amountCents / 100,
+  );
+
+export function PlanPicker({ plans, signup }: { plans: PublicPlan[]; signup: SignupOffer | null }) {
   const [step, setStep] = useState(VOLUMES.indexOf(60));
   const volume = VOLUMES[step];
   const fits =
@@ -82,12 +87,35 @@ export function PlanPicker({ plans }: { plans: PublicPlan[] }) {
               <li>{upTo(plan.maxBranches, "branch", "branches")}</li>
               <li>{ADDS[plan.tier]}</li>
             </ul>
-            <Link href="/demo" className={`button${plan === fits ? "" : " quiet"}`} aria-label={`Book a demo of ${plan.name}`}>
-              Book a demo
-            </Link>
+            {signup && plan.tier !== "ENTERPRISE" && plan.priceMonthly !== null ? (
+              <a
+                href={`${signup.url}?plan=${plan.tier}`}
+                className={`button${plan === fits ? "" : " quiet"}`}
+                aria-label={`Start ${plan.name}, ${signup.trialDays} days free`}
+              >
+                Start {signup.trialDays} days free
+              </a>
+            ) : (
+              <Link href="/demo" className={`button${plan === fits ? "" : " quiet"}`} aria-label={`Book a demo of ${plan.name}`}>
+                Book a demo
+              </Link>
+            )}
           </li>
         ))}
       </ul>
+
+      {signup && (
+        <div className="notice">
+          <p>
+            A card is needed to start. You pay nothing for {signup.trialDays} days, then the monthly price until you
+            cancel. Cancel in the free days and you pay nothing.
+          </p>
+          <p>
+            Only want to try a few? <a href={`${signup.url}?plan=PACK`}>Buy {signup.starterPack.certificates} certificates for{" "}
+            {packPrice(signup.starterPack)}</a>, once per laboratory, with no monthly payment.
+          </p>
+        </div>
+      )}
     </>
   );
 }

@@ -1,0 +1,40 @@
+.gl-signup {
+  display: flex;
+  justify-content: center;
+  min-height: 100vh;
+  padding: 3rem 1.5rem;
+}
+
+.gl-signup-title {
+  margin: 0 0 0.4rem;
+  font-size: 1.5rem;
+}
+
+.gl-signup-lead {
+  margin: 0 0 1.5rem;
+  color: var(--gl-fg-muted);
+  font-size: 0.92rem;
+  line-height: 1.5;
+}
+
+.gl-signup-hint {
+  margin: 0;
+  color: var(--gl-fg-muted);
+  font-size: 0.8rem;
+}
+
+.gl-signup-foot {
+  color: var(--gl-fg-muted);
+  font-size: 0.9rem;
+  text-align: center;
+}
+
+.gl-signup-foot a {
+  display: inline-block;
+  padding: 0.6rem 0.25rem;
+}
+
+.gl-signup-trap {
+  position: absolute;
+  left: -100vw;
+}

@@ -5,6 +5,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
   CloudUpload,
+  CreditCard,
   FileCheck2,
   Gem,
   Inbox,
@@ -22,7 +23,10 @@ import {
   X,
 } from "lucide-react";
 import { clearToken, fetchMyLaboratory, getToken } from "../../lib/api";
+import { fetchBilling } from "../../lib/billingApi";
 import type { Laboratory } from "../../lib/types";
+
+const BILLING_PATH = "/dashboard/billing";
 
 const NAV_ITEMS = [
   { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard, exact: true },
@@ -42,6 +46,7 @@ const NAV_ITEMS = [
   { href: "/dashboard/partner-requests", label: "Partner requests", icon: Inbox, exact: false },
   { href: "/dashboard/partner-access", label: "Partner access", icon: KeyRound, exact: false },
   { href: "/dashboard/settings", label: "Settings", icon: Settings, exact: false },
+  { href: BILLING_PATH, label: "Plan and payment", icon: CreditCard, exact: false },
 ] as const;
 
 function initials(name: string): string {
@@ -57,6 +62,8 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
   const pathname = usePathname();
   const [laboratory, setLaboratory] = useState<Laboratory | null>(null);
   const [ready, setReady] = useState(false);
+  /** Only an owner who pays by card has anything to see there. */
+  const [showBilling, setShowBilling] = useState(false);
   // Phone-width nav drawer — CSS makes the sidebar sticky/always-visible
   // above the 860px breakpoint regardless of this, so it only matters on
   // a narrow screen.
@@ -71,6 +78,10 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
       .then((lab) => {
         setLaboratory(lab);
         setReady(true);
+        fetchBilling().then(
+          (billing) => setShowBilling(billing.enabled && !billing.arranged),
+          () => undefined,
+        );
       })
       .catch(() => {
         clearToken();
@@ -130,7 +141,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
 
         <nav className="gl-sidebar-nav">
           <div className="gl-nav-section-label">Operations</div>
-          {NAV_ITEMS.map((item) => {
+          {NAV_ITEMS.filter((item) => item.href !== BILLING_PATH || showBilling).map((item) => {
             const Icon = item.icon;
             const isActive = item.href === activeItem.href;
             return (

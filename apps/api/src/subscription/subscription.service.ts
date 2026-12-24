@@ -1,4 +1,4 @@
-import { ForbiddenException, Injectable, NotFoundException } from "@nestjs/common";
+import { ConflictException, ForbiddenException, Injectable, NotFoundException } from "@nestjs/common";
 import { Plan, PlanTier, Prisma, SubscriptionStatus } from "@prisma/client";
 import { PrismaService } from "../prisma/prisma.service";
 import { SetSubscriptionDto } from "./dto/set-subscription.dto";
@@ -10,7 +10,7 @@ const WARN_FROM = 0.8;
 
 const TIER_ORDER: PlanTier[] = [PlanTier.STARTER, PlanTier.PROFESSIONAL, PlanTier.BUSINESS, PlanTier.ENTERPRISE];
 
-export type AllowanceState = "NO_LIMIT" | "OK" | "NEARLY_USED" | "USED_UP" | "STOPPED";
+export type AllowanceState = "NO_LIMIT" | "OK" | "NEARLY_USED" | "USED_UP" | "STOPPED" | "NOT_STARTED";
 
 export interface CertificateAllowance {
   plan: { tier: PlanTier; name: string };
@@ -19,6 +19,9 @@ export interface CertificateAllowance {
   limit: number | null;
   used: number;
   remaining: number | null;
+  /** Certificates left in a starter pack. Used only when the plan itself
+   * allows no more. */
+  packRemaining: number;
   /** The month being counted, on the laboratory's own clock. */
   periodStart: Date;
   renewsAt: Date;
@@ -60,10 +63,18 @@ export class SubscriptionService {
    * same moment are handled one after the other and only one succeeds.
    * (NO KEY UPDATE: does not block other rows that merely reference the
    * laboratory from being inserted.)
+   * Returns whether the certificate comes out of a starter pack, which this
+   * has then already taken one from.
    */
-  async reserveIssue(tx: Prisma.TransactionClient, laboratoryId: string): Promise<void> {
+  async reserveIssue(tx: Prisma.TransactionClient, laboratoryId: string): Promise<{ fromPack: boolean }> {
     await tx.$queryRaw`SELECT "id" FROM "laboratories" WHERE "id" = ${laboratoryId} FOR NO KEY UPDATE`;
-    this.refuseIfNotAllowed(await this.readAllowance(tx, laboratoryId));
+    const allowance = await this.readAllowance(tx, laboratoryId);
+    this.refuseIfNotAllowed(allowance);
+    const fromPack = !this.planAllows(allowance);
+    if (fromPack) {
+      await tx.subscription.update({ where: { laboratoryId }, data: { packCertificatesLeft: { decrement: 1 } } });
+    }
+    return { fromPack };
   }
 
   /** What the public pricing page shows. Nothing about any laboratory. */
@@ -120,6 +131,11 @@ export class SubscriptionService {
       if (!laboratory) {
         throw new NotFoundException("Laboratory not found");
       }
+      if (laboratory.subscription?.stripeSubscriptionId && laboratory.subscription.status !== SubscriptionStatus.CANCELLED) {
+        throw new ConflictException(
+          "This laboratory pays by card, so its plan follows Stripe. Cancel the card subscription there first.",
+        );
+      }
       const plan = await this.planOrThrow(tx, dto.tier);
       const status = dto.status ?? SubscriptionStatus.ACTIVE;
       const data = {
@@ -174,10 +190,11 @@ export class SubscriptionService {
     const limit = subscription?.agreedCertificatesPerMonth ?? plan.maxCertificatesPerMonth;
 
     const { start, end, timeZone } = monthWindow(new Date(), laboratory.timezone);
-    const used = await db.certificate.count({ where: { laboratoryId, issuedAt: { gte: start, lt: end } } });
+    const used = await db.certificate.count({ where: { laboratoryId, fromPack: false, issuedAt: { gte: start, lt: end } } });
 
     let state: AllowanceState = "OK";
     if (subscription?.status === SubscriptionStatus.CANCELLED) state = "STOPPED";
+    else if (subscription?.status === SubscriptionStatus.INCOMPLETE) state = "NOT_STARTED";
     else if (limit === null) state = "NO_LIMIT";
     else if (used >= limit) state = "USED_UP";
     else if (used >= limit * WARN_FROM) state = "NEARLY_USED";
@@ -188,13 +205,27 @@ export class SubscriptionService {
       limit,
       used,
       remaining: limit === null ? null : Math.max(0, limit - used),
+      packRemaining: subscription?.packCertificatesLeft ?? 0,
       periodStart: start,
       renewsAt: end,
       timeZone,
     };
   }
 
+  private planAllows({ state }: CertificateAllowance): boolean {
+    return state !== "STOPPED" && state !== "USED_UP" && state !== "NOT_STARTED";
+  }
+
   private refuseIfNotAllowed(allowance: CertificateAllowance): void {
+    if (allowance.packRemaining > 0) return;
+    if (allowance.state === "NOT_STARTED") {
+      throw new ForbiddenException({
+        statusCode: 403,
+        error: "Forbidden",
+        code: "SUBSCRIPTION_NOT_STARTED",
+        message: "Choose a plan first, then you can issue certificates. The draft is kept.",
+      });
+    }
     if (allowance.state === "STOPPED") {
       throw new ForbiddenException({
         statusCode: 403,

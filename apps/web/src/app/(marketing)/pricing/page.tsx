@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { fetchPlans } from "../../../lib/plans-api";
+import { fetchPlans, fetchSignupOffer } from "../../../lib/plans-api";
 import { salesSiteIsOn } from "../../../lib/sales-site";
 import { PlanPicker } from "./PlanPicker";
 
@@ -9,7 +9,7 @@ export const metadata: Metadata = { title: "Pricing" };
 
 export default async function PricingPage() {
   if (!salesSiteIsOn()) notFound();
-  const plans = await fetchPlans();
+  const [plans, signup] = await Promise.all([fetchPlans(), fetchSignupOffer()]);
 
   return (
     <>
@@ -17,7 +17,7 @@ export default async function PricingPage() {
         <div className="wrap">
           <h1>Pay for the certificates you issue</h1>
           {plans ? (
-            <PlanPicker plans={plans} />
+            <PlanPicker plans={plans} signup={signup} />
           ) : (
             <div className="notice" role="status">
               <p>

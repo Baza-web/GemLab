@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { CircleAlert, FileCheck2, TriangleAlert } from "lucide-react";
 import type { CertificateAllowance } from "../../lib/types";
 import "./allowance.css";
@@ -12,13 +13,45 @@ function renewalDate(allowance: CertificateAllowance): string {
 
 /** Whether the server would refuse to issue another certificate now. */
 export function issuingIsPaused(allowance: CertificateAllowance | null): boolean {
-  return allowance?.state === "USED_UP" || allowance?.state === "STOPPED";
+  return (
+    !!allowance &&
+    allowance.packRemaining === 0 &&
+    (allowance.state === "USED_UP" || allowance.state === "STOPPED" || allowance.state === "NOT_STARTED")
+  );
 }
 
 /** This month's certificate allowance: how much of the plan is used, when it
  * renews and, near or at the limit, what that means for the person issuing. */
 export function AllowanceNote({ allowance }: { allowance: CertificateAllowance }) {
-  const { state, used, limit, remaining, plan } = allowance;
+  const { state, used, limit, remaining, packRemaining, plan } = allowance;
+
+  if (packRemaining > 0 && (state === "USED_UP" || state === "STOPPED" || state === "NOT_STARTED")) {
+    return (
+      <section className="gl-allowance" role="status">
+        <FileCheck2 aria-hidden="true" />
+        <div className="gl-allowance-body">
+          <p className="gl-allowance-title">
+            {packRemaining} {packRemaining === 1 ? "certificate" : "certificates"} left in your starter pack
+          </p>
+          <p className="gl-allowance-text">Drafts and reprints don’t count. After that, a monthly plan is needed.</p>
+        </div>
+      </section>
+    );
+  }
+
+  if (state === "NOT_STARTED") {
+    return (
+      <section className="gl-allowance is-warning" role="status">
+        <TriangleAlert aria-hidden="true" />
+        <div className="gl-allowance-body">
+          <p className="gl-allowance-title">Choose a plan to issue certificates</p>
+          <p className="gl-allowance-text">
+            You can register stones and prepare drafts now. <Link href="/dashboard/billing">Plan and payment</Link>
+          </p>
+        </div>
+      </section>
+    );
+  }
 
   if (state === "STOPPED") {
     return (

@@ -432,11 +432,13 @@ export interface AcceptPartnerSubmissionInput {
 
 export interface CertificateAllowance {
   plan: { tier: string; name: string };
-  state: "NO_LIMIT" | "OK" | "NEARLY_USED" | "USED_UP" | "STOPPED";
+  state: "NO_LIMIT" | "OK" | "NEARLY_USED" | "USED_UP" | "STOPPED" | "NOT_STARTED";
   /** null = no limit. */
   limit: number | null;
   used: number;
   remaining: number | null;
+  /** Left in a starter pack; used only when the plan allows no more. */
+  packRemaining: number;
   periodStart: string;
   renewsAt: string;
   timeZone: string;

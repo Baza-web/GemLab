@@ -37,13 +37,9 @@ allowances and limits are still drafts. `null` = no limit, or no published price
 - The staff and branch limits are stored but not enforced yet: there is no
   screen for a laboratory to add staff or branches.
 
-## Decided, not built yet
+## Trial, starter pack and card payment
 
-Decided by the owner on 24 Dec 2026. None of it exists, so no page may offer it.
-
-- 14 days free for a new laboratory, then the plan's monthly price.
-- A starter pack: 5 certificates for $1.
-- Card payment through Stripe or Payoneer (the owner has not chosen between them).
+Built and off by default: see `docs/billing.md`.
 
 ## At the limit
 
@@ -53,7 +49,11 @@ Decided by the owner on 24 Dec 2026. None of it exists, so no page may offer it.
 | `NEARLY_USED` | from 80% | warning in GemlabOS |
 | `USED_UP` | allowance reached | issuing refused: `403`, code `CERTIFICATE_LIMIT_REACHED` |
 | `STOPPED` | subscription `CANCELLED` | issuing refused: `403`, code `SUBSCRIPTION_STOPPED` |
+| `NOT_STARTED` | signed up online, no plan chosen | issuing refused: `403`, code `SUBSCRIPTION_NOT_STARTED` |
 | `NO_LIMIT` | no limit set | none |
+
+A starter pack certificate is used instead of any of these refusals while one is
+left.
 
 A refused draft stays a draft and uses up no certificate number. `PAST_DUE`
 does not stop a laboratory working.

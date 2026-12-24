@@ -1,0 +1,114 @@
+.gl-billing-title {
+  margin: 0;
+  font-size: 1.15rem;
+}
+
+.gl-billing-text {
+  max-width: 38rem;
+  margin: 0.4rem 0 0;
+  color: var(--gl-fg-muted);
+  font-size: 0.9rem;
+  line-height: 1.5;
+}
+
+.gl-billing-now,
+.gl-billing-confirm {
+  margin-bottom: 1.25rem;
+}
+
+.gl-billing-now button {
+  margin-top: 1rem;
+}
+
+.gl-billing-code {
+  margin: 1rem 0 0;
+  font-size: 0.9rem;
+  overflow-wrap: anywhere;
+}
+
+.gl-billing-test {
+  margin: 0 0 1.25rem;
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--gl-info);
+  border-radius: var(--gl-radius);
+  background: var(--gl-info-soft);
+  font-size: 0.9rem;
+}
+
+.gl-plans {
+  display: grid;
+  gap: 1rem;
+  margin: 0 0 1.25rem;
+  padding: 0;
+  list-style: none;
+}
+
+.gl-plan {
+  display: flex;
+  flex-direction: column;
+}
+
+.gl-plan h2 {
+  margin: 0;
+  font-size: 1rem;
+}
+
+.gl-plan-price {
+  margin: 0.35rem 0 0;
+  color: var(--gl-fg-muted);
+}
+
+.gl-plan-price b {
+  color: var(--gl-fg);
+  font-size: 1.7rem;
+}
+
+.gl-plan button,
+.gl-plan-own {
+  margin: auto 0 0;
+}
+
+.gl-plan > :nth-last-child(2) {
+  margin-bottom: 1.1rem;
+}
+
+.gl-plan-own {
+  min-height: 2.75rem;
+  color: var(--gl-accent);
+  font-weight: 600;
+  line-height: 2.75rem;
+  text-align: center;
+}
+
+.gl-plan.is-marked,
+.gl-pack.is-marked {
+  border-color: var(--gl-accent);
+}
+
+.gl-billing-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  margin-top: 1rem;
+}
+
+.gl-pack {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.gl-billing-now button,
+.gl-billing-actions button,
+.gl-plan button,
+.gl-pack button {
+  min-height: 2.75rem;
+}
+
+@media (min-width: 1000px) {
+  .gl-plans {
+    grid-template-columns: repeat(3, 1fr);
+  }
+}

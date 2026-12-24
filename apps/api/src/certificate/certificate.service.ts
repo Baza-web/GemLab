@@ -434,7 +434,7 @@ export class CertificateService {
         const issued = await this.prisma.$transaction(async (tx) => {
           // Locks the laboratory's allowance for this month first, so two
           // people issuing at once cannot both take the last certificate.
-          await this.subscriptions.reserveIssue(tx, laboratoryId);
+          const { fromPack } = await this.subscriptions.reserveIssue(tx, laboratoryId);
 
           // Conditional on still being this laboratory's DRAFT: two issue
           // calls racing on the same certificate cannot both allocate a
@@ -446,6 +446,7 @@ export class CertificateService {
               status: CertificateStatus.ISSUED,
               certificateNumber,
               issuedAt: new Date(),
+              fromPack,
               issuedByUserId,
             },
           });

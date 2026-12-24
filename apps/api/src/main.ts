@@ -6,7 +6,10 @@ import { AppModule } from "./app.module";
 import { PARTNER_API_MOUNT_PATH, partnerJsonBodyParser } from "./partner/partner-body-limit";
 
 async function bootstrap() {
-  const app = await NestFactory.create<NestExpressApplication>(AppModule);
+  const app = await NestFactory.create<NestExpressApplication>(AppModule, {
+    // The Stripe webhook is signed over the exact bytes received.
+    rawBody: true,
+  });
 
   // Behind a reverse proxy (production — see DEPLOY.md) the socket peer is
   // the proxy container, not the visitor. TRUST_PROXY names the hops whose

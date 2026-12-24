@@ -345,18 +345,26 @@ export async function seed(options: SeedOptions = {}) {
 
   // Seed built-in roles for GRL and grant Phase 1 permissions.
   const roleByKey = new Map<string, string>();
-  for (const roleKey of BUILT_IN_ROLE_KEYS) {
+  // Laboratories that signed up online (docs/billing.md) get the same roles
+  // and, with each update, the same new permissions.
+  const signedUp = await prisma.laboratory.findMany({
+    where: { id: { not: grl.id }, roles: { some: { key: "LABORATORY_OWNER", isBuiltIn: true } } },
+    select: { id: true },
+  });
+  for (const { laboratoryId, roleKey } of [grl, ...signedUp].flatMap(({ id }) =>
+    BUILT_IN_ROLE_KEYS.map((roleKey) => ({ laboratoryId: id, roleKey })),
+  )) {
     const role = await prisma.role.upsert({
-      where: { laboratoryId_key: { laboratoryId: grl.id, key: roleKey } },
+      where: { laboratoryId_key: { laboratoryId, key: roleKey } },
       update: {},
       create: {
-        laboratoryId: grl.id,
+        laboratoryId,
         key: roleKey,
         name: roleKey.replace(/_/g, " "),
         isBuiltIn: true,
       },
     });
-    roleByKey.set(roleKey, role.id);
+    if (laboratoryId === grl.id) roleByKey.set(roleKey, role.id);
 
     const grants = ROLE_PERMISSION_GRANTS[roleKey] ?? [];
     for (const permissionKey of grants) {

@@ -27,6 +27,27 @@ export async function fetchPlans(): Promise<PublicPlan[] | null> {
   }
 }
 
+export interface SignupOffer {
+  /** Where online sign-up is, on the staff app. */
+  url: string;
+  trialDays: number;
+  starterPack: { certificates: number; amountCents: number; currency: string };
+}
+
+/** null unless online sign-up is really open (docs/billing.md), so the page
+ * never offers a trial that does not exist. */
+export async function fetchSignupOffer(): Promise<SignupOffer | null> {
+  const app = process.env.GEMLABOS_BASE_URL?.replace(/\/+$/, "");
+  if (!app) return null;
+  try {
+    const res = await fetch(`${SERVER_API_BASE_URL}/public/signup`, { cache: "no-store" });
+    const offer = res.ok ? ((await res.json()) as { open: boolean } & Omit<SignupOffer, "url">) : null;
+    return offer?.open ? { url: `${app}/signup`, trialDays: offer.trialDays, starterPack: offer.starterPack } : null;
+  } catch {
+    return null;
+  }
+}
+
 export interface DemoRequestInput {
   laboratoryName: string;
   contactName: string;

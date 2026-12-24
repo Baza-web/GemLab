@@ -173,6 +173,11 @@ services:
       RESEND_API_KEY: ${RESEND_API_KEY:-}
       CLIENT_EMAIL_FROM: ${CLIENT_EMAIL_FROM:-}
       CLIENT_EMAIL_DELAY_MINUTES: ${CLIENT_EMAIL_DELAY_MINUTES:-10}
+      # Online sign-up and card payment (optional, off - docs/billing.md).
+      BILLING_ENABLED: ${BILLING_ENABLED:-false}
+      BILLING_LIVE_PAYMENTS: ${BILLING_LIVE_PAYMENTS:-false}
+      STRIPE_SECRET_KEY: ${STRIPE_SECRET_KEY:-}
+      STRIPE_WEBHOOK_SECRET: ${STRIPE_WEBHOOK_SECRET:-}
       # Google Drive certificate backup (optional - docs/drive-backup.md).
       GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
       GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
@@ -248,6 +253,8 @@ services:
       # The GemLog OS sales pages stay hidden until this is "true"
       # (docs/sales-site.md).
       SALES_SITE_ENABLED: ${SALES_SITE_ENABLED:-false}
+      # Where the pricing page sends people to sign up, once that is open.
+      GEMLABOS_BASE_URL: https://${GEMLABOS_HOST:?Set GEMLABOS_HOST in .env}
     networks:
       edge:
         aliases:
