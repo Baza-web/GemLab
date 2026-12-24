@@ -1,6 +1,6 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from "@nestjs/common";
 import { LaboratoryStatus, PlanTier, Prisma, SubscriptionStatus } from "@prisma/client";
-import { ApprovalService } from "../approval/approval.service";
+import { ApprovalMail } from "../approval/approval.mail";
 import { AuthService } from "../auth/auth.service";
 import { HourlyLimit } from "../common/hourly-limit";
 import { withFreePrefix } from "../laboratory/number-prefix";
@@ -34,7 +34,7 @@ export class SignupService {
     private readonly prisma: PrismaService,
     private readonly auth: AuthService,
     private readonly config: BillingConfig,
-    private readonly approvals: ApprovalService,
+    private readonly approvals: ApprovalMail,
   ) {}
 
   async signUp(dto: SignupDto, ip: string) {

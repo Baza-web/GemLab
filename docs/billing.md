@@ -25,8 +25,11 @@ issue only after the platform owner approves it on `/admin` of the staff app,
 because its certificates verify on our site under the name it typed. `/admin`
 uses the Super Admin sign-in and lists every laboratory. The owner is told of a
 new one by e-mail when `SIGNUP_NOTICE_EMAIL` is set, and the laboratory when it
-is approved. "On hold" is the `SUSPENDED` of `docs/platform-access.md`; it is
-refused while a card is being charged, since nobody there could cancel any more.
+is first approved. "On hold" and "Don't approve" are the `SUSPENDED` of
+`docs/platform-access.md`. It is refused while a card is being charged, since
+nobody there could cancel any more, and closes payment pages that are open. The
+older `PATCH /platform/laboratories/:id/suspend` and the ERP's list do neither:
+end a card plan in Stripe before using them.
 
 ## Settings
 

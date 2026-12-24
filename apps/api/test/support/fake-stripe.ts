@@ -35,7 +35,7 @@ export class FakeStripe {
     if (session.mode !== "subscription") return;
     const now = Math.floor(Date.now() / 1000);
     const days = Number(session.form.get("subscription_data[trial_period_days]") ?? 0);
-    const id = `sub_${this.next++}`;
+    const id = `sub_${process.pid}_${Date.now()}_${this.next++}`;
     this.subscriptions.set(id, {
       id,
       customer: session.customer,

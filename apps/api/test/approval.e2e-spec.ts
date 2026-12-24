@@ -8,15 +8,17 @@ import request from "supertest";
 import { AppModule } from "../src/app.module";
 import { PrismaService } from "../src/prisma/prisma.service";
 import { FakeResend } from "./support/fake-resend";
+import { FakeStripe } from "./support/fake-stripe";
 
 /** The platform owner's page: who is waiting, approving and putting on hold.
- * Real Postgres, a stand-in for the e-mail service, no call to Stripe. */
+ * Real Postgres, stand-ins for the e-mail service and Stripe. */
 describe("Approving laboratories (e2e)", () => {
   const KEY = "fake-key-for-tests";
   const runId = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
   const PASSWORD = `Pw-${runId}-${runId}`;
   const environment = { ...process.env };
   const fake = new FakeResend(KEY);
+  const stripe = new FakeStripe("sk_test_fake");
   let app: INestApplication;
   let prisma: PrismaService;
   let platform: { Authorization: string };
@@ -54,7 +56,7 @@ describe("Approving laboratories (e2e)", () => {
       SIGNUP_NOTICE_EMAIL: `boss-${runId}@example.com`,
       BILLING_ENABLED: "true",
       STRIPE_SECRET_KEY: "sk_test_fake",
-      STRIPE_API_BASE: "http://127.0.0.1:9",
+      STRIPE_API_BASE: await stripe.start(),
     });
     const moduleRef = await Test.createTestingModule({ imports: [AppModule] }).compile();
     app = moduleRef.createNestApplication();
@@ -74,6 +76,7 @@ describe("Approving laboratories (e2e)", () => {
     await prisma.platformUser.deleteMany({ where: { email: { contains: runId } } });
     await app.close();
     await fake.stop();
+    await stripe.stop();
     process.env = environment;
   });
 
@@ -86,6 +89,7 @@ describe("Approving laboratories (e2e)", () => {
 
     expect(await row(lab.id)).toMatchObject({
       state: "WAITING",
+      neverApproved: true,
       name: lab.name,
       owner: { fullName: "Test Owner", email: lab.email },
       plan: null,
@@ -106,13 +110,59 @@ describe("Approving laboratories (e2e)", () => {
   it("puts one on hold and opens it again, without a second welcome", async () => {
     const lab = await signUp();
     const me = () => http().get("/api/v1/laboratory/me").set({ Authorization: `Bearer ${lab.token}` });
+    await decide(lab.id, "approve").expect(200);
     await decide(lab.id, "hold").expect(200);
     expect(await row(lab.id)).toMatchObject({ state: "ON_HOLD" });
     await me().expect(401);
     expect((await decide(lab.id, "approve").expect(200)).body).toEqual({ emailed: false });
     await me().expect(200);
     const actions = await prisma.auditLog.findMany({ where: { laboratoryId: lab.id }, orderBy: { createdAt: "asc" } });
-    expect(actions.map(({ action }) => action)).toEqual(["laboratory.signup", "laboratory.hold", "laboratory.approve"]);
+    expect(actions.map(({ action }) => action)).toEqual([
+      "laboratory.signup",
+      "laboratory.approve",
+      "laboratory.hold",
+      "laboratory.approve",
+    ]);
+  });
+
+  it("treats one that was turned down as never approved, however late it is approved", async () => {
+    const lab = await signUp();
+    await decide(lab.id, "hold").expect(200);
+    expect(await row(lab.id)).toMatchObject({ state: "ON_HOLD", neverApproved: true });
+    expect((await decide(lab.id, "approve").expect(200)).body).toEqual({ emailed: true });
+    expect(await row(lab.id)).toMatchObject({ state: "OPEN", neverApproved: false });
+    await decide(lab.id, "hold").expect(200);
+    expect(await row(lab.id)).toMatchObject({ state: "ON_HOLD", neverApproved: false });
+    expect((await decide(lab.id, "approve").expect(200)).body).toEqual({ emailed: false });
+  });
+
+  it("leaves no payment page open behind a hold", async () => {
+    const lab = await signUp();
+    await decide(lab.id, "approve").expect(200);
+    const start = () =>
+      http().post("/api/v1/laboratory/billing/plan").set({ Authorization: `Bearer ${lab.token}` }).send({ tier: "STARTER" });
+    await start().expect(201);
+    const page = stripe.latestSession();
+    await decide(lab.id, "hold").expect(200);
+    expect(page.status).toBe("expired");
+
+    // Paid at the very moment of the hold: then there is no hold.
+    await decide(lab.id, "approve").expect(200);
+    await start().expect(201);
+    const { id } = stripe.latestSession();
+    stripe.beforeExpiring = () => stripe.pay(id);
+    await decide(lab.id, "hold").expect(409);
+    expect(await row(lab.id)).toMatchObject({ state: "OPEN", cardIsCharged: true });
+  });
+
+  it("takes characters out of a name that change how it reads", async () => {
+    const res = await http()
+      .post("/api/v1/public/signup")
+      .set("X-Forwarded-For", "10.3.9.9")
+      .send({ laboratoryName: `Good \u202Edlrow ${runId}\nX`, country: "LK", fullName: "A\u202EB", email: `bidi-${runId}@example.com`, password: PASSWORD })
+      .expect(201);
+    const lab = await prisma.laboratory.findUniqueOrThrow({ where: { slug: res.body.laboratoryCode } });
+    expect(lab.name).toBe(`Good dlrow ${runId} X`);
   });
 
   it("does not lock out a laboratory whose card is being charged", async () => {

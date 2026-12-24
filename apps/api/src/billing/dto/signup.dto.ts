@@ -1,7 +1,9 @@
 import { Transform } from "class-transformer";
 import { IsEmail, IsOptional, IsString, MaxLength, MinLength } from "class-validator";
+import { oneLine } from "../../client-email/client-email.message";
 
-const trimmed = () => Transform(({ value }) => (typeof value === "string" ? value.trim() : value));
+/** One line, without characters that change how the text around them reads. */
+const trimmed = () => Transform(({ value }) => (typeof value === "string" ? oneLine(value, 1000) : value));
 
 export class SignupDto {
   @trimmed()

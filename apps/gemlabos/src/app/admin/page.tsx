@@ -103,9 +103,9 @@ export default function AdminPage() {
       const { emailed } = await (decision === "approve" ? approveLaboratory : holdLaboratory)(laboratory.id);
       setDone(
         decision === "hold"
-          ? `${laboratory.name} is on hold.`
+          ? `${laboratory.name} is ${laboratory.neverApproved ? "not approved" : "on hold"}.`
           : `${laboratory.name} can start now.${
-              laboratory.state === "WAITING" ? (emailed ? " We told them by email." : " They were not told by email, so please let them know.") : ""
+              laboratory.neverApproved ? (emailed ? " We told them by email." : " They were not told by email, so please let them know.") : ""
             }`,
       );
       setAsk(null);
@@ -163,13 +163,20 @@ export default function AdminPage() {
             </div>
           )}
         </dl>
-        {laboratory.state === "ON_HOLD" && <p className="gl-badge gl-badge-neutral">On hold: its staff can’t sign in</p>}
+        {laboratory.state === "ON_HOLD" && (
+          <p className="gl-badge gl-badge-neutral">
+            {laboratory.neverApproved ? "Not approved" : "On hold"}: its staff can’t sign in
+          </p>
+        )}
+        {laboratory.state === "ON_HOLD" && laboratory.cardIsCharged && (
+          <p className="gl-error">Its card is still being charged. End its plan in Stripe.</p>
+        )}
 
         {asking ? (
           <div className="gl-admin-ask" role="group" aria-label={`Decision for ${laboratory.name}`}>
             <p>
               {asking === "approve"
-                ? laboratory.state === "WAITING"
+                ? laboratory.neverApproved
                   ? "Its certificates will show as valid on your site under this name. Are you sure they are who they say?"
                   : "Its staff can sign in and work again."
                 : "Its staff can’t sign in any more. Issued certificates can still be checked, and nothing is deleted."}
@@ -181,7 +188,15 @@ export default function AdminPage() {
               disabled={busy}
               onClick={() => decide({ laboratory, decision: asking })}
             >
-              {busy ? "One moment…" : asking === "approve" ? "Yes, approve" : "Yes, put on hold"}
+              {busy
+                ? "One moment…"
+                : asking === "approve"
+                  ? laboratory.neverApproved
+                    ? "Yes, approve"
+                    : "Yes, open again"
+                  : laboratory.neverApproved
+                    ? "Yes, don’t approve"
+                    : "Yes, put on hold"}
             </button>
             <button type="button" className="gl-button-secondary" disabled={busy} onClick={() => setAsk(null)}>
               Go back
@@ -193,10 +208,10 @@ export default function AdminPage() {
               <button
                 type="button"
                 className="gl-button"
-                aria-label={`${laboratory.state === "WAITING" ? "Approve" : "Open"} ${laboratory.name}`}
+                aria-label={`${laboratory.neverApproved ? "Approve" : "Open again"}: ${laboratory.name}`}
                 onClick={() => setAsk({ laboratory, decision: "approve" })}
               >
-                {laboratory.state === "WAITING" ? "Approve" : "Open again"}
+                {laboratory.neverApproved ? "Approve" : "Open again"}
               </button>
             )}
             {laboratory.state !== "ON_HOLD" &&

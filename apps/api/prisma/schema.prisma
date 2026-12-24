@@ -140,6 +140,9 @@ model Laboratory {
   /// Created on the public sign-up page. Such a laboratory can neither pay
   /// nor issue until the platform admin activates it (docs/billing.md).
   signedUpOnline Boolean     @default(false)
+  /// When the platform owner first approved it. Empty for one that never was,
+  /// also after "Don't approve".
+  approvedAt DateTime?
 
   // Branding (certificate engine reads this for default template assets).
   logoUrl      String?

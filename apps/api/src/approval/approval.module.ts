@@ -1,12 +1,12 @@
 import { Module } from "@nestjs/common";
-import { ClientEmailConfig } from "../client-email/client-email.config";
-import { ClientEmailSender } from "../client-email/client-email.sender";
+import { BillingModule } from "../billing/billing.module";
 import { ApprovalController } from "./approval.controller";
+import { ApprovalMailModule } from "./approval-mail.module";
 import { ApprovalService } from "./approval.service";
 
 @Module({
+  imports: [ApprovalMailModule, BillingModule],
   controllers: [ApprovalController],
-  providers: [ApprovalService, ClientEmailConfig, ClientEmailSender],
-  exports: [ApprovalService],
+  providers: [ApprovalService],
 })
 export class ApprovalModule {}

@@ -12,6 +12,8 @@ export interface AdminLaboratory {
   country: string;
   state: "WAITING" | "OPEN" | "ON_HOLD";
   signedUpOnline: boolean;
+  /** Signed up and never approved, also after "Don't approve". */
+  neverApproved: boolean;
   createdAt: string;
   owner: { fullName: string; email: string } | null;
   plan: string | null;

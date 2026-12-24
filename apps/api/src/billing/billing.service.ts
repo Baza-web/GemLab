@@ -212,6 +212,25 @@ export class BillingService {
     return { url };
   }
 
+  /** Runs `work` only if no card is charged for this laboratory, and makes
+   * sure no page is left open on which that could still start. */
+  whileNotPaying<T>(laboratoryId: string, work: () => Promise<T>): Promise<T> {
+    return this.oneAtATime(laboratoryId, async () => {
+      const read = () => this.prisma.subscription.findUnique({ where: { laboratoryId } });
+      let own = await read();
+      if (this.config.enabled && own?.stripeCustomerId) {
+        await this.closeOpenSessions(own.stripeCustomerId, "subscription");
+        await this.closeOpenSessions(own.stripeCustomerId, "payment");
+        await this.syncNow(laboratoryId);
+        own = await read();
+      }
+      if (own?.stripeSubscriptionId && !own.arrangedByHand && own.status !== SubscriptionStatus.CANCELLED) {
+        throw new ConflictException("This laboratory pays by card. End its plan in Stripe first, then put it on hold.");
+      }
+      return work();
+    });
+  }
+
   sync(laboratoryId: string): Promise<void> {
     return this.oneAtATime(laboratoryId, () => this.syncNow(laboratoryId));
   }
@@ -269,7 +288,9 @@ export class BillingService {
         cancelledAt: status === SubscriptionStatus.CANCELLED ? (fromUnix(current.canceled_at) ?? new Date()) : null,
       },
     });
-    if (count && (own.planId !== plan.id || own.status !== status)) {
+    // Set by hand meanwhile: then this card plan must not go on beside it.
+    if (count === 0) return this.endCardPlan(own.stripeCustomerId, laboratoryId);
+    if (own.planId !== plan.id || own.status !== status) {
       await this.audit(laboratoryId, own.id, "subscription.card", { tier: plan.tier, status });
     }
   }

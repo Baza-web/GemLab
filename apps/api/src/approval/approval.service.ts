@@ -1,10 +1,9 @@
-import { ConflictException, Injectable, Logger, NotFoundException } from "@nestjs/common";
+import { Injectable, NotFoundException } from "@nestjs/common";
 import { LaboratoryStatus, SubscriptionStatus } from "@prisma/client";
-import { isEmail } from "class-validator";
-import { ClientEmailConfig } from "../client-email/client-email.config";
-import { escapeHtml, Message, oneLine } from "../client-email/client-email.message";
-import { ClientEmailSender } from "../client-email/client-email.sender";
+import { BillingService } from "../billing/billing.service";
+import { oneLine } from "../client-email/client-email.message";
 import { PrismaService } from "../prisma/prisma.service";
+import { ApprovalMail } from "./approval.mail";
 
 export type Decision = "APPROVE" | "HOLD";
 
@@ -12,17 +11,11 @@ export type Decision = "APPROVE" | "HOLD";
  * that signed up online may start (docs/billing.md). */
 @Injectable()
 export class ApprovalService {
-  private readonly logger = new Logger(ApprovalService.name);
-
   constructor(
     private readonly prisma: PrismaService,
-    private readonly emailConfig: ClientEmailConfig,
-    private readonly sender: ClientEmailSender,
+    private readonly billing: BillingService,
+    private readonly mail: ApprovalMail,
   ) {}
-
-  private get appBase(): string {
-    return (process.env.GEMLABOS_BASE_URL?.trim() ?? "").replace(/\/+$/, "");
-  }
 
   async list() {
     const laboratories = await this.prisma.laboratory.findMany({
@@ -33,6 +26,7 @@ export class ApprovalService {
         country: true,
         status: true,
         signedUpOnline: true,
+        approvedAt: true,
         createdAt: true,
         subscription: { select: { status: true, stripeSubscriptionId: true, plan: { select: { name: true } } } },
         users: {
@@ -45,8 +39,11 @@ export class ApprovalService {
       },
       orderBy: { createdAt: "desc" },
     });
-    return laboratories.map(({ users, subscription, _count, status, signedUpOnline, ...rest }) => ({
+    return laboratories.map(({ users, subscription, _count, status, signedUpOnline, approvedAt, name, country, ...rest }) => ({
       ...rest,
+      // Typed by strangers: without characters that change how text reads.
+      name: oneLine(name),
+      country: oneLine(country),
       state:
         status === LaboratoryStatus.SUSPENDED
           ? ("ON_HOLD" as const)
@@ -54,7 +51,9 @@ export class ApprovalService {
             ? ("WAITING" as const)
             : ("OPEN" as const),
       signedUpOnline,
-      owner: users[0] ?? null,
+      /** Signed up and never approved: approving it needs the identity check. */
+      neverApproved: signedUpOnline && !approvedAt && status !== LaboratoryStatus.ACTIVE,
+      owner: users[0] ? { fullName: oneLine(users[0].fullName), email: users[0].email } : null,
       plan: subscription?.status === SubscriptionStatus.INCOMPLETE ? null : (subscription?.plan.name ?? null),
       cardIsCharged: this.cardIsCharged(subscription),
       certificatesIssued: _count.certificates,
@@ -68,7 +67,7 @@ export class ApprovalService {
         slug: true,
         status: true,
         signedUpOnline: true,
-        subscription: { select: { status: true, stripeSubscriptionId: true } },
+        approvedAt: true,
         users: {
           where: { isActive: true, userRoles: { some: { role: { key: "LABORATORY_OWNER" } } } },
           select: { email: true },
@@ -78,14 +77,20 @@ export class ApprovalService {
       },
     });
     if (!laboratory) throw new NotFoundException("Laboratory not found");
-    if (decision === "HOLD" && this.cardIsCharged(laboratory.subscription)) {
-      // Its people could no longer sign in to cancel, while the card is
-      // charged every month.
-      throw new ConflictException("This laboratory pays by card. End its plan in Stripe first, then put it on hold.");
-    }
     const status = decision === "APPROVE" ? LaboratoryStatus.ACTIVE : LaboratoryStatus.SUSPENDED;
+    const firstApproval = decision === "APPROVE" && laboratory.signedUpOnline && !laboratory.approvedAt;
     // Conditional, so two quick presses send one e-mail.
-    const { count } = await this.prisma.laboratory.updateMany({ where: { id, status: { not: status } }, data: { status } });
+    const save = () =>
+      this.prisma.laboratory.updateMany({
+        where: { id, status: { not: status } },
+        data: { status, ...(firstApproval ? { approvedAt: new Date() } : {}) },
+      });
+    const { count } =
+      decision === "APPROVE"
+        ? await save()
+        : // Its people can no longer sign in to cancel afterwards, so no card
+          // may be charged and no payment page may be open.
+          await this.billing.whileNotPaying(id, save);
     if (count === 0) return { emailed: false };
     await this.prisma.auditLog.create({
       data: {
@@ -98,59 +103,12 @@ export class ApprovalService {
       },
     });
 
-    const firstApproval = laboratory.signedUpOnline && laboratory.status === LaboratoryStatus.PENDING;
     const to = laboratory.users[0]?.email;
-    if (decision !== "APPROVE" || !firstApproval || !to) return { emailed: false };
-    const url = `${this.appBase}/login?lab=${encodeURIComponent(laboratory.slug)}`;
-    const lines = [
-      "Your laboratory has been checked and is ready.",
-      `Your sign-in name: ${laboratory.slug}`,
-      "Sign in and open Plan and payment to choose how to start.",
-    ];
-    return {
-      emailed: await this.send(to, `approved-${id}`, {
-        subject: "Your laboratory is ready in GemLab OS",
-        text: [...lines, url].join("\n\n"),
-        html: this.html(lines, url, "Sign in"),
-      }),
-    };
-  }
-
-  /** Tells the platform owner that someone is waiting. Never throws: signing
-   * up must not depend on it. */
-  async announce(laboratory: { id: string; name: string; country: string; owner: string; email: string }): Promise<void> {
-    const to = process.env.SIGNUP_NOTICE_EMAIL?.trim();
-    if (!to) return;
-    const lines = [
-      "A new laboratory has signed up and is waiting for you.",
-      `Laboratory: ${oneLine(laboratory.name)}`,
-      `Country: ${oneLine(laboratory.country)}`,
-      `Owner: ${oneLine(laboratory.owner)}, ${laboratory.email}`,
-      "Check that they are who they say before you approve.",
-    ];
-    const url = `${this.appBase}/admin`;
-    await this.send(to, `signup-${laboratory.id}`, {
-      subject: "New laboratory waiting for approval",
-      text: [...lines, url].join("\n\n"),
-      html: this.html(lines, url, "Open the list"),
-    }).catch(() => this.logger.warn("The notice of a new laboratory could not be sent"));
+    if (!firstApproval || !to) return { emailed: false };
+    return { emailed: await this.mail.approved({ id, slug: laboratory.slug, to }) };
   }
 
   private cardIsCharged(subscription: { status: SubscriptionStatus; stripeSubscriptionId: string | null } | null): boolean {
     return !!subscription?.stripeSubscriptionId && subscription.status !== SubscriptionStatus.CANCELLED;
-  }
-
-  private html(lines: string[], url: string, button: string): string {
-    return `<div style="font-family:Arial,sans-serif;font-size:16px;line-height:1.5;color:#1f1530;max-width:520px">
-${lines.map((line) => `<p>${escapeHtml(line)}</p>`).join("\n")}
-<p><a href="${escapeHtml(url)}" style="display:inline-block;padding:12px 20px;border-radius:8px;background:#f2896b;color:#1f1530;font-weight:bold;text-decoration:none">${button}</a></p>
-</div>`;
-  }
-
-  private async send(to: string, idempotencyKey: string, message: Message): Promise<boolean> {
-    const { apiKey, fromAddress } = this.emailConfig;
-    if (!apiKey || !isEmail(fromAddress) || !isEmail(to) || !this.appBase) return false;
-    const result = await this.sender.send({ laboratoryName: "GemLab OS", to, replyTo: fromAddress, idempotencyKey, message });
-    return result.ok;
   }
 }
