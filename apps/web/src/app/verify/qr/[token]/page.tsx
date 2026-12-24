@@ -19,9 +19,5 @@ export default async function VerifyByQrTokenPage({ params }: { params: { token:
         )
       : [];
 
-  return (
-    <main style={{ maxWidth: 720, margin: "0 auto", padding: "2.5rem 1.5rem" }}>
-      <VerificationView result={result} photos={photos} />
-    </main>
-  );
+  return <VerificationView result={result} photos={photos} />;
 }
