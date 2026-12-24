@@ -1,4 +1,4 @@
-# The GemLog OS sales pages
+# The GemLab OS sales pages
 
 Home, pricing and "Book a demo", in `apps/web/src/app/(marketing)`. They are
 **drafts and off by default**. While they are off, `/` goes to the certificate
@@ -34,7 +34,7 @@ the pages say so:
       stored: the platform admin reads them at `GET /platform/demo-requests`
       and marks them with `PATCH /platform/demo-requests/:id/handled`.
 - [ ] There is a privacy notice, a contact address and a web address for
-      GemLog OS.
+      GemLab OS.
 - [ ] The staff and branch limits shown on the pricing page are enforced, and
       so are the features listed per plan (PVC cards, Google Drive copies,
       links to shops' systems). Today every plan can use all of them.

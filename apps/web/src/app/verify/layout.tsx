@@ -3,7 +3,7 @@ import { siteFonts } from "../../lib/fonts";
 import "./verify.css";
 
 export const metadata: Metadata = {
-  title: "Check a certificate | GemLog OS",
+  title: "Check a certificate | GemLab OS",
   description: "Check a gem or jewellery certificate against the issuing laboratory’s live record.",
 };
 

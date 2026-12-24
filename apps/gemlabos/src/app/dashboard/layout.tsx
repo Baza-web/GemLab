@@ -134,8 +134,8 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
             <div className="gl-sidebar-brand-fallback">{laboratory ? initials(laboratory.name) : "GL"}</div>
           )}
           <div className="gl-sidebar-brand-text">
-            <div className="gl-sidebar-brand-name">{laboratory?.name ?? "GemLog OS"}</div>
-            <div className="gl-sidebar-brand-sub">GemLog OS</div>
+            <div className="gl-sidebar-brand-name">{laboratory?.name ?? "GemLab OS"}</div>
+            <div className="gl-sidebar-brand-sub">GemLab OS</div>
           </div>
         </div>
 
@@ -175,7 +175,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
             </button>
             <div>
               <div className="gl-topbar-title">{activeItem.label}</div>
-              <div className="gl-topbar-sub">{laboratory?.name ?? "GemLog OS"}</div>
+              <div className="gl-topbar-sub">{laboratory?.name ?? "GemLab OS"}</div>
             </div>
           </div>
           <div className="gl-badge gl-badge-neutral">{laboratory?.country ?? ""}</div>

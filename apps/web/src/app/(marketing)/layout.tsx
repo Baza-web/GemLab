@@ -7,7 +7,7 @@ import "./site.css";
 export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
-  title: { default: "GemLog OS: certificate software for gem laboratories", template: "%s | GemLog OS" },
+  title: { default: "GemLab OS: certificate software for gem laboratories", template: "%s | GemLab OS" },
   description: "Intake, testing, certificates and live verification for gem and jewellery laboratories.",
   // Remove when the site is launched (docs/sales-site.md).
   robots: { index: false, follow: false },
@@ -22,7 +22,7 @@ export default function MarketingLayout({ children }: { children: React.ReactNod
       <header className="site-header">
         <div className="wrap">
           <Link href="/" className="brand">
-            GemLog OS
+            GemLab OS
           </Link>
           <nav aria-label="Main">
             <Link href="/pricing">Pricing</Link>
@@ -36,7 +36,7 @@ export default function MarketingLayout({ children }: { children: React.ReactNod
       <main id="content">{children}</main>
       <footer className="site-footer">
         <div className="wrap">
-          <p className="brand">GemLog OS</p>
+          <p className="brand">GemLab OS</p>
           <p>Certificate software for gem and jewellery laboratories, by Baza Group.</p>
           <nav aria-label="Footer">
             <Link href="/pricing">Pricing</Link>

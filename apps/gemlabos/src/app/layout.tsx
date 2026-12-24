@@ -5,8 +5,8 @@ import "./globals.css";
 const inter = Inter({ subsets: ["latin"], variable: "--gl-font-sans" });
 
 export const metadata: Metadata = {
-  title: "GemLog OS",
-  description: "GemLog OS: the working system for gem laboratory staff.",
+  title: "GemLab OS",
+  description: "GemLab OS: the working system for gem laboratory staff.",
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
