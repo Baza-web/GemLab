@@ -23,11 +23,13 @@ export default function ResetPasswordPage() {
         setComplete(!!token.current);
         return;
       }
-      const [secret, address = ""] = window.location.hash.slice(1).split("~");
+      const [, secret, address] = /^#([^~]*)~?(.*)$/.exec(window.location.hash) ?? ["", "", ""];
       token.current = secret;
       setComplete(/^[\w-]{43}$/.test(secret));
       try {
-        setEmail(decodeURIComponent(address));
+        // Anyone can write a link, so nothing but an address is ever shown.
+        const name = decodeURIComponent(address);
+        setEmail(name.length <= 200 && /^[^\s@]{1,64}@[^\s@]+\.[^\s@]+$/.test(name) ? name : "");
       } catch {
         setEmail("");
       }
