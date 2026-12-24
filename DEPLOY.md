@@ -87,7 +87,7 @@ command — for example `ERP_DIR=/srv/bazaweb ./scripts/shared-server.sh check`.
 
 ```bash
 cd ~
-git clone https://github.com/Baza-web/gemlab.git gemlab
+git clone -b feature/certificate-preview https://github.com/Baza-web/gemlab.git gemlab
 cd ~/gemlab
 ```
 
@@ -699,7 +699,7 @@ builds are slow). Ubuntu 22.04 or 24.04 with Docker installed
 pointing at this server.
 
 ```bash
-cd ~ && git clone https://github.com/Baza-web/gemlab.git gemlab && cd ~/gemlab
+cd ~ && git clone -b feature/certificate-preview https://github.com/Baza-web/gemlab.git gemlab && cd ~/gemlab
 cp .env.production.example .env
 ./scripts/generate-secrets.sh --write .env
 sed -i 's/^COMPOSE_PROFILES=.*/COMPOSE_PROFILES=proxy/' .env
