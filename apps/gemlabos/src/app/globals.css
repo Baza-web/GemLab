@@ -982,7 +982,8 @@ tbody tr:last-child td {
 }
 
 .gl-login-card .gl-field input,
-.gl-login-card .gl-button {
+.gl-login-card .gl-button,
+.gl-login-card .gl-button-secondary {
   min-height: 2.75rem;
 }
 

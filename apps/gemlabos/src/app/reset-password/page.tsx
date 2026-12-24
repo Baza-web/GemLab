@@ -12,10 +12,19 @@ export default function ResetPasswordPage() {
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
-    if (!window.location.hash) return;
-    token.current = window.location.hash.slice(1);
-    // Out of the address bar and the browser's history.
-    window.history.replaceState(null, "", window.location.pathname);
+    // Also when the link is opened in a tab that already shows this page: then
+    // only the part after "#" changes and nothing is loaded again.
+    function read() {
+      if (!window.location.hash) return;
+      token.current = window.location.hash.slice(1);
+      // Out of the address bar and the browser's history.
+      window.history.replaceState(null, "", window.location.pathname);
+      setLaboratory(null);
+      setError(null);
+    }
+    read();
+    window.addEventListener("hashchange", read);
+    return () => window.removeEventListener("hashchange", read);
   }, []);
 
   async function submit(event: React.FormEvent<HTMLFormElement>) {
