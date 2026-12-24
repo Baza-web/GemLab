@@ -227,7 +227,6 @@ export class BillingService {
   private async syncNow(laboratoryId: string): Promise<void> {
     const own = await this.prisma.subscription.findUnique({ where: { laboratoryId } });
     if (!own?.stripeCustomerId) return;
-    if (own.arrangedByHand) return this.endCardPlan(own.stripeCustomerId, laboratoryId);
 
     if (own.starterPackSessionId && !own.starterPackPaidAt) {
       const session = await this.stripe.get<StripeSession>(`/checkout/sessions/${own.starterPackSessionId}`);
@@ -240,6 +239,8 @@ export class BillingService {
         if (count) await this.audit(laboratoryId, own.id, "subscription.starter-pack", { session: session.id });
       }
     }
+
+    if (own.arrangedByHand) return this.endCardPlan(own.stripeCustomerId, laboratoryId);
 
     const all = await this.stripeSubscriptions(own.stripeCustomerId);
     const running = all.filter((sub) => RUNNING.has(sub.status) || STALLED.has(sub.status));
@@ -254,8 +255,9 @@ export class BillingService {
       return;
     }
     const status = STATUS[current.status] ?? SubscriptionStatus.CANCELLED;
-    await this.prisma.subscription.update({
-      where: { laboratoryId },
+    // Conditional: the admin may have set a plan by hand while Stripe answered.
+    const { count } = await this.prisma.subscription.updateMany({
+      where: { laboratoryId, arrangedByHand: false },
       data: {
         planId: plan.id,
         status,
@@ -267,7 +269,7 @@ export class BillingService {
         cancelledAt: status === SubscriptionStatus.CANCELLED ? (fromUnix(current.canceled_at) ?? new Date()) : null,
       },
     });
-    if (own.planId !== plan.id || own.status !== status) {
+    if (count && (own.planId !== plan.id || own.status !== status)) {
       await this.audit(laboratoryId, own.id, "subscription.card", { tier: plan.tier, status });
     }
   }
@@ -300,7 +302,11 @@ export class BillingService {
       throw new ConflictException("This laboratory's plan is arranged with us directly. Please contact us to change it.");
     }
     if (own.laboratory.signedUpOnline && own.laboratory.status !== LaboratoryStatus.ACTIVE) {
-      throw new ConflictException("We are still checking your laboratory. You can choose a plan once that is done.");
+      throw new ConflictException(
+        own.laboratory.status === LaboratoryStatus.SUSPENDED
+          ? "This laboratory is on hold. Please contact us."
+          : "We are still checking your laboratory. You can choose a plan once that is done.",
+      );
     }
     return own;
   }
@@ -338,8 +344,13 @@ export class BillingService {
       try {
         await this.stripe.post(`/checkout/sessions/${session.id}/expire`);
       } catch (error) {
-        // 400: finished in the meantime. The caller looks at that next.
         if (!(error instanceof StripeError && error.stripeStatus === 400)) throw error;
+        // Finished in the meantime, which the caller looks at next, or in the
+        // middle of being paid: then nothing new may be opened beside it.
+        const now = await this.stripe.get<StripeSession>(`/checkout/sessions/${session.id}`);
+        if (now.status === "open") {
+          throw new ConflictException("A payment is still open in another window. Finish it there, or wait half an hour.");
+        }
       }
     }
   }

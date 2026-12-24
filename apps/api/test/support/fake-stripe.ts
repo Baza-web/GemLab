@@ -14,6 +14,10 @@ export class FakeStripe {
   private next = 1;
   refuseCard = false;
   down = false;
+  /** Keeps the list of subscriptions waiting until this settles. */
+  holdSubscriptions: Promise<void> | null = null;
+  /** Stripe refuses to close a page although it is still open. */
+  refuseExpiring = false;
   /** Runs just before the next list of open pages is answered: a customer
    * finishing in another tab at the worst moment. */
   beforeListing: (() => void) | null = null;
@@ -52,8 +56,8 @@ export class FakeStripe {
     this.server = createServer((req, res) => {
       let raw = "";
       req.on("data", (chunk) => (raw += chunk));
-      req.on("end", () => {
-        const [status, body] = this.answer(req, raw);
+      req.on("end", async () => {
+        const [status, body] = await this.answer(req, raw);
         res.writeHead(status, { "Content-Type": "application/json" });
         res.end(JSON.stringify(body));
       });
@@ -77,7 +81,7 @@ export class FakeStripe {
     };
   }
 
-  private answer(req: IncomingMessage, raw: string): [number, unknown] {
+  private async answer(req: IncomingMessage, raw: string): Promise<[number, unknown]> {
     const url = new URL(req.url!, "http://stripe");
     const path = url.pathname;
     const form = req.method === "GET" ? url.searchParams : new URLSearchParams(raw);
@@ -96,6 +100,7 @@ export class FakeStripe {
         return [200, { id }];
       }
       case "GET /subscriptions":
+        if (this.holdSubscriptions) await this.holdSubscriptions;
         return [200, own(this.subscriptions.values())];
       case "GET /checkout/sessions":
         this.beforeListing?.();
@@ -127,7 +132,7 @@ export class FakeStripe {
       if (path.endsWith("/expire")) {
         this.beforeExpiring?.();
         this.beforeExpiring = null;
-        if (session.status !== "open") return [400, { error: { type: "invalid_request_error" } }];
+        if (session.status !== "open" || this.refuseExpiring) return [400, { error: { type: "invalid_request_error" } }];
         session.status = "expired";
       }
       return [200, { id: session.id, status: session.status, payment_status: session.payment_status }];

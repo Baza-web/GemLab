@@ -104,7 +104,9 @@ describe("Billing (e2e)", () => {
     (app.getHttpAdapter().getInstance() as { set(key: string, value: unknown): void }).set("trust proxy", true);
     app.setGlobalPrefix("api/v1");
     app.useGlobalPipes(new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true }));
-    await app.init();
+    // Listening all the time: otherwise supertest opens and closes the server
+    // for each request, and one that ends cuts off others still running.
+    await app.listen(0);
     prisma = app.get(PrismaService);
     for (const key of ["certificate:read", "certificate:create", "certificate:issue"]) {
       const [module, action] = key.split(":");
@@ -118,6 +120,8 @@ describe("Billing (e2e)", () => {
   afterEach(() => {
     stripe.refuseCard = false;
     stripe.down = false;
+    stripe.refuseExpiring = false;
+    stripe.holdSubscriptions = null;
     process.env.STRIPE_SECRET_KEY = KEY;
     process.env.BILLING_ENABLED = "true";
     delete process.env.BILLING_LIVE_PAYMENTS;
@@ -249,6 +253,15 @@ describe("Billing (e2e)", () => {
       expect(await billing(lab)).toMatchObject({ status: "TRIALING", plan: { tier: "STARTER" } });
     });
 
+    it("opens nothing new while an older page can't be closed", async () => {
+      const lab = await newLab();
+      await post(lab, "plan", { tier: "STARTER" }).expect(201);
+      const { id } = stripe.latestSession();
+      stripe.refuseExpiring = true;
+      await post(lab, "plan", { tier: "BUSINESS" }).expect(409);
+      expect(stripe.latestSession().id).toBe(id);
+    });
+
     it("lets a laboratory start again after Stripe gave up on the card", async () => {
       const lab = await newLab();
       await subscribe(lab);
@@ -377,6 +390,30 @@ describe("Billing (e2e)", () => {
       const staff = { ...lab, token: res.body.accessToken };
       await http().get("/api/v1/laboratory/billing").set(as(staff)).expect(403);
       await post(staff, "plan", { tier: "STARTER" }).expect(403);
+    });
+
+    it("keeps a plan set by hand while Stripe was answering, and still gives a pack that was paid", async () => {
+      const lab = await newLab();
+      await subscribe(lab, "STARTER");
+      stripe.latestSubscription().status = "canceled";
+      await refresh(lab);
+      await post(lab, "starter-pack").expect(201);
+      stripe.pay(stripe.latestSession().id);
+
+      let release = () => {};
+      stripe.holdSubscriptions = new Promise((resolve) => (release = resolve));
+      const before = stripe.calls.length;
+      const answer = refresh(lab);
+      while (!stripe.calls.slice(before).some((call) => call.path === "/subscriptions")) await new Promise((r) => setTimeout(r, 10));
+      const { id: planId } = await prisma.plan.findUniqueOrThrow({ where: { tier: "ENTERPRISE" } });
+      await prisma.subscription.update({
+        where: { laboratoryId: lab.id },
+        data: { planId, status: "ACTIVE", arrangedByHand: true, starterPackPaidAt: null, packCertificatesLeft: 0 },
+      });
+      release();
+      await answer;
+      expect(await billing(lab)).toMatchObject({ status: "ACTIVE", plan: { tier: "ENTERPRISE" } });
+      expect((await refresh(lab)).starterPack.left).toBe(5);
     });
 
     it("leaves a plan set by the platform admin alone, and a card plan is not overwritten by hand", async () => {

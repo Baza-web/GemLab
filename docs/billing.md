@@ -17,7 +17,8 @@ Stripe decides what has been paid. A return from the payment page and every
 notice lead to the same step (`BillingService.sync`), which reads the current
 state from Stripe. A plan the platform admin sets by hand always wins: card
 payment is then closed to that laboratory, and a card plan it still finishes on
-an open page is ended.
+an open page is ended. There is no way back to card payment for it without
+clearing `arrangedByHand` in the database.
 
 A laboratory that signs up can look around and prepare drafts. It can pay and
 issue only after the platform admin activates it
