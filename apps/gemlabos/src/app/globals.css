@@ -923,18 +923,18 @@ tbody tr:last-child td {
 }
 
 .gl-login-logo {
-  width: 44px;
-  height: 44px;
-  border-radius: 10px;
-  background: linear-gradient(135deg, var(--gl-accent-strong), #8a6a2e);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  color: #1a1304;
-  font-weight: 800;
-  margin-bottom: 1.5rem;
+  margin-bottom: 1.75rem;
+  color: #fff;
   position: relative;
   z-index: 1;
+}
+.gl-login-logo-phone {
+  display: none;
+}
+@media (max-width: 860px) {
+  .gl-login-logo-phone {
+    display: block;
+  }
 }
 
 .gl-login-aside h2 {
