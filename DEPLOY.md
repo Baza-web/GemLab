@@ -549,6 +549,42 @@ If a message is not sent, the reason is on the certificate's row in **Issued
 Certificates** (button **E-mail**). "Sent" means Resend accepted it; whether it
 reached the inbox is shown in Resend's own **Emails** list.
 
+## Laboratories' own certificate designs
+
+Each laboratory sends its own certificate under **Settings → Your own
+certificate design** and later approves the finished design there. You prepare
+the designs. Nothing has to be switched on: updating GEM LABS
+(see *Updating*) creates the tables by itself.
+
+1. Open `https://<GEMLABOS_HOST>/platform/login` and sign in with the platform
+   owner's e-mail address and password from Step 10. A laboratory's account
+   does not work there.
+2. **To do** lists what laboratories sent. Open one, upload the clean artwork
+   (without a stone's details, at least 300 dots per inch, best as a PDF), and
+   check the paper size.
+3. Place each detail on the page. The laboratory's sample can be laid over it
+   with the slider, to line things up. Look at **Very long text** too.
+4. Press **Send to the laboratory**. It can use the design once it has approved
+   it.
+
+**Optional: the AI helper.** It reads the laboratory's sample and suggests
+where the details go; you correct them. It needs an API key from
+console.anthropic.com and is billed there by use. The sample picture is sent to
+Anthropic when you press the button, never before, and Anthropic keeps
+requests to this model for 30 days.
+
+1. Fill this line in `~/gemlab/.env` on the server. Never send the key by chat
+   or e-mail:
+
+   ```
+   ANTHROPIC_API_KEY=
+   ```
+
+2. Apply it: `cd ~/gemlab && docker compose up -d api`
+
+To use another Claude model, set `CERTIFICATE_STYLE_AI_MODEL` as well. To
+switch the helper off, empty `ANTHROPIC_API_KEY` and repeat step 2.
+
 ## Connecting to the list of clients in the ERP
 
 The platform owner decides in the ERP which clients may use which system
@@ -590,6 +626,7 @@ Paper size depends on what you are printing:
 | Document | Paper size |
 | --- | --- |
 | Certificate / report | **A4** |
+| A laboratory's own design | the size shown above the preview, for example **210 × 148 mm** |
 | Advanced Report | **99 × 210 mm** |
 | Terms & Limitation page | **A4, landscape** |
 | PVC card | **85.6 × 53.98 mm** — or **91.6 × 59.98 mm** when *Include 3 mm bleed* is ticked |

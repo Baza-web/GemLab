@@ -244,3 +244,20 @@ No new permissions; existing ones are combined (`docs/client-emails.md`):
 
 `certificate:handle` alone is not enough to send, because sending shows and
 uses a client's address.
+
+## A laboratory's own certificate style
+
+No new permissions (`docs/certificate-engine.md`, "A laboratory's own
+certificate style"):
+
+| Action | Who |
+|---|---|
+| Send a design, add files, see progress, check, approve, ask for a change, stop | `laboratory:update` (Owner, Admin) |
+| See which designs can be ticked when issuing | `certificate:read` |
+| Check that a form's text fits | `certificate:create` |
+| Issue in a design | `certificate:issue` |
+| List of all requests, builder, AI helper, send, take back, stop | platform owner only (`JwtPlatformAuthGuard`, `/platform/certificate-styles`) |
+
+The platform owner's token is refused on a laboratory's routes and the
+reverse. Another laboratory's design answers 404, the same as one that does
+not exist. There is no platform route that approves a design.
