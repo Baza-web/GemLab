@@ -1,5 +1,6 @@
 import { Injectable, Logger, OnModuleDestroy } from "@nestjs/common";
 import type { Browser, BrowserContext } from "playwright-core";
+import { CertificateStylePrintService } from "../certificate-style/certificate-style-print.service";
 import { DriveBackupConfig } from "./drive-backup.config";
 import { inspectPdf, isPdf, PdfInfo } from "./pdf-inspect";
 import { RENDER_TOKEN_HEADER } from "./render-token.guard";
@@ -71,6 +72,7 @@ export class CertificatePdfRenderer implements OnModuleDestroy {
   constructor(
     private readonly config: DriveBackupConfig,
     private readonly renderTokens: RenderTokenService,
+    private readonly certificateStyles: CertificateStylePrintService,
   ) {}
 
   /** Null when PDFs can be produced; otherwise why not. */
@@ -85,9 +87,19 @@ export class CertificatePdfRenderer implements OnModuleDestroy {
     await browser?.close().catch(() => undefined);
   }
 
+  /** Everything that may be printed for one certificate: its laboratory's
+   * own designs it was issued in, then the layouts GemlabOS has for its type. */
+  async layoutsFor(certificate: { id: string; laboratoryId: string; type: string }): Promise<PrintLayout[]> {
+    const [own, standard] = await Promise.all([
+      this.certificateStyles.printLayouts(certificate.laboratoryId, certificate.id),
+      this.standardLayoutsFor(certificate.type),
+    ]);
+    return [...own, ...standard];
+  }
+
   /** The printed layouts that exist for a certificate type, straight from
    * GemlabOS's adapter. */
-  async layoutsFor(certificateType: string): Promise<PrintLayout[]> {
+  private async standardLayoutsFor(certificateType: string): Promise<PrintLayout[]> {
     const now = Date.now();
     if (!this.layoutsCache || now - this.layoutsCache.at > LAYOUTS_CACHE_MS) {
       this.layoutsCache = { at: now, layouts: await this.fetchLayouts() };

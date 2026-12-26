@@ -264,7 +264,7 @@ export class CertificateBackupProcessor {
       warnings.push(`PDF copy unavailable: ${rendererUnavailable}`);
     } else {
       try {
-        const layouts = await this.renderer.layoutsFor(certificate.type);
+        const layouts = await this.renderer.layoutsFor({ id: certificate.id, laboratoryId, type: certificate.type });
         if (layouts.length === 0) {
           warnings.push("PDF copy unavailable: no printed layout is defined for this certificate type");
         }

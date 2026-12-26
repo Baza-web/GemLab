@@ -165,6 +165,10 @@ model Laboratory {
   clientEmailSettings ClientEmailSettings?
   clientEmails       ClientEmail[]
   clientEmailCertificates ClientEmailCertificate[]
+  certificateStyles         CertificateStyle[]
+  certificateStyleVersions  CertificateStyleVersion[]
+  certificateStyleFiles     CertificateStyleFile[]
+  certificateStyleUses      CertificateStyleUse[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -221,6 +225,8 @@ model User {
   issuedPartnerCredentials PartnerCredential[]
   driveConnections         DriveConnection[]
   driveOAuthStates         DriveOAuthState[]
+  confirmedCertificateStyles      CertificateStyle[]         @relation("CertificateStyleOwnershipConfirmedBy")
+  decidedCertificateStyleVersions CertificateStyleVersion[]  @relation("CertificateStyleDecidedBy")
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -501,6 +507,7 @@ enum DocumentCategory {
   CUSTOMER_DOCUMENT
   FINANCIAL_DOCUMENT
   SIGNATURE
+  CERTIFICATE_STYLE
   OTHER
 }
 
@@ -542,6 +549,9 @@ model Document {
   // laboratory — never a cross-tenant fallback.
   attachedAsSignatureForLaboratoryId String?     @unique
   attachedAsSignatureForLaboratory   Laboratory? @relation("LaboratorySignature", fields: [attachedAsSignatureForLaboratoryId], references: [id], onDelete: SetNull)
+
+  // A lab's certificate sample, artwork or logo (CertificateStyleFile).
+  certificateStyleFile CertificateStyleFile?
 
   createdAt DateTime @default(now())
 
@@ -736,6 +746,7 @@ model Certificate {
   revocation      CertificateRevocation?
   backup          CertificateBackup?
   clientEmails ClientEmailCertificate[]
+  styleUses      CertificateStyleUse[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -1332,4 +1343,157 @@ model ClientEmailCertificate {
   @@index([certificateId])
   @@index([laboratoryId])
   @@map("client_email_certificates")
+}
+
+// ---------------------------------------------------------------------------
+// A laboratory's own certificate design (docs/certificate-engine.md, "A
+// laboratory's own certificate style"). The laboratory uploads what it prints
+// today; the platform owner places the fields on its artwork; the laboratory
+// approves. `design` is plain, strictly validated data (positions in mm),
+// never HTML/CSS/SVG.
+// ---------------------------------------------------------------------------
+
+enum CertificateStyleStatus {
+  REQUESTED // the laboratory asked for it (or for a change); not started
+  DRAFT // the platform owner is working on it
+  WAITING_FOR_LAB // sent to the laboratory to approve
+  APPROVED // in use for issuing and printing
+  RETIRED // replaced or stopped; only reprints still use it
+}
+
+enum CertificateStyleFileKind {
+  SAMPLE // a photo, scan or PDF of the certificate the laboratory prints today
+  ARTWORK // the blank certificate, without any stone's details
+  LOGO
+  IMAGE // any other picture placed on the design
+  PAGE // one page of an uploaded PDF, turned into a picture by the server
+}
+
+model CertificateStyle {
+  id           String     @id @default(cuid())
+  laboratoryId String
+  laboratory   Laboratory @relation(fields: [laboratoryId], references: [id], onDelete: Cascade)
+
+  name            String
+  /// One style serves one kind of certificate.
+  certificateType CertificateType
+  /// What the laboratory told us when it uploaded the samples.
+  notes           String?
+
+  /// "This is our own design and we may use it": the exact words ticked, by
+  /// whom and when, so nobody has another laboratory's certificate copied.
+  ownershipStatement         String
+  ownershipConfirmedAt       DateTime
+  ownershipConfirmedByUserId String?
+  ownershipConfirmedByUser   User?    @relation("CertificateStyleOwnershipConfirmedBy", fields: [ownershipConfirmedByUserId], references: [id], onDelete: SetNull)
+
+  versions CertificateStyleVersion[]
+  files    CertificateStyleFile[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([laboratoryId, name])
+  @@index([ownershipConfirmedByUserId])
+  @@map("certificate_styles")
+}
+
+model CertificateStyleVersion {
+  id           String           @id @default(cuid())
+  laboratoryId String
+  laboratory   Laboratory       @relation(fields: [laboratoryId], references: [id], onDelete: Cascade)
+  styleId      String
+  style        CertificateStyle @relation(fields: [styleId], references: [id], onDelete: Cascade)
+
+  version Int
+  status  CertificateStyleStatus @default(REQUESTED)
+
+  /// Page size, artwork and placed elements (certificate-style/design.ts).
+  /// Only changes while REQUESTED or DRAFT; null until first saved.
+  design   Json?
+  /// Counts the saves, so two open builder windows cannot overwrite each other.
+  revision Int   @default(0)
+
+  /// The laboratory's words when it asked for this change.
+  changeNote String?
+
+  sentAt          DateTime?
+  decidedAt       DateTime?
+  decidedByUserId String?
+  decidedByUser   User?     @relation("CertificateStyleDecidedBy", fields: [decidedByUserId], references: [id], onDelete: SetNull)
+
+  uses CertificateStyleUse[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([styleId, version])
+  @@index([laboratoryId, status])
+  @@index([status, updatedAt])
+  @@index([decidedByUserId])
+  @@map("certificate_style_versions")
+}
+
+model CertificateStyleFile {
+  id           String           @id @default(cuid())
+  laboratoryId String
+  laboratory   Laboratory       @relation(fields: [laboratoryId], references: [id], onDelete: Cascade)
+  styleId      String
+  style        CertificateStyle @relation(fields: [styleId], references: [id], onDelete: Cascade)
+
+  /// The stored bytes. NoAction: a certificate's artwork cannot be deleted
+  /// from under it.
+  documentId String   @unique
+  document   Document @relation(fields: [documentId], references: [id], onDelete: NoAction)
+
+  kind               CertificateStyleFileKind
+  /// Uploaded by the platform owner, not by the laboratory.
+  uploadedByPlatform Boolean                  @default(false)
+
+  /// Set for a PAGE: which PDF it came from and its page number (from 1).
+  sourceFileId String?
+  sourceFile   CertificateStyleFile?  @relation("CertificateStyleFilePages", fields: [sourceFileId], references: [id], onDelete: Cascade)
+  pages        CertificateStyleFile[] @relation("CertificateStyleFilePages")
+  pageNumber   Int?
+
+  /// Null for a PDF, which is never drawn itself.
+  widthPx  Int?
+  heightPx Int?
+  /// The paper size the PDF states for this page.
+  widthMm  Float?
+  heightMm Float?
+
+  createdAt DateTime @default(now())
+
+  @@index([laboratoryId])
+  @@index([styleId])
+  @@index([sourceFileId])
+  @@map("certificate_style_files")
+}
+
+/// The exact style version(s) a certificate was issued with. Written inside
+/// the issue transaction and never changed, so a reprint years later is the
+/// same certificate even after the style, laboratory name, photos or
+/// signature have changed.
+model CertificateStyleUse {
+  id            String      @id @default(cuid())
+  laboratoryId  String
+  laboratory    Laboratory  @relation(fields: [laboratoryId], references: [id], onDelete: Cascade)
+  certificateId String
+  certificate   Certificate @relation(fields: [certificateId], references: [id], onDelete: Cascade)
+
+  styleVersionId String
+  /// NoAction: a version a certificate was issued with cannot be deleted.
+  styleVersion   CertificateStyleVersion @relation(fields: [styleVersionId], references: [id], onDelete: NoAction)
+
+  /// Every value the design may show, as it was at the moment of issue
+  /// (certificate-style/style-values.ts).
+  snapshot Json
+
+  createdAt DateTime @default(now())
+
+  @@unique([certificateId, styleVersionId])
+  @@index([laboratoryId])
+  @@index([styleVersionId])
+  @@map("certificate_style_uses")
 }

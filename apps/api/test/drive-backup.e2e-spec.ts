@@ -1298,10 +1298,10 @@ describe("Google Drive backup (e2e)", () => {
 
       it("the render page is not reachable without a render token", async () => {
         const anyId = (await issueCertificate(labA)).id;
-        const noToken = await fetch(`${gemlabosUrl}/render/certificates/${anyId}?layout=SAPPHIRE`);
+        const noToken = await fetch(`${gemlabosUrl}/render/certificates/${anyId}?layout=CERTIFICATE`);
         expect(noToken.status).toBe(404);
         // A staff session is not a way in either.
-        const staff = await fetch(`${gemlabosUrl}/render/certificates/${anyId}?layout=SAPPHIRE`, {
+        const staff = await fetch(`${gemlabosUrl}/render/certificates/${anyId}?layout=CERTIFICATE`, {
           headers: { Authorization: `Bearer ${labA.ownerToken}`, "x-render-token": labA.ownerToken },
         });
         expect(staff.status).toBe(404);
@@ -1322,18 +1322,18 @@ describe("Google Drive backup (e2e)", () => {
         } finally {
           Date.now = realNow;
         }
-        const expiredRes = await fetch(`${gemlabosUrl}/render/certificates/${first.id}?layout=SAPPHIRE`, {
+        const expiredRes = await fetch(`${gemlabosUrl}/render/certificates/${first.id}?layout=CERTIFICATE`, {
           headers: { "x-render-token": expired },
         });
         expect(expiredRes.status).toBe(404);
 
         const tokenForFirst = renderTokens.mint(first.id, labA.laboratoryId);
-        const crossRes = await fetch(`${gemlabosUrl}/render/certificates/${second.id}?layout=SAPPHIRE`, {
+        const crossRes = await fetch(`${gemlabosUrl}/render/certificates/${second.id}?layout=CERTIFICATE`, {
           headers: { "x-render-token": tokenForFirst },
         });
         expect(crossRes.status).toBe(404);
 
-        const good = await fetch(`${gemlabosUrl}/render/certificates/${first.id}?layout=SAPPHIRE`, {
+        const good = await fetch(`${gemlabosUrl}/render/certificates/${first.id}?layout=CERTIFICATE`, {
           headers: { "x-render-token": tokenForFirst },
         });
         expect(good.status).toBe(200);
@@ -1350,7 +1350,7 @@ describe("Google Drive backup (e2e)", () => {
         expect(unknownLayout.status).toBe(404);
       }, 120_000);
 
-      it("puts the laboratory's own signature on the three certificate layouts, inline, and never on the terms page", async () => {
+      it("puts the laboratory's own signature on its certificate, inline, and never another laboratory's name or sheets", async () => {
         const renderTokens = app.get(RenderTokenService);
         // Synthetic 1x1 PNG, never a real signature.
         const png = Buffer.from(
@@ -1373,14 +1373,19 @@ describe("Google Drive backup (e2e)", () => {
         expect(upload.status).toBe(201);
 
         const signed = await issueCertificate(labA);
-        for (const layout of ["SAPPHIRE", "ADVANCED", "PVC_CARD"]) {
-          expect(await renderHtml(labA, signed.id, layout)).toContain(inline);
+        expect(await renderHtml(labA, signed.id, "CERTIFICATE")).toContain(inline);
+        // The printed sheets of Gem Research Lab are its own: asked for by
+        // name, another laboratory's certificate still does not come out on them.
+        for (const layout of ["SAPPHIRE", "ADVANCED", "PVC_CARD", "TERMS"]) {
+          const html = await renderHtml(labA, signed.id, layout);
+          expect(html).not.toContain("data-render-layout");
+          expect(html).not.toMatch(/Gem Research|G\.R\.L/i);
+          expect(html).not.toContain(signed.certificateNumber);
         }
-        expect(await renderHtml(labA, signed.id, "TERMS")).not.toContain(inline);
 
         // Another laboratory without a signature gets none, not Lab A's.
         const other = await issueCertificate(labB);
-        expect(await renderHtml(labB, other.id, "SAPPHIRE")).not.toContain(inline);
+        expect(await renderHtml(labB, other.id, "CERTIFICATE")).not.toContain(inline);
       }, 180_000);
 
       it("uploads one PDF per printed layout, each a real PDF of the right paper size", async () => {
@@ -1399,59 +1404,25 @@ describe("Google Drive backup (e2e)", () => {
         const base = folderPath(labA, issued.certificateNumber);
         const number = issued.certificateNumber;
         const pdfPaths = fake.paths(labA.account.sub).filter((entry) => entry.startsWith(`${base}/`) && entry.endsWith(".pdf"));
-        expect(pdfPaths).toEqual([
-          `${base}/${number} - Advanced Report.pdf`,
-          `${base}/${number} - PVC Card.pdf`,
-          `${base}/${number} - Sapphire Report.pdf`,
-          // No Terms & Limitation: that sheet is GRL's own text, and this
-          // laboratory isn't GRL (GRL itself is the next test).
-        ]);
+        // Only the plain certificate: this laboratory has no design of its
+        // own yet, and the four other sheets are GRL's (the next test).
+        expect(pdfPaths).toEqual([`${base}/${number} - Certificate.pdf`]);
 
-        const pdf = (label: string) => {
-          const item = fake.find(labA.account.sub, `${base}/${number} - ${label}.pdf`);
-          const content = item?.content as Buffer;
-          expect(item?.mimeType).toBe("application/pdf");
-          expect(content.subarray(0, 5).toString("latin1")).toBe("%PDF-");
-          // Not a blank sheet: a rendered layout with fonts and images is tens of kilobytes.
-          expect(content.length).toBeGreaterThan(20_000);
-          return inspectPdf(content);
-        };
-        const isA4 = (size: { widthMm: number; heightMm: number }) => {
-          expect(size.widthMm).toBeCloseTo(210, 0);
-          expect(size.heightMm).toBeCloseTo(297, 0);
-        };
-
-        const advanced = pdf("Advanced Report");
-        expect(advanced.pages).toBe(1);
-        // GRL's Advanced Report is a tall 99 x 210 mm slip.
-        expect(advanced.pageSizesMm[0].widthMm).toBeCloseTo(99, 0);
-        expect(advanced.pageSizesMm[0].heightMm).toBeCloseTo(210, 0);
-
-        // The Sapphire Report is one A4 sheet by design. Whether its content
-        // fits on that sheet depends on the preview component's own CSS and
-        // fonts, which this suite does not own — a spill onto a second
-        // sheet is reported as a warning on the row (asserted below), not
-        // hidden.
-        const sapphire = pdf("Sapphire Report");
-        expect(sapphire.pages).toBeGreaterThanOrEqual(1);
-        isA4(sapphire.pageSizesMm[0]);
-        if (sapphire.pages === 1) {
-          expect(row.warning).toBeNull();
-        } else {
-          expect(row.warning).toMatch(/Sapphire Report PDF came out as \d+ pages instead of 1/);
-        }
-
-        // PVC card: front and back, each a CR80 card (85.6 x 53.98 mm).
-        const card = pdf("PVC Card");
-        expect(card.pages).toBe(2);
-        for (const size of card.pageSizesMm) {
-          expect(size.widthMm).toBeCloseTo(85.6, 0);
-          expect(size.heightMm).toBeCloseTo(54, 0);
-        }
+        const item = fake.find(labA.account.sub, pdfPaths[0]);
+        const content = item?.content as Buffer;
+        expect(item?.mimeType).toBe("application/pdf");
+        expect(content.subarray(0, 5).toString("latin1")).toBe("%PDF-");
+        // Not a blank sheet: a rendered layout with fonts and images is tens of kilobytes.
+        expect(content.length).toBeGreaterThan(20_000);
+        const info = inspectPdf(content);
+        expect(info.pages).toBe(1);
+        expect(info.pageSizesMm[0].widthMm).toBeCloseTo(210, 0);
+        expect(info.pageSizesMm[0].heightMm).toBeCloseTo(297, 0);
+        expect(row.warning).toBeNull();
 
         // The raw record lists the PDFs with checksums of what was uploaded.
         const record = readJson(labA, number);
-        expect(record.files.pdfs.map((entry: { layout: string }) => entry.layout)).toEqual(["SAPPHIRE", "ADVANCED", "PVC_CARD"]);
+        expect(record.files.pdfs.map((entry: { layout: string }) => entry.layout)).toEqual(["CERTIFICATE"]);
         for (const entry of record.files.pdfs as Array<{ path: string; sha256: string }>) {
           expect(entry.sha256).toBe(sha256(fake.find(labA.account.sub, `${base}/${entry.path}`)?.content as Buffer));
         }
@@ -1460,7 +1431,56 @@ describe("Google Drive backup (e2e)", () => {
         expect(status.body.pdfUnavailableReason).toBeNull();
       }, 240_000);
 
-      it("prints GRL's Terms & Limitation, A4 landscape, for GRL", async () => {
+      it("archives a certificate in its laboratory's own design, true to size, instead of the plain one", async () => {
+        const text = { font: "arimo", sizePt: 10, minSizePt: 6, bold: false, italic: false, color: "#17324d", align: "left", valign: "middle", lineHeight: 1.2, fit: "SHRINK", uppercase: false };
+        const number = { id: "n", type: "field", field: "certificate.number", x: 20, y: 20, w: 80, h: 6, ...text, prefix: "", suffix: "", emptyText: "", dateFormat: "D MMMM YYYY", decimals: null };
+        const style = await prisma.certificateStyle.create({
+          data: {
+            laboratoryId: labB.laboratoryId,
+            name: "Harbour / Report",
+            certificateType: "GEMSTONE_IDENTIFICATION",
+            ownershipStatement: "fixture",
+            ownershipConfirmedAt: new Date(),
+            versions: {
+              create: {
+                laboratoryId: labB.laboratoryId,
+                version: 1,
+                status: "APPROVED",
+                design: {
+                  widthMm: 200,
+                  heightMm: 120,
+                  pages: [
+                    { backgroundFileId: null, elements: [number, { id: "q", type: "qr", x: 170, y: 90, w: 20, h: 20 }] },
+                    { backgroundFileId: null, elements: [{ ...number, id: "n2" }] },
+                  ],
+                },
+              },
+            },
+          },
+        });
+        try {
+          const own = await issueCertificate(labB);
+          const renderer = app.get(CertificatePdfRenderer);
+          const certificate = await prisma.certificate.findUniqueOrThrow({ where: { id: own.id } });
+          const made = [];
+          for (const layout of await renderer.layoutsFor(certificate)) {
+            const rendered = await renderer.render(certificate, layout);
+            if (rendered) made.push({ label: layout.fileLabel, ...rendered });
+          }
+          expect(made.map((entry) => entry.label)).toEqual(["Harbour / Report"]);
+          expect(made[0].warning).toBeNull();
+          expect(made[0].info.pages).toBe(2);
+          for (const size of made[0].info.pageSizesMm) {
+            expect(Math.abs(size.widthMm - 200)).toBeLessThan(0.5);
+            expect(Math.abs(size.heightMm - 120)).toBeLessThan(0.5);
+          }
+        } finally {
+          await prisma.certificateStyleUse.deleteMany({ where: { laboratoryId: labB.laboratoryId } });
+          await prisma.certificateStyle.delete({ where: { id: style.id } });
+        }
+      }, 180_000);
+
+      it("prints GRL's own four sheets, each on its own paper, for GRL", async () => {
         const slug = "gem-research-lab-ceylon";
         const seeded = await prisma.laboratory.findUnique({ where: { slug } });
         const grl =
@@ -1479,13 +1499,25 @@ describe("Google Drive backup (e2e)", () => {
         });
         try {
           const renderer = app.get(CertificatePdfRenderer);
-          const layout = (await renderer.layoutsFor("GEMSTONE_IDENTIFICATION")).find((entry) => entry.key === "TERMS");
-          const rendered = await renderer.render({ id: certificate.id, laboratoryId: grl.id }, layout!);
-          expect(rendered?.warning).toBeNull();
-          expect(rendered?.pdf.length).toBeGreaterThan(20_000);
-          expect(rendered?.info.pages).toBe(1);
-          expect(rendered?.info.pageSizesMm[0].widthMm).toBeCloseTo(297, 0);
-          expect(rendered?.info.pageSizesMm[0].heightMm).toBeCloseTo(210, 0);
+          const printed: Record<string, Array<[number, number]>> = {};
+          for (const layout of await renderer.layoutsFor(certificate)) {
+            const rendered = await renderer.render({ id: certificate.id, laboratoryId: grl.id }, layout);
+            if (!rendered) continue;
+            // An overflowing Sapphire Report is reported, not hidden (see above).
+            if (layout.key !== "SAPPHIRE") expect(rendered.warning).toBeNull();
+            expect(rendered.pdf.length).toBeGreaterThan(20_000);
+            printed[layout.key] = rendered.info.pageSizesMm.map((size) => [Math.round(size.widthMm), Math.round(size.heightMm)]);
+          }
+          expect(printed.SAPPHIRE[0]).toEqual([210, 297]);
+          expect({ ...printed, SAPPHIRE: null }).toEqual({
+            SAPPHIRE: null,
+            ADVANCED: [[99, 210]],
+            PVC_CARD: [
+              [86, 54],
+              [86, 54],
+            ],
+            TERMS: [[297, 210]],
+          });
         } finally {
           await prisma.certificate.delete({ where: { id: certificate.id } });
           if (!seeded) await prisma.laboratory.delete({ where: { id: grl.id } });

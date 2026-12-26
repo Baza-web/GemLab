@@ -249,11 +249,13 @@ export function createCertificateDraft(input: {
 
 /** `certificateNumber` is optional: leave it out (or blank) and the
  * laboratory's own sequence allocates the number, as it always has. */
-export function issueCertificate(id: string, certificateNumber?: string): Promise<Certificate> {
+/** `styleIds`: which of the laboratory's own designs to issue it in; left
+ * out, every approved one. */
+export function issueCertificate(id: string, certificateNumber?: string, styleIds?: string[]): Promise<Certificate> {
   const trimmed = certificateNumber?.trim();
   return authFetch<Certificate>(`/certificates/${id}/issue`, {
     method: "POST",
-    body: JSON.stringify(trimmed ? { certificateNumber: trimmed } : {}),
+    body: JSON.stringify({ ...(trimmed ? { certificateNumber: trimmed } : {}), ...(styleIds ? { styleIds } : {}) }),
   });
 }
 

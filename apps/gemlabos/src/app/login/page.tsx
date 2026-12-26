@@ -74,7 +74,7 @@ export default function LoginPage() {
               id="laboratorySlug"
               value={laboratorySlug}
               onChange={(e) => setLaboratorySlug(e.target.value)}
-              placeholder="e.g. gem-research-lab-ceylon"
+              placeholder="e.g. my-laboratory"
               autoCapitalize="none"
               autoCorrect="off"
               spellCheck={false}

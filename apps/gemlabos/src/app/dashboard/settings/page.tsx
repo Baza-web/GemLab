@@ -9,6 +9,7 @@ import {
   uploadLaboratorySignature,
 } from "../../../lib/api";
 import type { LaboratorySignature } from "../../../lib/types";
+import { CertificateStylesCard } from "./CertificateStylesCard";
 import { ClientEmailSettingsCard } from "./ClientEmailSettingsCard";
 
 const MAX_SIGNATURE_BYTES = 500 * 1024;
@@ -88,8 +89,7 @@ export default function SettingsPage() {
           Gemmologist signature
         </h2>
         <p className="gl-page-subtitle" style={{ marginTop: "-0.5rem", marginBottom: "1.25rem" }}>
-          Shown on every <strong>ISSUED</strong> certificate — Sapphire Report, Advanced Report and the
-          PVC Card — in place of the printed signatory line. A DRAFT certificate never shows it. This
+          Shown on every <strong>ISSUED</strong> certificate whose design has a place for it. A DRAFT certificate never shows it. This
           image belongs only to your laboratory; it is never shared with or shown to any other
           laboratory on this platform.
         </p>
@@ -223,6 +223,8 @@ export default function SettingsPage() {
           </>
         )}
       </div>
+
+      <CertificateStylesCard />
 
       <ClientEmailSettingsCard />
     </div>

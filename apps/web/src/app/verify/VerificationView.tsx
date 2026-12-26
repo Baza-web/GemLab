@@ -28,7 +28,7 @@ const CERTIFICATE_TYPE_LABELS: Record<string, string> = {
 };
 
 const KEY_LABEL_OVERRIDES: Record<string, string> = {
-  grlRating: "GRL Rating (%)",
+  grlRating: "Rating (%)",
   dimensionsMm: "Dimension",
 };
 

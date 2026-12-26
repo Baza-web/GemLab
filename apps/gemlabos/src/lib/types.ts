@@ -61,7 +61,7 @@ export const CERTIFICATE_FIELDS_BY_TYPE: Record<CertificateType, CertificateFiel
     { key: "origin", label: "Origin", required: false, type: "text" },
     { key: "treatmentDisclosure", label: "Treatment disclosure", required: false, type: "text" },
     { key: "comments", label: "Comments", required: false, type: "text" },
-    { key: "grlRating", label: "GRL Rating (%)", required: false, type: "number" },
+    { key: "grlRating", label: "Rating (%)", required: false, type: "number" },
     { key: "ratingLabel", label: "Rating label (e.g. Exceptional)", required: false, type: "text" },
     { key: "appraisedValue", label: "Appraised value", required: false, type: "number" },
     { key: "appraisedValueCurrency", label: "Appraised value currency", required: false, type: "text" },
@@ -225,7 +225,66 @@ export interface CertificatePreviewResponse {
    * (null for a DRAFT, or if this laboratory hasn't uploaded one yet —
    * never another laboratory's image). */
   signatureUrl: string | null;
+  /** The certificate in the laboratory's own designs: for a draft the ones
+   * in use now, for an issued certificate the ones it was issued in. */
+  styles: StyledCertificate[];
 }
+
+/** One of the laboratory's own designs filled in for one certificate. */
+export interface StyledCertificate {
+  /** `STYLE_...`, as recorded in the print history. */
+  key: string;
+  versionId: string;
+  name: string;
+  version: number;
+  layout: LaidOutStyle;
+  /** Short-lived address of every picture the layout names. */
+  pictures: Record<string, string>;
+}
+
+/** Worked out by the API (certificate-style/style-layout.ts): every line of
+ * text with its final size and place, in mm. The app only draws it. */
+export interface LaidOutStyle {
+  widthMm: number;
+  heightMm: number;
+  pages: Array<{ background: string | null; items: LaidOutItem[] }>;
+  problems: Array<{
+    code: "TOO_LONG" | "UNPRINTABLE";
+    elementId: string;
+    page: number;
+    field: string | null;
+    label: string;
+    message: string;
+  }>;
+}
+
+interface LaidOutBox {
+  id: string;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+export type LaidOutItem = LaidOutBox &
+  (
+    | {
+        type: "text";
+        lines: string[];
+        font: string;
+        bold: boolean;
+        italic: boolean;
+        color: string;
+        align: "left" | "center" | "right";
+        sizePt: number;
+        lineHeightMm: number;
+        topMm: number;
+        shrunk: boolean;
+        tooLong: boolean;
+      }
+    | { type: "picture"; image: string | null; fit: "contain" | "cover"; round: boolean; what: "photo" | "image" | "signature" }
+    | { type: "qr" }
+  );
 
 export interface LaboratorySignature {
   id: string;

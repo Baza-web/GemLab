@@ -1,4 +1,4 @@
-import { IsArray, IsBoolean, IsString, ArrayMaxSize } from "class-validator";
+import { IsArray, IsBoolean, IsString, ArrayMaxSize, MaxLength } from "class-validator";
 
 /** Body of POST /certificates/:id/print-events — intentionally has no
  * laboratoryId/userId fields at all, so there's nothing in the request a
@@ -6,7 +6,8 @@ import { IsArray, IsBoolean, IsString, ArrayMaxSize } from "class-validator";
  * the session in the controller. */
 export class RecordPrintEventDto {
   @IsArray()
-  @ArrayMaxSize(4)
+  @ArrayMaxSize(24)
+  @MaxLength(40, { each: true })
   @IsString({ each: true })
   layouts!: string[];
 

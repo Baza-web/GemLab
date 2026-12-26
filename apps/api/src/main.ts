@@ -29,6 +29,10 @@ async function bootstrap() {
   app.enableCors({ origin: process.env.CORS_ORIGIN?.split(",") ?? true, credentials: true });
   // Partner API bodies are capped at 64 KB (docs/partner-api.md "Limits").
   app.use(PARTNER_API_MOUNT_PATH, partnerJsonBodyParser());
+  // Everything else: a full certificate design (four pages of placed text)
+  // is bigger than Express's default of 100 KB. After the partner parser, so
+  // that one keeps its own cap.
+  app.useBodyParser("json", { limit: "512kb" });
 
   const port = process.env.PORT ? Number(process.env.PORT) : 4000;
   await app.listen(port);

@@ -32,7 +32,7 @@ async function main(): Promise<number> {
     }
 
     const renderer = app.get(CertificatePdfRenderer);
-    const layouts = await renderer.layoutsFor(certificate.type);
+    const layouts = await renderer.layoutsFor(certificate);
     console.log(`Certificate ${certificate.certificateNumber}`);
     let made = 0;
     let problems = 0;

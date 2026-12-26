@@ -176,6 +176,9 @@ services:
       RESEND_API_KEY: ${RESEND_API_KEY:-}
       CLIENT_EMAIL_FROM: ${CLIENT_EMAIL_FROM:-}
       CLIENT_EMAIL_DELAY_MINUTES: ${CLIENT_EMAIL_DELAY_MINUTES:-10}
+      # AI helper for laboratories' own certificate designs (optional - DEPLOY.md).
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      CERTIFICATE_STYLE_AI_MODEL: ${CERTIFICATE_STYLE_AI_MODEL:-}
       # Google Drive certificate backup (optional - docs/drive-backup.md).
       GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
       GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}

@@ -1,6 +1,7 @@
 import { Controller, Get, Header, NotFoundException, Req, UseGuards } from "@nestjs/common";
 import { CertificateStatus } from "@prisma/client";
 import { CertificateService } from "../certificate/certificate.service";
+import { CertificateStylePrintService } from "../certificate-style/certificate-style-print.service";
 import { DocumentService } from "../document/document.service";
 import { LaboratorySignatureService } from "../laboratory/laboratory-signature.service";
 import { LaboratoryService } from "../laboratory/laboratory.service";
@@ -27,6 +28,7 @@ export class RenderController {
     private readonly laboratoryService: LaboratoryService,
     private readonly laboratorySignatureService: LaboratorySignatureService,
     private readonly documentService: DocumentService,
+    private readonly certificateStyles: CertificateStylePrintService,
   ) {}
 
   @Get("certificates/:id")
@@ -70,6 +72,12 @@ export class RenderController {
         })),
       ),
     };
-    return { ...preview, subject, laboratory, signatureUrl };
+    const styles = await Promise.all(
+      preview.styles.map(async (style) => ({
+        ...style,
+        pictures: await this.certificateStyles.pictureUrls(laboratoryId, Object.keys(style.pictures), true),
+      })),
+    );
+    return { ...preview, subject, laboratory, signatureUrl, styles };
   }
 }

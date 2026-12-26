@@ -11,6 +11,7 @@ import { SubscriptionService } from "../subscription/subscription.service";
 import { ClientEmailQueueService } from "../client-email/client-email-queue.service";
 import { BackupQueueService } from "../drive-backup/backup-queue.service";
 import { LaboratorySignatureService } from "../laboratory/laboratory-signature.service";
+import { CertificateStylePrintService, styleVersionIdFromKey } from "../certificate-style/certificate-style-print.service";
 import { CERTIFICATE_DATA_DTO_BY_TYPE } from "./certificate-data-dto-map";
 import { normalizeManualCertificateNumber } from "./certificate-number";
 import { CreateCertificateDto } from "./dto/create-certificate.dto";
@@ -53,6 +54,7 @@ export class CertificateService {
     private readonly backupQueue: BackupQueueService,
     private readonly clientEmails: ClientEmailQueueService,
     private readonly laboratorySignatureService: LaboratorySignatureService,
+    private readonly certificateStyles: CertificateStylePrintService,
   ) {}
 
   async createDraft(laboratoryId: string, createdByUserId: string, dto: CreateCertificateDto) {
@@ -312,7 +314,12 @@ export class CertificateService {
       signatureUrl = signature?.url ?? null;
     }
 
-    return { certificate, subject, signatureUrl };
+    // The laboratory's own designs (docs/certificate-engine.md): for a draft
+    // the ones in use now, for an issued certificate the ones it was issued
+    // with. Empty when it has none; the standard layouts are used then.
+    const styles = await this.certificateStyles.styled(certificate);
+
+    return { certificate, subject, signatureUrl, styles };
   }
 
   /** Fresh signed URL per photo (docs/security-plan.md — never a raw
@@ -351,6 +358,12 @@ export class CertificateService {
     if (certificate.status !== CertificateStatus.ISSUED) {
       throw new BadRequestException("Only an ISSUED certificate's prints are logged");
     }
+    if (layouts.some((layout) => styleVersionIdFromKey(layout) !== null)) {
+      const own = await this.certificateStyles.printLayouts(laboratoryId, certificateId);
+      if (layouts.some((layout) => styleVersionIdFromKey(layout) !== null && !own.some((style) => style.key === layout))) {
+        throw new BadRequestException("This certificate was not issued in that design");
+      }
+    }
     return this.prisma.certificatePrintEvent.create({
       data: { laboratoryId, certificateId, userId, layouts, includedTerms },
     });
@@ -367,12 +380,13 @@ export class CertificateService {
       orderBy: { createdAt: "desc" },
       include: { user: { select: { id: true, fullName: true } } },
     });
+    const styleNames = await this.certificateStyles.layoutNames(laboratoryId, events.flatMap((e) => e.layouts));
     return {
       count: events.length,
       lastPrintedAt: events[0]?.createdAt ?? null,
       events: events.map((e) => ({
         id: e.id,
-        layouts: e.layouts,
+        layouts: e.layouts.map((layout) => styleNames.get(layout) ?? layout),
         includedTerms: e.includedTerms,
         createdAt: e.createdAt,
         userName: e.user?.fullName ?? "—",
@@ -402,6 +416,10 @@ export class CertificateService {
    *  - is permanent: the write is conditional on the row still being a
    *    DRAFT, so a second (even concurrent) issue call can never replace
    *    the number of an issued certificate.
+   *
+   * The laboratory's own designs are fixed here too: what the certificate
+   * looks like is frozen in the same transaction, and a text that would not
+   * fit its place refuses the issue instead of being cut on paper.
    */
   async issue(laboratoryId: string, id: string, issuedByUserId: string, dto: IssueCertificateDto = {}) {
     const manualNumber = normalizeManualCertificateNumber(dto.certificateNumber);
@@ -426,12 +444,27 @@ export class CertificateService {
     // check that decides (docs/subscription-plans.md).
     await this.subscriptions.assertCanIssue(laboratoryId);
 
+    // Also before a number is used up: the same check runs again below with
+    // the real number.
+    const likely = manualNumber ?? (await this.numberLikeNext(laboratoryId));
+    const styles = await this.certificateStyles.chooseForIssue(laboratoryId, certificate.type, dto.styleIds);
+    if (styles.length > 0) {
+      const source = await this.certificateStyles.sourceFor(certificate, {
+        number: likely,
+        at: new Date(),
+        byUserId: issuedByUserId,
+        signed: true,
+      });
+      this.certificateStyles.assertFits(styles, certificate.type, source);
+    }
+
     for (let attempt = 1; attempt <= MAX_ISSUE_ATTEMPTS; attempt++) {
       const certificateNumber = manualNumber ?? (await this.nextCertificateNumber(laboratoryId));
       const qrCode = generateQrToken();
 
       try {
         const issued = await this.prisma.$transaction(async (tx) => {
+          const issuedAt = new Date();
           // Locks the laboratory's allowance for this month first, so two
           // people issuing at once cannot both take the last certificate.
           await this.subscriptions.reserveIssue(tx, laboratoryId);
@@ -445,7 +478,7 @@ export class CertificateService {
             data: {
               status: CertificateStatus.ISSUED,
               certificateNumber,
-              issuedAt: new Date(),
+              issuedAt,
               issuedByUserId,
             },
           });
@@ -453,6 +486,18 @@ export class CertificateService {
             throw new BadRequestException("Only a DRAFT certificate can be issued");
           }
           await tx.qrIdentifier.create({ data: { certificateId: id, qrCode } });
+          // Read again inside the transaction: a design may have been
+          // approved or stopped since the first check.
+          const chosen = await this.certificateStyles.chooseForIssue(laboratoryId, certificate.type, dto.styleIds, tx);
+          if (chosen.length > 0) {
+            const source = await this.certificateStyles.sourceFor(
+              certificate,
+              { number: certificateNumber, at: issuedAt, byUserId: issuedByUserId, signed: true },
+              tx,
+            );
+            this.certificateStyles.assertFits(chosen, certificate.type, source);
+            await this.certificateStyles.recordUse(tx, certificate, chosen, source);
+          }
           await tx.auditLog.create({
             data: {
               laboratoryId,
@@ -465,6 +510,9 @@ export class CertificateService {
                 status: CertificateStatus.ISSUED,
                 certificateNumber,
                 certificateNumberSource: manualNumber ? "MANUAL" : "AUTO",
+                ...(chosen.length > 0
+                  ? { styles: chosen.map((style) => ({ versionId: style.versionId, name: style.name, version: style.version })) }
+                  : {}),
               },
             },
           });
@@ -538,6 +586,15 @@ export class CertificateService {
       throw new BadRequestException(messages.length > 0 ? messages : "Invalid certificate data");
     }
     return JSON.parse(JSON.stringify(instance)) as Record<string, unknown>;
+  }
+
+  /** A number as long as the next one will be, without using it up. */
+  private async numberLikeNext(laboratoryId: string): Promise<string> {
+    const { certificateNumberPrefix } = await this.prisma.laboratory.findUniqueOrThrow({
+      where: { id: laboratoryId },
+      select: { certificateNumberPrefix: true },
+    });
+    return `${certificateNumberPrefix ?? "LAB"}-${new Date().getUTCFullYear()}-000000`;
   }
 
   /** Atomically allocates the next certificate number for a laboratory —
