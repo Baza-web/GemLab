@@ -1,4 +1,4 @@
-/* GemLog OS sales pages. Everything is under .site, so the certificate check
+/* GemLab OS sales pages. Everything is under .site, so the certificate check
    (/verify) keeps its own look from globals.css. */
 
 html:has(.site) {

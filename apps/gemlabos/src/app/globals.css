@@ -923,18 +923,18 @@ tbody tr:last-child td {
 }
 
 .gl-login-logo {
-  width: 44px;
-  height: 44px;
-  border-radius: 10px;
-  background: linear-gradient(135deg, var(--gl-accent-strong), #8a6a2e);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  color: #1a1304;
-  font-weight: 800;
-  margin-bottom: 1.5rem;
+  margin-bottom: 1.75rem;
+  color: #fff;
   position: relative;
   z-index: 1;
+}
+.gl-login-logo-phone {
+  display: none;
+}
+@media (max-width: 860px) {
+  .gl-login-logo-phone {
+    display: block;
+  }
 }
 
 .gl-login-aside h2 {
@@ -982,13 +982,50 @@ tbody tr:last-child td {
 }
 
 .gl-login-card .gl-field input,
-.gl-login-card .gl-button {
+.gl-login-card .gl-button,
+.gl-login-card .gl-button-secondary {
   min-height: 2.75rem;
 }
 
 .gl-login-card .gl-field input {
   /* Below 16px, iPhones zoom the page when a field is tapped. */
   font-size: 1rem;
+}
+
+.gl-login-help {
+  margin: 0.75rem 0 0;
+  font-size: 0.9rem;
+  text-align: center;
+}
+
+.gl-login-help a {
+  display: inline-block;
+  padding: 0.7rem 0.25rem;
+}
+
+/* A page with only the card: forgotten and new password. */
+.gl-login-alone {
+  display: flex;
+  justify-content: center;
+  min-height: 100vh;
+  padding: 3rem 1.5rem;
+}
+
+.gl-login-alone h1:focus {
+  outline: none;
+}
+
+.gl-login-alone h1 {
+  margin: 0 0 0.4rem;
+  font-size: 1.5rem;
+}
+
+.gl-login-lead {
+  margin: 0 0 1.5rem;
+  color: var(--gl-fg-muted);
+  font-size: 0.92rem;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
 }
 
 /* After the rules above, or their "display" would win and push the form
@@ -2941,5 +2978,14 @@ html {
   }
   [data-print-job="card"] [data-print-job-scope="paper"] {
     display: none !important;
+  }
+}
+
+/* An iPhone zooms the page when a box's letters are smaller than 16px, and does not zoom back. */
+@media screen and (max-width: 767px) {
+  input:not([type="checkbox"], [type="radio"], [type="file"], [type="range"]),
+  select,
+  textarea {
+    font-size: 16px !important;
   }
 }

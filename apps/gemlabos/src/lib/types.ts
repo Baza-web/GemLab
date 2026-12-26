@@ -118,7 +118,9 @@ export interface Gemstone {
   species: string;
   variety?: string | null;
   color?: string | null;
+  shape?: string | null;
   weightCarats?: string | null;
+  dimensionsMm?: string | null;
 }
 
 export interface JewelleryItem {
@@ -126,6 +128,7 @@ export interface JewelleryItem {
   jewelleryNumber: string;
   itemType: string;
   metalType?: string | null;
+  grossWeightGrams?: string | null;
   description: string;
 }
 

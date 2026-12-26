@@ -17,6 +17,7 @@ import {
   type StyleTextProblem,
   type UsableStyle,
 } from "../../../lib/certificateStyleApi";
+import { prefillCertificate } from "../../../lib/certificatePrefill";
 import {
   CERTIFICATE_FIELDS_BY_TYPE,
   CERTIFICATE_TYPE_LABELS,
@@ -124,6 +125,15 @@ export default function CertificatesPage() {
     }
   }
 
+  function chooseSubject(kind: "gemstone" | "jewellery", id: string) {
+    const all: Array<Gemstone | JewelleryItem> = [...gemstones, ...jewelleryItems];
+    const find = (wanted: string) => all.find((entry) => entry.id === wanted);
+    setFields((current) => prefillCertificate(current, fieldSpecs, find(subjectId), find(id)));
+    setTooLong([]);
+    setSubjectKind(kind);
+    setSubjectId(id);
+  }
+
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     void save(false);
@@ -177,7 +187,8 @@ export default function CertificatesPage() {
         <div>
           <h1 className="gl-page-title">Issue Certificates</h1>
           <p className="gl-page-subtitle">
-            Fill in the type-specific form, save a draft, then issue to allocate a certificate number and QR code.
+            Choose the stone. What you recorded about it is filled in for you: check it, add the rest and save a draft.
+            Issuing gives it a certificate number and QR code.
           </p>
         </div>
       </div>
@@ -208,10 +219,7 @@ export default function CertificatesPage() {
               <select
                 id="subjectKind"
                 value={subjectKind}
-                onChange={(e) => {
-                  setSubjectKind(e.target.value as "gemstone" | "jewellery");
-                  setSubjectId("");
-                }}
+                onChange={(e) => chooseSubject(e.target.value as "gemstone" | "jewellery", "")}
               >
                 <option value="gemstone">Gemstone</option>
                 <option value="jewellery">Jewellery item</option>
@@ -221,7 +229,7 @@ export default function CertificatesPage() {
 
           <div className="gl-field">
             <label htmlFor="subjectId">{subjectKind === "gemstone" ? "Gemstone" : "Jewellery item"}</label>
-            <select id="subjectId" value={subjectId} onChange={(e) => setSubjectId(e.target.value)} required>
+            <select id="subjectId" value={subjectId} onChange={(e) => chooseSubject(subjectKind, e.target.value)} required>
               <option value="" disabled>
                 Select…
               </option>

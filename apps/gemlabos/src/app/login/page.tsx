@@ -1,8 +1,10 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Gem, LogIn, QrCode as QrCodeIcon, ShieldCheck, Sparkles } from "lucide-react";
+import { LogIn, QrCode as QrCodeIcon, ShieldCheck, Sparkles } from "lucide-react";
+import { GemLabLogo } from "../../components/logo";
 import { ApiError, login } from "../../lib/api";
 
 export default function LoginPage() {
@@ -12,6 +14,12 @@ export default function LoginPage() {
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+
+  // The "new password" page and its e-mail lead here with the name filled in.
+  useEffect(() => {
+    const known = new URLSearchParams(window.location.search).get("lab");
+    if (known) setLaboratorySlug(known);
+  }, []);
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -31,7 +39,7 @@ export default function LoginPage() {
     <div className="gl-login-shell">
       <aside className="gl-login-aside">
         <div className="gl-login-logo">
-          <Gem size={22} />
+          <GemLabLogo size={54} />
         </div>
         <h2>Run your laboratory from one console.</h2>
         <p>
@@ -63,6 +71,9 @@ export default function LoginPage() {
 
       <div className="gl-login-form-side">
         <form onSubmit={handleSubmit} className="gl-login-card">
+          <div className="gl-login-logo gl-login-logo-phone">
+            <GemLabLogo size={46} />
+          </div>
           <h1 style={{ marginTop: 0, marginBottom: "0.2rem", fontSize: "1.35rem" }}>Welcome back</h1>
           <p style={{ color: "var(--gl-fg-muted)", fontSize: "0.85rem", marginTop: 0, marginBottom: "1.75rem" }}>
             Sign in to GemLab OS with your laboratory credentials.
@@ -118,6 +129,9 @@ export default function LoginPage() {
               </>
             )}
           </button>
+          <p className="gl-login-help">
+            <Link href="/forgot-password">Forgot your password or sign-in name?</Link>
+          </p>
         </form>
       </div>
     </div>

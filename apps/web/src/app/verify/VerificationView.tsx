@@ -1,22 +1,25 @@
-import Link from "next/link";
+import { NO_STONE, readStone } from "../../lib/stone";
 import type { VerificationResult } from "../../lib/verify-api";
+import { StoneDrawing } from "./StoneDrawing";
 
-const STATUS_LABELS: Record<VerificationResult["status"], string> = {
+type Status = VerificationResult["status"];
+
+const WORD: Record<Status, string> = {
   VALID: "Valid",
-  AMENDED: "Amended — see current version",
-  SUPERSEDED: "Superseded by a newer certificate",
-  REVOKED: "Revoked",
+  AMENDED: "Amended",
+  SUPERSEDED: "Replaced",
+  REVOKED: "Withdrawn",
   CANCELLED: "Cancelled",
   NOT_FOUND: "Not found",
 };
 
-const STATUS_CLASS: Record<VerificationResult["status"], string> = {
-  VALID: "verify-badge verify-badge-valid",
-  AMENDED: "verify-badge verify-badge-warn",
-  SUPERSEDED: "verify-badge verify-badge-warn",
-  REVOKED: "verify-badge verify-badge-bad",
-  CANCELLED: "verify-badge verify-badge-bad",
-  NOT_FOUND: "verify-badge verify-badge-bad",
+const TONE: Record<Status, string> = {
+  VALID: "is-valid",
+  AMENDED: "is-changed",
+  SUPERSEDED: "is-changed",
+  REVOKED: "is-bad",
+  CANCELLED: "is-bad",
+  NOT_FOUND: "is-bad",
 };
 
 const CERTIFICATE_TYPE_LABELS: Record<string, string> = {
@@ -27,43 +30,151 @@ const CERTIFICATE_TYPE_LABELS: Record<string, string> = {
   PEARL_IDENTIFICATION: "Pearl Identification Report",
 };
 
-const KEY_LABEL_OVERRIDES: Record<string, string> = {
+const LABELS: Record<string, string> = {
+  color: "Colour",
+  colorGrade: "Colour grade",
+  weightCarats: "Weight",
+  caratWeight: "Weight",
+  grossWeightGrams: "Gross weight",
+  dimensionsMm: "Size",
+  measurementsMm: "Size",
+  sizeMm: "Size",
+  treatmentDisclosure: "Treatment",
+  isMatchedSet: "Matched set",
+  itemDescription: "Description",
   grlRating: "Rating (%)",
-  dimensionsMm: "Dimension",
+};
+const UNITS: Record<string, string> = {
+  weightCarats: "ct",
+  caratWeight: "ct",
+  grossWeightGrams: "g",
+  dimensionsMm: "mm",
+  measurementsMm: "mm",
+  sizeMm: "mm",
 };
 
-function humanizeKey(key: string): string {
-  if (KEY_LABEL_OVERRIDES[key]) return KEY_LABEL_OVERRIDES[key];
-  return key
-    .replace(/([A-Z])/g, " $1")
-    .replace(/^./, (c) => c.toUpperCase())
-    .trim();
-}
+const words = (text: string) => text.toLowerCase().replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase());
+const label = (key: string) => LABELS[key] ?? words(key.replace(/([A-Z])/g, " $1"));
 
 /** The month in words: 3/11 and 11/3 mean different days to different readers. */
 function formatDate(value: string): string {
   return new Date(value).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" });
 }
 
-function formatValue(value: unknown): string {
-  if (value === null || value === undefined || value === "") return "—";
+function formatValue(key: string, value: unknown): string {
   if (typeof value === "boolean") return value ? "Yes" : "No";
-  return String(value);
+  const text = String(value);
+  // A fixed list in the system, stored as RING, NECKLACE, ...
+  if (key === "itemType") return words(text);
+  // Only after a number, and not when the laboratory typed the unit itself.
+  return UNITS[key] && /\d\s*$/.test(text) ? `${text} ${UNITS[key]}` : text;
 }
 
-function FieldList({ entries }: { entries: Record<string, unknown> }) {
-  const rows = Object.entries(entries).filter(([key]) => key !== "kind");
-  if (rows.length === 0) return null;
+type Row = [key: string, value: unknown];
+const filledIn = (entries: Record<string, unknown> | undefined): Row[] =>
+  Object.entries(entries ?? {}).filter(([, value]) => value !== null && value !== undefined && value !== "");
+
+/** What the certificate says, and apart from it what was only written down
+ * when the item came in. The two can disagree, and only the certificate is
+ * the laboratory's finding, so its values are never mixed with the notes. */
+function details(result: VerificationResult): { certified: Row[]; notes: Row[] } {
+  const certified = filledIn(result.data);
+  const taken = new Set(certified.map(([key]) => label(key)));
+  const notes = filledIn(result.subject).filter(
+    ([key, value]) =>
+      key !== "kind" &&
+      !(key === "quantity" && Number(value) === 1) &&
+      !(key === "isMatchedSet" && value === false) &&
+      !taken.has(label(key)),
+  );
+  return { certified, notes };
+}
+
+function headline(result: VerificationResult): { name: string; weight: string | null; line: string | null } {
+  const text = (key: string) => {
+    const value = result.data?.[key];
+    return typeof value === "string" && value.trim() ? value.trim() : null;
+  };
+  const carats = result.data?.weightCarats ?? result.data?.caratWeight;
+  const item = result.subject?.kind === "jewellery" && result.subject.itemType;
+  const grade = text("colorGrade");
+  const pieces = Number(result.subject?.quantity);
+  return {
+    name:
+      (result.type === "DIAMOND_GRADING" ? "Diamond" : null) ??
+      text("variety") ??
+      text("species") ??
+      text("pearlType") ??
+      (item ? words(String(item)) : "Certificate"),
+    weight: carats === undefined || carats === null || carats === "" ? null : `${String(carats)} ct`,
+    line:
+      [text("shape"), text("color") ?? (grade && `colour ${grade}`), pieces > 1 && `${pieces} stones together`]
+        .filter(Boolean)
+        .join(", ") || null,
+  };
+}
+
+function Rows({ rows }: { rows: Row[] }) {
   return (
-    <dl className="verify-field-list">
+    <dl>
       {rows.map(([key, value]) => (
         <div key={key}>
-          <dt>{humanizeKey(key)}</dt>
-          <dd>{formatValue(value)}</dd>
+          <dt>{label(key)}</dt>
+          <dd>{formatValue(key, value)}</dd>
         </div>
       ))}
     </dl>
   );
+}
+
+function StatusText({ result }: { result: VerificationResult }) {
+  const { laboratory, issuedAt, revokedAt } = result;
+  const name = <b>{laboratory?.name ?? "the laboratory"}</b>;
+  const place = laboratory ? `, ${laboratory.country}` : "";
+  switch (result.status) {
+    case "VALID":
+      return (
+        <>
+          Issued by {name}
+          {place}
+          {issuedAt && `, on ${formatDate(issuedAt)}`}.
+        </>
+      );
+    case "AMENDED":
+      return (
+        <>
+          This certificate{issuedAt && `, issued on ${formatDate(issuedAt)},`} has been amended. Don’t rely on this version.
+          For the current one, ask {name}
+          {place}.
+        </>
+      );
+    case "SUPERSEDED":
+      return (
+        <>
+          This certificate{issuedAt && `, issued on ${formatDate(issuedAt)},`} is superseded: a newer one has replaced it.
+          Don’t rely on this one. For the new one, ask {name}
+          {place}.
+        </>
+      );
+    case "REVOKED":
+      return (
+        <>
+          Revoked by {name}
+          {place}
+          {revokedAt && `, on ${formatDate(revokedAt)}`}. It is no longer valid.
+        </>
+      );
+    case "CANCELLED":
+      return (
+        <>
+          Cancelled. It is not valid. It was issued by {name}
+          {place}
+          {issuedAt && `, on ${formatDate(issuedAt)}`}.
+        </>
+      );
+    default:
+      return <>No certificate matches this number or code. Check it for typing mistakes, or contact the laboratory.</>;
+  }
 }
 
 export function VerificationView({
@@ -73,91 +184,107 @@ export function VerificationView({
   result: VerificationResult;
   photos: Array<{ id: string; originalFilename: string; url: string | null }>;
 }) {
+  const { status } = result;
+  const word = <h1 className={`check-word ${TONE[status]}`}>{WORD[status]}</h1>;
+  const checked = <p className="check-soft">Checked just now in the laboratory’s own record.</p>;
+
+  if (status === "NOT_FOUND") {
+    return (
+      <main className="check-message">
+        {word}
+        <p className="check-lead">
+          <StatusText result={result} />
+        </p>
+        <a href="/verify" className="check-button">
+          Try another number
+        </a>
+      </main>
+    );
+  }
+
+  // Nothing about the stone for a revoked certificate: the API sends none,
+  // and this makes sure of it.
+  const shown = status !== "REVOKED";
+  const stone = shown ? readStone(result) : NO_STONE;
+  const plain = status !== "VALID" || !stone.shape || !stone.colour;
+  const { name, weight, line } = headline(result);
+  const { certified, notes } = shown ? details(result) : { certified: [], notes: [] };
+  const pictures = shown ? photos.filter((photo) => photo.url) : [];
+
   return (
-    <div>
-      <p className="verify-live-notice">
-        This result was just re-checked against the issuing laboratory&rsquo;s live records. A photo or PDF
-        alone proves nothing — always verify live at <strong>gemlab.baza-boutique.com/verify</strong>.
-      </p>
+    <main
+      className={`check-result${status === "VALID" ? "" : " is-faded"}`}
+      style={{ "--ratio": stone.ratio, ...(plain ? {} : { "--deep": stone.colour!.deep }) } as React.CSSProperties}
+    >
+      <div className="check-status">
+        {word}
+        <p className="check-lead">
+          <StatusText result={result} />
+        </p>
+        {checked}
+      </div>
 
-      <div className="gl-card">
-        <span className={STATUS_CLASS[result.status]}>{STATUS_LABELS[result.status]}</span>
+      <div className="check-stone">
+        <StoneDrawing stone={stone} plain={plain} />
+        <div>
+          {shown && (
+            <h2>
+              {name}
+              {weight && <span>{weight}</span>}
+            </h2>
+          )}
+          {shown && line && <p>{line}</p>}
+          <p className={shown ? undefined : "check-number"}>{result.certificateNumber}</p>
+          {!shown && <p>The details of this certificate are no longer shown.</p>}
+        </div>
+      </div>
 
-        {result.status === "NOT_FOUND" ? (
-          <p style={{ marginTop: "1rem" }}>
-            No certificate matches this number or code. Double-check it for typos, or contact the issuing
-            laboratory directly.
+      <div className="check-details">
+        {certified.length > 0 && (
+          <>
+            <h2>{status === "VALID" ? "Is this the one in your hand?" : "What the certificate said"}</h2>
+            {status === "VALID" && <p>Compare it with what the certificate says.</p>}
+            {result.type && <p className="check-soft">{CERTIFICATE_TYPE_LABELS[result.type] ?? result.type}</p>}
+            <Rows rows={certified} />
+          </>
+        )}
+        {notes.length > 0 && (
+          <>
+            <h2>Noted when it came in, not tested</h2>
+            <p className="check-soft">Written down at the counter, before any testing.</p>
+            <Rows rows={notes} />
+          </>
+        )}
+        {pictures.length > 0 && (
+          <>
+            <h2>Photos</h2>
+            <div className="check-photos">
+              {pictures.map((photo, i) => (
+                // eslint-disable-next-line @next/next/no-img-element -- signed, short-lived S3 URL
+                <img key={photo.id} src={photo.url!} alt={`Photo ${i + 1} from the laboratory`} />
+              ))}
+            </div>
+          </>
+        )}
+        {!shown && (
+          <>
+            <h2>What to do now</h2>
+            <p>Don’t rely on the printed certificate. Contact the laboratory if you have questions.</p>
+          </>
+        )}
+        {!plain && (
+          <p className="check-soft">
+            The drawing shows the shape and colour on the certificate. It is not a photo.
           </p>
-        ) : result.status === "REVOKED" ? (
-          // Never show the subject, certificate data or photos for a
-          // revoked certificate, and never the reason or who revoked it
-          // — the backend's response for REVOKED carries none of that,
-          // but this branch also makes sure nothing is laid out as if it
-          // were still a valid certificate.
-          <>
-            <h1 style={{ margin: "0.75rem 0 0.25rem" }}>{result.certificateNumber}</h1>
-            <div className="verify-meta">
-              {result.laboratory && (
-                <p>
-                  Issued by <strong>{result.laboratory.name}</strong> ({result.laboratory.country})
-                </p>
-              )}
-            </div>
-            <p style={{ marginTop: "1rem" }}>
-              This certificate has been revoked by the laboratory
-              {result.revokedAt ? ` on ${formatDate(result.revokedAt)}` : ""}. It is no longer
-              valid and its details are no longer shown here. Contact the issuing laboratory directly with any
-              questions.
-            </p>
-          </>
-        ) : (
-          <>
-            <h1 style={{ margin: "0.75rem 0 0.25rem" }}>{result.certificateNumber}</h1>
-            {result.type && <p className="verify-muted">{CERTIFICATE_TYPE_LABELS[result.type] ?? result.type}</p>}
-
-            <div className="verify-meta">
-              {result.laboratory && (
-                <p>
-                  Issued by <strong>{result.laboratory.name}</strong> ({result.laboratory.country})
-                </p>
-              )}
-              {result.issuedAt && <p>Issued on {formatDate(result.issuedAt)}</p>}
-            </div>
-
-            {result.subject && Object.keys(result.subject).length > 0 && (
-              <>
-                <h2 className="verify-section-heading">Subject</h2>
-                <FieldList entries={result.subject} />
-              </>
-            )}
-
-            {result.data && Object.keys(result.data).length > 0 && (
-              <>
-                <h2 className="verify-section-heading">Certificate details</h2>
-                <FieldList entries={result.data} />
-              </>
-            )}
-
-            {photos.length > 0 && (
-              <>
-                <h2 className="verify-section-heading">Photos</h2>
-                <div className="verify-photo-grid">
-                  {photos
-                    .filter((photo) => photo.url)
-                    .map((photo) => (
-                      // eslint-disable-next-line @next/next/no-img-element -- signed, short-lived S3 URL
-                      <img key={photo.id} src={photo.url!} alt={photo.originalFilename} />
-                    ))}
-                </div>
-              </>
-            )}
-          </>
         )}
       </div>
 
-      <Link href="/verify" className="verify-again">
-        Check another certificate
-      </Link>
-    </div>
+      <div className="check-trust">
+        <h2>A photo or PDF proves nothing</h2>
+        <p>
+          Always scan the code or type the number yourself, at <b>gemlab.baza-boutique.com/verify</b>
+        </p>
+      </div>
+    </main>
   );
 }
