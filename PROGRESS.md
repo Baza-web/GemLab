@@ -685,3 +685,12 @@ without an accompanying test run referenced here.
 - [ ] Implement trader inventory vertical slice.
 - [ ] Implement central business workspace and product entitlements.
 - [ ] Implement marketplace listing lifecycle and public discovery.
+
+
+## Safe architecture planning — multi-business tenancy
+
+- [x] Reviewed current laboratory-first tenancy model against GemLog's three-product scope.
+- [x] Documented why trader accounts must not be represented as laboratories.
+- [x] Added a backward-compatible target architecture and migration acceptance gates.
+- [ ] Review the organization model and permission matrix before schema implementation.
+- [ ] Implement migration on a disposable database and add cross-tenant regression tests.
