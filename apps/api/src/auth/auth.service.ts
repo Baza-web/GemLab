@@ -3,6 +3,7 @@ import { JwtService } from "@nestjs/jwt";
 import * as argon2 from "argon2";
 import { PrismaService } from "../prisma/prisma.service";
 import { TenantJwtPayload } from "./types";
+import { getRequiredAuthSecret } from "./secrets";
 
 @Injectable()
 export class AuthService {
@@ -62,13 +63,13 @@ export class AuthService {
 
   async issueTokens(payload: TenantJwtPayload) {
     const accessToken = this.jwt.sign(payload, {
-      secret: process.env.JWT_ACCESS_SECRET ?? "dev-only-insecure-secret",
+      secret: getRequiredAuthSecret("JWT_ACCESS_SECRET"),
       expiresIn: process.env.JWT_ACCESS_TTL ?? "15m",
     });
     const refreshToken = this.jwt.sign(
       { sub: payload.sub, laboratoryId: payload.laboratoryId, scope: payload.scope },
       {
-        secret: process.env.JWT_REFRESH_SECRET ?? "dev-only-insecure-refresh-secret",
+        secret: getRequiredAuthSecret("JWT_REFRESH_SECRET"),
         expiresIn: process.env.JWT_REFRESH_TTL ?? "30d",
       },
     );

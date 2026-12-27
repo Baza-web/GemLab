@@ -39,10 +39,10 @@ jobs:
 
     env:
       DATABASE_URL: postgresql://gemlab:gemlab@localhost:5432/gemlab_dev
-      JWT_ACCESS_SECRET: ci-access-secret
-      JWT_REFRESH_SECRET: ci-refresh-secret
-      JWT_PLATFORM_ACCESS_SECRET: ci-platform-access-secret
-      JWT_PLATFORM_REFRESH_SECRET: ci-platform-refresh-secret
+      JWT_ACCESS_SECRET: ci-access-secret-0123456789abcdef-strong
+      JWT_REFRESH_SECRET: ci-refresh-secret-0123456789abcdef-strong
+      JWT_PLATFORM_ACCESS_SECRET: ci-platform-access-secret-0123456789abcdef-strong
+      JWT_PLATFORM_REFRESH_SECRET: ci-platform-refresh-secret-0123456789abcdef-strong
       STORAGE_ENDPOINT: http://localhost:9090
       STORAGE_BUCKET: gemlab-test
       STORAGE_ACCESS_KEY_ID: ci
@@ -53,7 +53,7 @@ jobs:
 
       - uses: pnpm/action-setup@v4
         with:
-          version: 9
+          version: 9.0.0
 
       - uses: actions/setup-node@v4
         with:
@@ -62,6 +62,9 @@ jobs:
 
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
+
+      - name: Generate Prisma Client
+        run: pnpm --filter @gemlab/api prisma:generate
 
       - name: Lint
         run: pnpm --filter @gemlab/api lint && pnpm --filter @gemlab/web lint && pnpm --filter @gemlab/gemlabos lint

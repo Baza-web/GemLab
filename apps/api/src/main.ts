@@ -8,13 +8,20 @@ async function bootstrap() {
 
   app.setGlobalPrefix("api/v1");
   app.useGlobalPipes(
-    new ValidationPipe({
-      whitelist: true, // reject unknown fields (docs/security-plan.md)
-      forbidNonWhitelisted: true,
-      transform: true,
-    }),
+    new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true }),
   );
-  app.enableCors({ origin: process.env.CORS_ORIGIN?.split(",") ?? true, credentials: true });
+
+  const allowedOrigins = (process.env.CORS_ORIGIN ?? "")
+    .split(",")
+    .map((origin) => origin.trim())
+    .filter(Boolean);
+  if (process.env.NODE_ENV === "production" && allowedOrigins.length === 0) {
+    throw new Error("CORS_ORIGIN must explicitly list allowed frontend origins in production");
+  }
+  app.enableCors({
+    origin: allowedOrigins.length > 0 ? allowedOrigins : ["http://localhost:3000", "http://localhost:3001"],
+    credentials: true,
+  });
 
   const port = process.env.PORT ? Number(process.env.PORT) : 4000;
   await app.listen(port);

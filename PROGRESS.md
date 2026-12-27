@@ -669,3 +669,55 @@ without an accompanying test run referenced here.
   still holds.
 - The repository's required development branch is
   `claude/cool-planck-4jaaas`.
+
+
+## GemLog ecosystem evolution — feature branch
+
+### Initial UI milestone
+- [x] Created feature branch `feat/gemlog-unified-ecosystem` from the existing development baseline.
+- [x] Replaced the placeholder public home page with a responsive GemLog ecosystem landing page.
+- [x] Introduced three product areas: Gem Traders, Gem Marketplace and existing Gem Lab OS.
+- [x] Preserved the existing public certificate verification route at `/verify`.
+- [x] Clearly labelled Gem Traders and Marketplace as in development; no non-existent functionality is represented as live.
+- [x] Added marketplace policy messaging: public discovery, private business inventory, seller approval required before publishing.
+- [x] Run CI, typecheck, lint and production build on this feature branch (latest feature-branch CI run passed).
+- [ ] Implement seller application and review workflow.
+- [ ] Implement trader inventory vertical slice.
+- [ ] Implement central business workspace and product entitlements.
+- [ ] Implement marketplace listing lifecycle and public discovery.
+
+
+## Safe architecture planning — multi-business tenancy
+
+- [x] Reviewed current laboratory-first tenancy model against GemLog's three-product scope.
+- [x] Documented why trader accounts must not be represented as laboratories.
+- [x] Added a backward-compatible target architecture and migration acceptance gates.
+- [ ] Review the organization model and permission matrix before schema implementation.
+- [ ] Implement migration on a disposable database and add cross-tenant regression tests.
+
+- [x] Added `docs/development-safety.md` with mandatory security, tenant-isolation, migration and release gates.
+- [x] Added `.github/pull_request_template.md` to require security and validation evidence in reviews.
+- [x] Fixed CI toolchain setup by pinning pnpm to 9.0.0 (repository packageManager version).
+- [x] Added Prisma Client generation after dependency installation and before TypeScript checks.
+- [x] Verify the updated CI run through build, migration checks and all test suites (latest run passed).
+
+
+### Authentication hardening follow-up
+- [x] Removed development fallback JWT signing secrets from tenant and platform token issuance/verification; API now fails closed unless each secret is configured with at least 32 characters.
+- [x] Kept tenant and platform access/refresh secrets separate and documented strong, distinct environment values.
+- [x] Changed production CORS to require an explicit allowlist; local development uses localhost origins only.
+- [x] Added unit tests for missing, short and valid authentication secrets.
+- [x] Verify lint, typecheck, build, unit and e2e checks on the latest feature-branch commit (all passed in CI).
+
+**Release status:** draft PR only; no merge, production migration or deployment. The Organization tenancy schema remains on hold pending explicit architecture review.
+
+
+### GemLog Core design milestone
+- [x] Added a proposed organization role and permission matrix covering platform administrators, organization owners/admins/staff, marketplace reviewers and public visitors.
+- [x] Added API threat scenarios and required negative-test acceptance criteria for IDOR, organization spoofing, privilege escalation, seller self-approval, public data leakage, stale membership and token-scope confusion.
+- [x] Linked the permission model from the multi-business tenancy ADR.
+- [ ] Review and approve the organization model and permission matrix before implementing tenant schema changes.
+- [ ] Inventory existing laboratory roles, guards, endpoints and all laboratory-scoped relations before migration design.
+- [ ] Implement organization/membership primitives with cross-tenant tests on a disposable database after approval.
+
+**Scope note:** This milestone is architecture and security design only. It does not add runtime organization authorization, new database tables, or production functionality.
