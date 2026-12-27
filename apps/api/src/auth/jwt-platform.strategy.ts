@@ -2,6 +2,7 @@ import { Injectable, UnauthorizedException } from "@nestjs/common";
 import { PassportStrategy } from "@nestjs/passport";
 import { ExtractJwt, Strategy } from "passport-jwt";
 import { PlatformJwtPayload } from "./types";
+import { getRequiredAuthSecret } from "./secrets";
 
 @Injectable()
 export class JwtPlatformStrategy extends PassportStrategy(Strategy, "jwt-platform") {
@@ -9,7 +10,7 @@ export class JwtPlatformStrategy extends PassportStrategy(Strategy, "jwt-platfor
     super({
       jwtFromRequest: ExtractJwt.fromAuthHeaderAsBearerToken(),
       ignoreExpiration: false,
-      secretOrKey: process.env.JWT_PLATFORM_ACCESS_SECRET ?? "dev-only-insecure-platform-secret",
+      secretOrKey: getRequiredAuthSecret("JWT_PLATFORM_ACCESS_SECRET"),
     });
   }
 
