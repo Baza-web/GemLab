@@ -710,3 +710,14 @@ without an accompanying test run referenced here.
 - [x] Verify lint, typecheck, build, unit and e2e checks on the latest feature-branch commit (all passed in CI).
 
 **Release status:** draft PR only; no merge, production migration or deployment. The Organization tenancy schema remains on hold pending explicit architecture review.
+
+
+### GemLog Core design milestone
+- [x] Added a proposed organization role and permission matrix covering platform administrators, organization owners/admins/staff, marketplace reviewers and public visitors.
+- [x] Added API threat scenarios and required negative-test acceptance criteria for IDOR, organization spoofing, privilege escalation, seller self-approval, public data leakage, stale membership and token-scope confusion.
+- [x] Linked the permission model from the multi-business tenancy ADR.
+- [ ] Review and approve the organization model and permission matrix before implementing tenant schema changes.
+- [ ] Inventory existing laboratory roles, guards, endpoints and all laboratory-scoped relations before migration design.
+- [ ] Implement organization/membership primitives with cross-tenant tests on a disposable database after approval.
+
+**Scope note:** This milestone is architecture and security design only. It does not add runtime organization authorization, new database tables, or production functionality.
