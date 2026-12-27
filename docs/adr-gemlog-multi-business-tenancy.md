@@ -82,6 +82,10 @@ No production data migration is authorized by this ADR.
 10. No production migration or deployment without backup verification, CI
     success and explicit Owner approval.
 
+## Related security design
+
+See [`gemlog-core-permission-matrix.md`](./gemlog-core-permission-matrix.md) for the proposed role matrix, audit events, API threat model and negative-test acceptance criteria. It is a design contract only; no corresponding authorization feature is claimed as implemented until API guards and tests exist.
+
 ## Migration approach (must be separately reviewed)
 
 1. Inventory all current `laboratoryId` relations, unique constraints,
