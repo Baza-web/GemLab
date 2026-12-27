@@ -694,3 +694,9 @@ without an accompanying test run referenced here.
 - [x] Added a backward-compatible target architecture and migration acceptance gates.
 - [ ] Review the organization model and permission matrix before schema implementation.
 - [ ] Implement migration on a disposable database and add cross-tenant regression tests.
+
+- [x] Added `docs/development-safety.md` with mandatory security, tenant-isolation, migration and release gates.
+- [x] Added `.github/pull_request_template.md` to require security and validation evidence in reviews.
+- [x] Fixed CI toolchain setup by pinning pnpm to 9.0.0 (repository packageManager version).
+- [x] Added Prisma Client generation after dependency installation and before TypeScript checks.
+- [ ] Verify the updated CI run through build, migration checks and all test suites before treating this milestone as validated.
