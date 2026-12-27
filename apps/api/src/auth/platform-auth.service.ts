@@ -3,6 +3,7 @@ import { JwtService } from "@nestjs/jwt";
 import * as argon2 from "argon2";
 import { PrismaService } from "../prisma/prisma.service";
 import { PlatformJwtPayload } from "./types";
+import { getRequiredAuthSecret } from "./secrets";
 
 @Injectable()
 export class PlatformAuthService {
@@ -25,11 +26,11 @@ export class PlatformAuthService {
     const payload: PlatformJwtPayload = { sub: user.id, scope: "platform" };
 
     const accessToken = this.jwt.sign(payload, {
-      secret: process.env.JWT_PLATFORM_ACCESS_SECRET ?? "dev-only-insecure-platform-secret",
+      secret: getRequiredAuthSecret("JWT_PLATFORM_ACCESS_SECRET"),
       expiresIn: process.env.JWT_ACCESS_TTL ?? "15m",
     });
     const refreshToken = this.jwt.sign(payload, {
-      secret: process.env.JWT_PLATFORM_REFRESH_SECRET ?? "dev-only-insecure-platform-refresh-secret",
+      secret: getRequiredAuthSecret("JWT_PLATFORM_REFRESH_SECRET"),
       expiresIn: process.env.JWT_REFRESH_TTL ?? "30d",
     });
 
