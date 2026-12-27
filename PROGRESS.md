@@ -700,3 +700,13 @@ without an accompanying test run referenced here.
 - [x] Fixed CI toolchain setup by pinning pnpm to 9.0.0 (repository packageManager version).
 - [x] Added Prisma Client generation after dependency installation and before TypeScript checks.
 - [ ] Verify the updated CI run through build, migration checks and all test suites before treating this milestone as validated.
+
+
+### Authentication hardening follow-up
+- [x] Removed development fallback JWT signing secrets from tenant and platform token issuance/verification; API now fails closed unless each secret is configured with at least 32 characters.
+- [x] Kept tenant and platform access/refresh secrets separate and documented strong, distinct environment values.
+- [x] Changed production CORS to require an explicit allowlist; local development uses localhost origins only.
+- [x] Added unit tests for missing, short and valid authentication secrets.
+- [ ] Verify lint, typecheck, build, unit and e2e checks on the latest feature-branch commit before considering the hardening validated.
+
+**Release status:** draft PR only; no merge, production migration or deployment. The Organization tenancy schema remains on hold pending explicit architecture review.
