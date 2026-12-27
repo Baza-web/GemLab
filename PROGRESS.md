@@ -669,3 +669,19 @@ without an accompanying test run referenced here.
   still holds.
 - The repository's required development branch is
   `claude/cool-planck-4jaaas`.
+
+
+## GemLog ecosystem evolution — feature branch
+
+### Initial UI milestone
+- [x] Created feature branch `feat/gemlog-unified-ecosystem` from the existing development baseline.
+- [x] Replaced the placeholder public home page with a responsive GemLog ecosystem landing page.
+- [x] Introduced three product areas: Gem Traders, Gem Marketplace and existing Gem Lab OS.
+- [x] Preserved the existing public certificate verification route at `/verify`.
+- [x] Clearly labelled Gem Traders and Marketplace as in development; no non-existent functionality is represented as live.
+- [x] Added marketplace policy messaging: public discovery, private business inventory, seller approval required before publishing.
+- [ ] Run CI, typecheck, lint and production build on this feature branch.
+- [ ] Implement seller application and review workflow.
+- [ ] Implement trader inventory vertical slice.
+- [ ] Implement central business workspace and product entitlements.
+- [ ] Implement marketplace listing lifecycle and public discovery.
