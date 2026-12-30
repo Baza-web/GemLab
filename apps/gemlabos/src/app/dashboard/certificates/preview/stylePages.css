@@ -1,0 +1,185 @@
+/* A laboratory's own certificate design, drawn true size (StylePages.tsx).
+ * Kerning and ligatures are off because the API measures each line without
+ * them; switching them on would move text off its measured place. */
+
+.cert-style-page {
+  position: relative;
+  overflow: hidden;
+  flex-shrink: 0;
+  background: #fff;
+  color: #000;
+  -webkit-print-color-adjust: exact;
+  print-color-adjust: exact;
+}
+
+.cert-style-background {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: fill;
+}
+
+.cert-style-item {
+  position: absolute;
+}
+
+.cert-style-picture {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-position: center;
+}
+
+.cert-style-line {
+  position: absolute;
+  left: 0;
+  right: 0;
+  white-space: pre;
+  font-kerning: none;
+  font-variant-ligatures: none;
+  font-feature-settings: "kern" 0, "liga" 0, "clig" 0, "calt" 0;
+  font-synthesis: none;
+  letter-spacing: 0;
+  text-rendering: geometricPrecision;
+  -webkit-text-size-adjust: none;
+  text-size-adjust: none;
+}
+
+.cert-style-qr {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  background: #fff;
+}
+
+.cert-style-qr img {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.cert-style-qr span {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(255, 255, 255, 0.82);
+  color: #a62020;
+  font: 700 7pt/1.1 Arial, sans-serif;
+  text-align: center;
+}
+
+.cert-style-placeholder {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  border: 0.3mm dashed #6b7280;
+  background: rgba(107, 114, 128, 0.12);
+  color: #374151;
+  font: 600 7pt/1.2 Arial, sans-serif;
+  text-align: center;
+}
+
+.cert-style-placeholder.is-round {
+  border-radius: 50%;
+}
+
+.cert-style-mark {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  pointer-events: none;
+  z-index: 60;
+}
+
+.cert-style-mark span {
+  padding: 0.25em 0.6em;
+  border: 0.05em solid currentColor;
+  color: rgba(166, 32, 32, 0.36);
+  /* A light edge, so it also shows on dark artwork. */
+  outline: 0.02em solid rgba(255, 255, 255, 0.45);
+  -webkit-text-stroke: 0.015em rgba(255, 255, 255, 0.6);
+  font-family: Arial, sans-serif;
+  font-weight: 800;
+  line-height: 1.1;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  transform: rotate(-28deg);
+}
+
+.cert-style-stack {
+  overflow-x: auto;
+  padding: 1.25rem;
+  border-radius: 8px;
+  background: #2a2a28;
+}
+
+.cert-style-zoom {
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+}
+
+.cert-style-zoom .cert-style-page {
+  margin: 0 auto;
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.45);
+}
+
+.cert-style-size {
+  min-height: 44px;
+  margin-bottom: 0.6rem;
+}
+
+@media screen {
+  .cert-style-mark.is-print-only {
+    display: none;
+  }
+}
+
+@media (max-width: 640px) {
+  .cert-style-stack {
+    padding: 0.6rem;
+  }
+}
+
+.cert-style-group {
+  margin-bottom: 1.75rem;
+}
+
+@media print {
+  .cert-style-group {
+    margin: 0;
+  }
+
+  .cert-style-stack,
+  .cert-style-zoom {
+    display: block;
+    overflow: visible;
+    padding: 0;
+    background: none;
+    zoom: 1 !important;
+  }
+
+  .cert-style-zoom .cert-style-page {
+    margin: 0;
+    box-shadow: none;
+  }
+
+  /* Before, never after, so a print job does not end in an empty sheet. */
+  .cert-style-page {
+    break-before: page;
+    break-inside: avoid;
+  }
+
+  .cert-plain-after-style .cert-doc {
+    break-before: page;
+  }
+}

@@ -133,7 +133,7 @@ export default function FindAndReprintPage() {
             type="text"
             inputMode="text"
             autoComplete="off"
-            placeholder="GRL-2026-000005"
+            placeholder="LAB-2026-000005"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             style={{ fontSize: "1.15rem", padding: "0.8rem 1rem" }}

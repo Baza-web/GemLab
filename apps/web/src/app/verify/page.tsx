@@ -40,7 +40,7 @@ export default function VerifyLandingPage() {
             id="certificateNumber"
             value={value}
             onChange={(e) => setValue(e.target.value)}
-            placeholder="e.g. GRL-2026-000001"
+            placeholder="e.g. LAB-2026-000001"
             autoCapitalize="characters"
             autoComplete="off"
             autoCorrect="off"

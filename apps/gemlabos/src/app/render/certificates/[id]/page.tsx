@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { headers } from "next/headers";
 import { notFound } from "next/navigation";
 import type { CertificatePreviewResponse, Laboratory } from "../../../../lib/types";
-import { findPrintLayout } from "../../printLayouts";
+import { findPrintLayout, findStyleLayout, type PrintLayoutProps } from "../../printLayouts";
 import { RenderReady } from "../../RenderReady";
 
 /**
@@ -93,12 +93,19 @@ export default async function RenderCertificatePage({
   }
 
   const layoutKey = Array.isArray(searchParams.layout) ? searchParams.layout[0] : searchParams.layout;
-  const layout = findPrintLayout(data.certificate.type, layoutKey);
+  const props: PrintLayoutProps = {
+    certificate: data.certificate,
+    subject: data.subject,
+    laboratory: data.laboratory,
+    signatureUrl: typeof data.signatureUrl === "string" && data.signatureUrl ? data.signatureUrl : undefined,
+    styles: data.styles,
+  };
+  const layout = findStyleLayout(props, layoutKey) ?? findPrintLayout(data.certificate.type, layoutKey);
   if (!layout) {
     notFound();
   }
 
-  if (layout.printedBy && !layout.printedBy(data.laboratory)) {
+  if (layout.printedFor && !layout.printedFor(props)) {
     return <RenderReady expectQr={false} notPrinted />;
   }
 
@@ -106,12 +113,7 @@ export default async function RenderCertificatePage({
     <>
       <style>{BASE_CSS}</style>
       <main data-render-layout={layout.key}>
-        {layout.render({
-          certificate: data.certificate,
-          subject: data.subject,
-          laboratory: data.laboratory,
-          signatureUrl: typeof data.signatureUrl === "string" && data.signatureUrl ? data.signatureUrl : undefined,
-        })}
+        {layout.render(props)}
       </main>
       <RenderReady expectQr={layout.hasQr} />
     </>

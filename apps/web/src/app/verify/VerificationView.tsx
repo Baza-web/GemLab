@@ -42,7 +42,7 @@ const LABELS: Record<string, string> = {
   treatmentDisclosure: "Treatment",
   isMatchedSet: "Matched set",
   itemDescription: "Description",
-  grlRating: "GRL Rating (%)",
+  grlRating: "Rating (%)",
 };
 const UNITS: Record<string, string> = {
   weightCarats: "ct",

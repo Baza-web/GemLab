@@ -183,6 +183,9 @@ services:
       STRIPE_WEBHOOK_SECRET: ${STRIPE_WEBHOOK_SECRET:-}
       # Who is told by e-mail that a new laboratory is waiting (docs/billing.md).
       SIGNUP_NOTICE_EMAIL: ${SIGNUP_NOTICE_EMAIL:-}
+      # AI helper for laboratories' own certificate designs (optional - DEPLOY.md).
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      CERTIFICATE_STYLE_AI_MODEL: ${CERTIFICATE_STYLE_AI_MODEL:-}
       # Google Drive certificate backup (optional - docs/drive-backup.md).
       GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
       GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}

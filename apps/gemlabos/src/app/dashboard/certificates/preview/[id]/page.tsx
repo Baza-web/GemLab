@@ -12,46 +12,82 @@ import {
   recordCertificatePrintEvent,
 } from "../../../../../lib/api";
 import type {
+  Certificate,
   CertificatePrintHistory,
   CertificatePreviewResponse,
   GemstoneReportLayout,
   Laboratory,
+  StyledCertificate,
 } from "../../../../../lib/types";
 import { CertificateDocument } from "../CertificateDocument";
+import { isGrlLaboratory } from "../grlBranding";
+import { StyleSheets } from "../StylePages";
 
-/** URL token <-> layout key — kept separate from the internal key so the
- * URL stays readable ("?layouts=sapphire,advanced,card") independent of
- * how the layout keys are spelled internally. */
-const URL_TOKEN_TO_LAYOUT: Record<string, GemstoneReportLayout> = {
-  sapphire: "SAPPHIRE",
-  advanced: "ADVANCED",
-  card: "PVC_CARD",
-};
-const LAYOUT_TO_URL_TOKEN: Record<GemstoneReportLayout, string> = {
-  SAPPHIRE: "sapphire",
-  ADVANCED: "advanced",
-  PVC_CARD: "card",
-};
-/** The Owner's "1, 2, 3" order — selection is always normalized to this
- * order regardless of the order checkboxes were ticked in. */
-const LAYOUT_ORDER: GemstoneReportLayout[] = ["SAPPHIRE", "ADVANCED", "PVC_CARD"];
+const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000";
 
-function parseLayoutsParam(raw: string | null): GemstoneReportLayout[] {
-  if (!raw) return ["SAPPHIRE"];
-  const found = raw
-    .split(",")
-    .map((t) => t.trim().toLowerCase())
-    .map((t) => URL_TOKEN_TO_LAYOUT[t])
-    .filter((v): v is GemstoneReportLayout => Boolean(v));
-  const unique = LAYOUT_ORDER.filter((l) => found.includes(l));
-  return unique.length > 0 ? unique : ["SAPPHIRE"];
+/** One thing that can be ticked and printed. */
+interface PrintChoice {
+  /** Short name in the page address: "?layouts=sapphire,card". */
+  token: string;
+  label: string;
+  /** Recorded in the print history. */
+  key: string;
+  /** Small cards go to the card printer, in their own print job. */
+  job: "paper" | "card";
+  sizeMm: [number, number];
+  /** Set for the laboratory's own design. */
+  style?: StyledCertificate;
 }
 
-const LAYOUT_LABELS: Record<GemstoneReportLayout, string> = {
-  SAPPHIRE: "1 Sapphire Report",
-  ADVANCED: "2 Advanced Report",
-  PVC_CARD: "3 PVC Card",
+/** Up to this size a design is treated as a card, not a sheet of paper. */
+const CARD_MAX_MM = [100, 70];
+
+/** GRL's own layouts, in the Owner's "1, 2, 3" order. */
+const GRL_CHOICES: PrintChoice[] = [
+  { token: "sapphire", label: "1 Sapphire Report", key: "SAPPHIRE", job: "paper", sizeMm: [210, 297] },
+  { token: "advanced", label: "2 Advanced Report", key: "ADVANCED", job: "paper", sizeMm: [99, 210] },
+  { token: "card", label: "3 PVC Card", key: "PVC_CARD", job: "card", sizeMm: [85.6, 53.98] },
+];
+const PLAIN_CHOICE: PrintChoice = {
+  token: "plain",
+  label: "Plain certificate",
+  key: "CERTIFICATE",
+  job: "paper",
+  sizeMm: [210, 297],
 };
+
+/** What this certificate can be printed as: the laboratory's own designs
+ * first, then GRL's reports for GRL, or the plain certificate for others. */
+function choicesFor(preview: CertificatePreviewResponse, laboratory: Laboratory | null): PrintChoice[] {
+  const own = preview.styles.map((style): PrintChoice => {
+    const { widthMm, heightMm } = style.layout;
+    const small = Math.max(widthMm, heightMm) <= CARD_MAX_MM[0] && Math.min(widthMm, heightMm) <= CARD_MAX_MM[1];
+    return {
+      token: `style-${style.versionId}`,
+      label: style.name,
+      key: style.key,
+      job: small ? "card" : "paper",
+      sizeMm: [widthMm, heightMm],
+      style,
+    };
+  });
+  const grl = preview.certificate.type === "GEMSTONE_IDENTIFICATION" && isGrlLaboratory(laboratory);
+  return [...own, ...(grl ? GRL_CHOICES : [PLAIN_CHOICE])];
+}
+
+function parseLayoutsParam(raw: string | null, choices: PrintChoice[]): PrintChoice[] {
+  const tokens = (raw ?? "").split(",").map((token) => token.trim().toLowerCase());
+  const found = choices.filter((choice) => tokens.includes(choice.token));
+  if (found.length > 0) return found;
+  const own = choices.filter((choice) => choice.style);
+  return own.length > 0 ? own : choices.slice(0, 1);
+}
+
+function markFor(certificate: Certificate): string | null {
+  if (certificate.status === "ISSUED") return null;
+  if (certificate.status === "DRAFT" || certificate.status === "PENDING_APPROVAL") return "Draft";
+  return certificate.status.toLowerCase();
+}
 
 type PrintStage = "idle" | "await-card";
 
@@ -79,7 +115,8 @@ export default function CertificatePreviewPage() {
   const [photoRetryToken, setPhotoRetryToken] = useState(0);
   const docRef = useRef<HTMLDivElement>(null);
 
-  const selectedLayouts = useMemo(() => parseLayoutsParam(searchParams.get("layouts")), [searchParams]);
+  const choices = useMemo(() => (preview ? choicesFor(preview, laboratory) : []), [preview, laboratory]);
+  const selected = useMemo(() => parseLayoutsParam(searchParams.get("layouts"), choices), [choices, searchParams]);
 
   const refreshPrintHistory = useCallback(() => {
     fetchCertificatePrintHistory(params.id)
@@ -102,46 +139,40 @@ export default function CertificatePreviewPage() {
       .finally(() => setLoading(false));
   }, [params.id, refreshPrintHistory]);
 
-  const writeLayoutsToUrl = useCallback(
-    (next: GemstoneReportLayout[]) => {
-      const qs = new URLSearchParams(searchParams.toString());
-      qs.set("layouts", next.map((l) => LAYOUT_TO_URL_TOKEN[l]).join(","));
-      router.replace(`${pathname}?${qs.toString()}`, { scroll: false });
-    },
-    [pathname, router, searchParams],
-  );
-
   const toggleLayout = useCallback(
-    (key: GemstoneReportLayout) => {
+    (toggled: PrintChoice) => {
       setTickError(null);
-      const has = selectedLayouts.includes(key);
-      if (has && selectedLayouts.length === 1) {
+      const has = selected.includes(toggled);
+      if (has && selected.length === 1) {
         setTickError("At least one certificate must stay selected.");
         return;
       }
-      const next = has ? selectedLayouts.filter((l) => l !== key) : LAYOUT_ORDER.filter(
-        (l) => l === key || selectedLayouts.includes(l),
-      );
-      writeLayoutsToUrl(next);
+      const next = choices.filter((choice) => (choice === toggled ? !has : selected.includes(choice)));
+      const qs = new URLSearchParams(searchParams.toString());
+      qs.set("layouts", next.map((choice) => choice.token).join(","));
+      router.replace(`${pathname}?${qs.toString()}`, { scroll: false });
     },
-    [selectedLayouts, writeLayoutsToUrl],
+    [choices, pathname, router, searchParams, selected],
   );
 
-  const paperTicked = selectedLayouts.includes("SAPPHIRE") || selectedLayouts.includes("ADVANCED");
-  const cardTicked = selectedLayouts.includes("PVC_CARD");
+  const paper = selected.filter((choice) => choice.job === "paper");
+  const cards = selected.filter((choice) => choice.job === "card");
+  const paperTicked = paper.length > 0;
+  const cardTicked = cards.length > 0;
+  // GRL's own reports, drawn together by CertificateDocument.
+  const grlLayouts = selected.filter((choice) => GRL_CHOICES.includes(choice)).map((c) => c.key as GemstoneReportLayout);
+  const grlPaperTicked = grlLayouts.some((key) => key !== "PVC_CARD");
+  const grlCardTicked = grlLayouts.includes("PVC_CARD");
+  const withTerms = grlPaperTicked && includeTerms;
 
   const printSummary = useMemo(() => {
-    const paperNames: string[] = [];
-    if (selectedLayouts.includes("SAPPHIRE")) paperNames.push("Sapphire Report");
-    if (selectedLayouts.includes("ADVANCED")) paperNames.push("Advanced Report");
-    if (paperNames.length > 0 && includeTerms) paperNames.push("Terms page");
+    const name = (choice: PrintChoice) => choice.label.replace(/^\d /, "");
+    const paperNames = [...paper.map(name), ...(withTerms ? ["Terms page"] : [])];
     const paperPart = paperNames.length > 0 ? `${paperNames.join(", ")} (paper)` : "";
-    const cardPart = cardTicked ? "PVC Card (card printer)" : "";
+    const cardPart = cards.length > 0 ? `${cards.map(name).join(", ")} (card printer)` : "";
     if (paperPart && cardPart) return `Will print: ${paperPart} · then ${cardPart}`;
-    if (paperPart) return `Will print: ${paperPart}`;
-    if (cardPart) return `Will print: ${cardPart}`;
-    return "";
-  }, [cardTicked, includeTerms, selectedLayouts]);
+    return paperPart || cardPart ? `Will print: ${paperPart || cardPart}` : "";
+  }, [cards, paper, withTerms]);
 
   // Fires from each rendered copy's photo <img> (there can be more than
   // one on screen at once — e.g. Sapphire + Card both ticked, same
@@ -151,10 +182,17 @@ export default function CertificatePreviewPage() {
   const handlePhotoStatus = useCallback((status: "loaded" | "error") => {
     setPhotoError(status === "error");
   }, []);
-  const handlePhotoRetry = useCallback(() => {
-    setPhotoError(false);
-    setPhotoRetryToken((v) => v + 1);
+  // A design has several different pictures, so one that loads says nothing
+  // about another that did not: only a retry clears this.
+  const handleStylePicture = useCallback((status: "loaded" | "error") => {
+    if (status === "error") setPhotoError(true);
   }, []);
+  const handlePhotoRetry = useCallback(async () => {
+    setPhotoError(false);
+    // The addresses last five minutes, so ask for new ones first.
+    await fetchCertificatePreview(params.id).then(setPreview, () => undefined);
+    setPhotoRetryToken((v) => v + 1);
+  }, [params.id]);
 
   // Print must never fire while an image is still mid-fetch (a half
   // -loaded photo/logo/QR can print blank) — wait for every <img> within
@@ -183,11 +221,9 @@ export default function CertificatePreviewPage() {
       // opens — best-effort and non-blocking: a failed log call must
       // never stop a lab from actually printing the certificate.
       if (preview?.certificate.status === "ISSUED") {
-        const jobLayouts =
-          job === "card" ? ["PVC_CARD"] : selectedLayouts.filter((l) => l !== "PVC_CARD");
         recordCertificatePrintEvent(params.id, {
-          layouts: jobLayouts,
-          includedTerms: job === "paper" && includeTerms,
+          layouts: (job === "card" ? cards : paper).map((choice) => choice.key),
+          includedTerms: job === "paper" && withTerms,
         })
           .then(refreshPrintHistory)
           .catch((err) => console.error("Failed to record print event (printing continues anyway):", err));
@@ -203,7 +239,7 @@ export default function CertificatePreviewPage() {
       window.addEventListener("afterprint", onAfterPrint);
       window.print();
     },
-    [cardTicked, includeTerms, params.id, preview, refreshPrintHistory, selectedLayouts, waitForImagesToLoad],
+    [cardTicked, cards, paper, params.id, preview, refreshPrintHistory, waitForImagesToLoad, withTerms],
   );
 
   const handlePrintClick = useCallback(() => {
@@ -244,7 +280,15 @@ export default function CertificatePreviewPage() {
     );
   }
 
-  const isGemstoneType = preview.certificate.type === "GEMSTONE_IDENTIFICATION";
+  const { certificate } = preview;
+  const severalChoices = choices.length > 1;
+  const qrValue = certificate.qrIdentifier ? `${SITE_URL}/verify/qr/${certificate.qrIdentifier.qrCode}` : null;
+  const ownStyles = selected.filter((choice) => choice.style);
+  const plainTicked = selected.includes(PLAIN_CHOICE);
+  const styleProblems =
+    certificate.status === "DRAFT"
+      ? [...new Set(preview.styles.flatMap((style) => style.layout.problems.map((problem) => problem.message)))]
+      : [];
 
   return (
     <div>
@@ -260,9 +304,9 @@ export default function CertificatePreviewPage() {
           </Link>
           <h1 className="gl-page-title">Certificate Preview</h1>
           <p className="gl-page-subtitle">
-            {isGemstoneType
+            {severalChoices
               ? "Tick any combination of certificates, then print — each shows exactly the data entered."
-              : "This certificate type has one fixed printed layout."}
+              : "This certificate has one printed layout."}
           </p>
           {preview.certificate.status === "ISSUED" && printHistory && printHistory.count > 0 && (
             <div style={{ marginTop: "0.5rem" }}>
@@ -312,14 +356,23 @@ export default function CertificatePreviewPage() {
         style={{ display: "flex", flexDirection: "column", alignItems: "flex-end", gap: "0.5rem" }}
       >
         <div style={{ display: "flex", alignItems: "center", gap: "0.9rem", flexWrap: "wrap", justifyContent: "flex-end" }}>
-          {isGemstoneType && (
+          {severalChoices && (
             <fieldset
-              style={{ display: "flex", alignItems: "center", gap: "0.9rem", border: "none", padding: 0, margin: 0 }}
+              style={{
+                display: "flex",
+                alignItems: "center",
+                gap: "0 0.9rem",
+                flexWrap: "wrap",
+                border: "none",
+                padding: 0,
+                margin: 0,
+                minWidth: 0,
+              }}
             >
               <legend className="gl-sr-only">Printed certificates to include</legend>
-              {LAYOUT_ORDER.map((key) => (
+              {choices.map((choice) => (
                 <label
-                  key={key}
+                  key={choice.token}
                   style={{
                     display: "flex",
                     alignItems: "center",
@@ -331,22 +384,22 @@ export default function CertificatePreviewPage() {
                 >
                   <input
                     type="checkbox"
-                    checked={selectedLayouts.includes(key)}
-                    onChange={() => toggleLayout(key)}
+                    checked={selected.includes(choice)}
+                    onChange={() => toggleLayout(choice)}
                     style={{ width: 18, height: 18 }}
                   />
-                  {LAYOUT_LABELS[key]}
+                  {choice.label}
                 </label>
               ))}
             </fieldset>
           )}
-          {isGemstoneType && paperTicked && (
+          {grlPaperTicked && (
             <label style={{ display: "flex", alignItems: "center", gap: "0.4rem", fontSize: "0.82rem" }}>
               <input type="checkbox" checked={includeTerms} onChange={(e) => setIncludeTerms(e.target.checked)} />
               Include Terms &amp; Limitation page
             </label>
           )}
-          {isGemstoneType && cardTicked && (
+          {grlCardTicked && (
             <label style={{ display: "flex", alignItems: "center", gap: "0.4rem", fontSize: "0.82rem" }}>
               <input type="checkbox" checked={bleed} onChange={(e) => setBleed(e.target.checked)} />
               Include 3&nbsp;mm bleed
@@ -357,7 +410,7 @@ export default function CertificatePreviewPage() {
             className="gl-button"
             onClick={handlePrintClick}
             disabled={(!paperTicked && !cardTicked) || photoError}
-            title={photoError ? "The stone photo could not be loaded — retry before printing" : undefined}
+            title={photoError ? "A picture could not be loaded — retry before printing" : undefined}
           >
             <Printer />
             {printStage === "await-card" ? "Print card" : "Print"}
@@ -380,16 +433,17 @@ export default function CertificatePreviewPage() {
               justifyContent: "flex-end",
             }}
           >
-            The stone photo could not be loaded. Try again before printing.
+            {ownStyles.length > 0 ? "A picture on this certificate" : "The stone photo"} could not be loaded. Try again
+            before printing.
             <button type="button" className="gl-button-secondary gl-button-sm" onClick={handlePhotoRetry}>
               Retry
             </button>
           </p>
         )}
-        {isGemstoneType && printStage === "idle" && printSummary && (
+        {severalChoices && printStage === "idle" && printSummary && (
           <p style={{ margin: 0, fontSize: "0.78rem", color: "var(--gl-muted)" }}>{printSummary}</p>
         )}
-        {cardTicked && cardOverflowFields.length > 0 && (
+        {grlCardTicked && cardOverflowFields.length > 0 && (
           <p className="gl-error" style={{ margin: 0, fontSize: "0.8rem", maxWidth: 420, textAlign: "right" }}>
             {cardOverflowFields.join(", ")} {cardOverflowFields.length === 1 ? "is" : "are"} too long for the PVC
             card at its smallest readable size — shorten the value or print a paper report instead.
@@ -397,10 +451,10 @@ export default function CertificatePreviewPage() {
         )}
       </div>
 
-      {isGemstoneType && printStage === "await-card" && (
+      {printStage === "await-card" && (
         <div className="gl-card" data-print-hide="true" style={{ marginBottom: "1rem", padding: "0.9rem 1.1rem" }}>
           <p style={{ margin: 0, fontWeight: 600 }}>
-            Step 2 of 2 — PVC card. Load the card printer, then press &ldquo;Print card&rdquo;.
+            Step 2 of 2 — card. Load the card printer, then press &ldquo;Print card&rdquo;.
           </p>
           <button
             type="button"
@@ -413,13 +467,54 @@ export default function CertificatePreviewPage() {
         </div>
       )}
 
-      {isGemstoneType ? (
-        <div ref={docRef}>
+      {styleProblems.length > 0 && (
+        <div className="gl-card" data-print-hide="true" role="status" style={{ marginBottom: "1rem", padding: "0.9rem 1.1rem" }}>
+          <p style={{ margin: "0 0 0.4rem", fontWeight: 600 }}>This draft cannot be issued in your own design yet</p>
+          <ul style={{ margin: 0, paddingLeft: "1.1rem", fontSize: "0.88rem", lineHeight: 1.5 }}>
+            {styleProblems.map((problem) => (
+              <li key={problem}>{problem}</li>
+            ))}
+          </ul>
+        </div>
+      )}
+
+      <div ref={docRef}>
+        {ownStyles.map(
+          (choice) =>
+            choice.style && (
+              <div key={choice.token} data-print-job-scope={choice.job} className="cert-style-group">
+                <div className="grl-sheet-heading">
+                  {choice.label} — {choice.sizeMm[0]} × {choice.sizeMm[1]} mm
+                </div>
+                <StyleSheets
+                  layout={choice.style.layout}
+                  pictures={choice.style.pictures}
+                  qrValue={qrValue}
+                  mark={markFor(certificate)}
+                  onPictureStatus={handleStylePicture}
+                  retryToken={photoRetryToken}
+                />
+              </div>
+            ),
+        )}
+        {plainTicked && (
+          <div data-print-job-scope="paper" className={ownStyles.length > 0 ? "cert-plain-after-style" : undefined}>
+            <div className="cert-doc-screen-wrap">
+              <CertificateDocument
+                certificate={certificate}
+                subject={preview.subject}
+                laboratory={laboratory}
+                selectedLayouts={[]}
+              />
+            </div>
+          </div>
+        )}
+        {grlLayouts.length > 0 && (
           <CertificateDocument
-            certificate={preview.certificate}
+            certificate={certificate}
             subject={preview.subject}
             laboratory={laboratory}
-            selectedLayouts={selectedLayouts}
+            selectedLayouts={grlLayouts}
             includeTerms={includeTerms}
             bleed={bleed}
             signatureUrl={preview.signatureUrl ?? undefined}
@@ -427,19 +522,8 @@ export default function CertificatePreviewPage() {
             onPhotoStatusChange={handlePhotoStatus}
             photoRetryToken={photoRetryToken}
           />
-        </div>
-      ) : (
-        <div className="cert-doc-screen-wrap" ref={docRef}>
-          <CertificateDocument
-            certificate={preview.certificate}
-            subject={preview.subject}
-            laboratory={laboratory}
-            selectedLayouts={selectedLayouts}
-            onPhotoStatusChange={handlePhotoStatus}
-            photoRetryToken={photoRetryToken}
-          />
-        </div>
-      )}
+        )}
+      </div>
     </div>
   );
 }

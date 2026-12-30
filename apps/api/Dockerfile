@@ -71,7 +71,7 @@ RUN --mount=type=cache,id=gemlab-pnpm-glibc,target=/pnpm/store,sharing=locked \
     pnpm --filter @gemlab/api deploy --prod /out/api \
  && cd /out/api \
  && /repo/apps/api/node_modules/.bin/prisma generate --schema prisma/schema.prisma \
- && node -e "require('@prisma/client'); require('argon2')"
+ && node -e "require('@prisma/client'); require('argon2'); require('sharp'); require('@hyzyla/pdfium')"
 
 # The Prisma CLI is a devDependency, but the container runs
 # `prisma migrate deploy` on every start - so it gets its own small tree,

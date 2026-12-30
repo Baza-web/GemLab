@@ -46,9 +46,10 @@ GemLab Certificates — <Laboratory name>/
 - The certificate number is the automatic one, or the one typed in at
   issue (docs/certificate-engine.md, "Numbering").
 - The year is the year of issue in the laboratory's own timezone.
-- Gemstone identification certificates have the four PDFs above. Every
-  other certificate type has one fixed layout:
-  `<certificate number> - Certificate.pdf`.
+- The four PDFs above are Gem Research Lab's gemstone certificates. A
+  certificate issued in a laboratory's own design has one PDF per design,
+  named after it (`<certificate number> - <design name>.pdf`). Everything
+  else has `<certificate number> - Certificate.pdf`.
 - The PDFs are printed from the same page components staff print from the
   certificate Preview screen, with the real QR code and no "preview"
   watermark.
@@ -139,6 +140,9 @@ Terms & Limitation A4 landscape, PVC Card CR80) are read from the Preview
 screen's own list, `apps/gemlabos/src/app/dashboard/certificates/preview/layouts.ts`,
 so the archive always matches what staff print. `render/printLayouts.tsx`
 turns that list into PDF files and covers the other certificate types.
+A laboratory's own designs (`docs/certificate-engine.md`) are listed per
+certificate by the API itself, with layout keys `STYLE_<version id>`, and are
+drawn by the same `StylePages` component as the Preview.
 
 **If the renderer is not configured** (`CHROMIUM_PATH` / `RENDER_BASE_URL`
 missing), backups still run: JSON, photos and QR are uploaded and the row

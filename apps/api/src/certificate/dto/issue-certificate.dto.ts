@@ -1,4 +1,4 @@
-import { IsOptional, IsString, MaxLength } from "class-validator";
+import { ArrayMaxSize, IsArray, IsOptional, IsString, MaxLength } from "class-validator";
 
 /**
  * Optional body of `POST /certificates/:id/issue`.
@@ -18,4 +18,13 @@ export class IssueCertificateDto {
   @IsString()
   @MaxLength(200)
   certificateNumber?: string;
+
+  /** Which of the laboratory's own designs this certificate is issued in.
+   * Absent: every approved design for its type. Empty: none, so it prints in
+   * the standard layouts only. The choice is permanent. */
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(20)
+  @IsString({ each: true })
+  styleIds?: string[];
 }

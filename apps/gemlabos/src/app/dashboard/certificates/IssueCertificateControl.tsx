@@ -3,6 +3,7 @@
 import { useId, useState } from "react";
 import { Stamp } from "lucide-react";
 import { ApiError, issueCertificate } from "../../../lib/api";
+import type { UsableStyle } from "../../../lib/certificateStyleApi";
 
 /** Mirrors the API's rule (apps/api/src/certificate/certificate-number.ts)
  * so an obviously unusable number is caught before the round trip. The
@@ -25,6 +26,7 @@ const MANUAL_NUMBER_RULE =
 export function IssueCertificateControl({
   certificateId,
   paused = false,
+  styles = [],
   onIssued,
   onRefused,
 }: {
@@ -32,6 +34,8 @@ export function IssueCertificateControl({
   /** The month's allowance is used up or the subscription has ended; the
    * notice at the top of the page says why. */
   paused?: boolean;
+  /** The laboratory's own designs for this kind of certificate. */
+  styles?: UsableStyle[];
   onIssued: () => Promise<void> | void;
   /** The plan allows no more certificates, e.g. a colleague issued the last one. */
   onRefused?: () => void;
@@ -41,6 +45,7 @@ export function IssueCertificateControl({
   const [fieldError, setFieldError] = useState<string | null>(null);
   const [generalError, setGeneralError] = useState<string | null>(null);
   const [issuing, setIssuing] = useState(false);
+  const [leftOut, setLeftOut] = useState<string[]>([]);
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -55,11 +60,21 @@ export function IssueCertificateControl({
 
     setIssuing(true);
     try {
-      await issueCertificate(certificateId, candidate);
+      await issueCertificate(
+        certificateId,
+        candidate,
+        // Only sent when something was unticked, so a design approved a
+        // moment ago is not missed.
+        leftOut.length > 0
+          ? styles.filter((style) => !leftOut.includes(style.styleId)).map((style) => style.styleId)
+          : undefined,
+      );
       await onIssued();
     } catch (err) {
       const message = err instanceof ApiError ? String(err.message) : "Could not issue the certificate. Please try again.";
-      if (err instanceof ApiError && (err.status === 400 || err.status === 409) && candidate) {
+      if (err instanceof ApiError && err.code === "CERTIFICATE_TEXT_DOES_NOT_FIT") {
+        setGeneralError(message);
+      } else if (err instanceof ApiError && (err.status === 400 || err.status === 409) && candidate) {
         setFieldError(message);
       } else if (
         err instanceof ApiError &&
@@ -115,6 +130,34 @@ export function IssueCertificateControl({
           Leave blank to generate automatically
         </p>
       </div>
+
+      {styles.length > 0 && (
+        <fieldset style={{ border: 0, padding: 0, margin: "0 0 0.6rem", minWidth: 0 }}>
+          <legend style={{ padding: 0, fontSize: "0.82rem", fontWeight: 600 }}>Your own design</legend>
+          {styles.map((style) => (
+            <label
+              key={style.styleId}
+              style={{ display: "flex", alignItems: "center", gap: "0.55rem", minHeight: 44, cursor: "pointer" }}
+            >
+              <input
+                type="checkbox"
+                checked={!leftOut.includes(style.styleId)}
+                disabled={issuing || paused}
+                onChange={(e) =>
+                  setLeftOut((prev) =>
+                    e.target.checked ? prev.filter((id) => id !== style.styleId) : [...prev, style.styleId],
+                  )
+                }
+                style={{ width: 18, height: 18, flexShrink: 0 }}
+              />
+              {style.name}
+            </label>
+          ))}
+          <p style={{ margin: 0, fontSize: "0.78rem", color: "var(--gl-fg-muted)" }}>
+            Fixed once issued: the certificate always prints in the design ticked here.
+          </p>
+        </fieldset>
+      )}
 
       <button type="submit" className="gl-button" disabled={issuing || paused} style={{ minHeight: 44 }}>
         <Stamp />

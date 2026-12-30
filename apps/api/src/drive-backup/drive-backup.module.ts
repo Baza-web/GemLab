@@ -1,5 +1,6 @@
 import { Module } from "@nestjs/common";
 import { CertificateModule } from "../certificate/certificate.module";
+import { CertificateStyleModule } from "../certificate-style/certificate-style.module";
 import { DocumentModule } from "../document/document.module";
 import { LaboratoryModule } from "../laboratory/laboratory.module";
 import { BackupQueueModule } from "./backup-queue.module";
@@ -23,7 +24,7 @@ import { RenderController } from "./render.controller";
  * preview data it renders) — one direction each, no cycle.
  */
 @Module({
-  imports: [BackupQueueModule, CertificateModule, DocumentModule, LaboratoryModule],
+  imports: [BackupQueueModule, CertificateModule, CertificateStyleModule, DocumentModule, LaboratoryModule],
   controllers: [DriveBackupController, DriveOAuthCallbackController, RenderController],
   providers: [
     GoogleDriveClient,

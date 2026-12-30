@@ -11,7 +11,8 @@ headless-Chromium PDF rendering as a BullMQ background job, the
 ApprovalModule workflow) is the long-term design and stays the target for
 Phase 4/5. For the first shipped slice, the Owner chose a smaller MVP:
 
-- **Fixed layout per certificate type, branding only.** No visual template
+- **Fixed layout per certificate type, branding only.** (Since replaced: see
+  "A laboratory's own certificate style" below.) No visual template
   editor. Each of the 5 certificate types (below) has one well-designed,
   hard-coded layout; a laboratory customizes only its logo, primary color,
   and header/footer text (`Laboratory.logoUrl`/`primaryColor`, already in
@@ -118,7 +119,83 @@ Issue
 Render final PDF -> store in object storage (immutable) -> archive
 ```
 
-## Template model (target design, Phase 4/5)
+## A laboratory's own certificate style (built)
+
+Every laboratory prints its certificates in its own design. It sends what it
+prints today (**Settings → Your own certificate design**); the platform owner
+turns that into a *certificate style*; the laboratory approves it. After that
+staff only enter the stone's details, and preview, print and the Drive copies
+show the laboratory's own certificate at its real size.
+
+```
+REQUESTED ─► DRAFT ─► WAITING_FOR_LAB ─► APPROVED ─► RETIRED
+               ▲              │              │
+               └─ change asked for ◄─────────┘ (as a new version; the
+                                                present one stays in use)
+```
+
+| Step | Who | Where |
+|---|---|---|
+| Send samples, notes and the ownership tick | laboratory, `laboratory:update` | GemlabOS → Settings |
+| Prepare the design | platform owner | GemlabOS → `/platform/styles` |
+| Check at true size, approve or ask for a change | laboratory, `laboratory:update` | GemlabOS → Settings |
+| Choose it when issuing | staff, `certificate:issue` | Issue Certificates |
+
+**Ownership.** A request is refused without "This is our own laboratory's
+design and we may use it." The sentence, the person and the time are stored
+with the style and in the audit log. The platform owner has no way to approve
+on a laboratory's behalf.
+
+**A style is data, not code.** A version is a page size in millimetres and one
+to four pages, each with one background picture and a list of placed elements:
+a detail of the certificate, fixed words, stone photo, picture or logo,
+signature, QR code. `certificate-style/design.ts` rebuilds it field by field
+and refuses anything it does not know. Uploads are JPG, PNG or PDF, recognised
+by their contents. Pictures are written again (hidden data such as a photo's
+place is dropped) and a PDF page is painted to a picture at 300 dots per inch
+in a separate thread with a time limit; no HTML, SVG, script or font from an
+upload ever reaches a page. The offered typefaces are open-licence files kept
+in this repository (`apps/gemlabos/public/certificate-fonts`, each with its
+licence; rebuilt by `pnpm --filter @gemlab/api fonts:build`).
+
+**One place decides the layout.** `certificate-style/style-layout.ts` in the
+API works out the lines, sizes and places, using the typefaces' real widths.
+The builder, the laboratory's check, the staff preview, the print and the
+archived PDF all draw that one result, so they cannot differ.
+
+**Text never runs over and is never cut.** It is printed smaller, down to the
+smallest size set for that element, or on more lines where the design allows
+it. If it still does not fit, or a letter is not in the typeface, staff are
+told beside the field when they save the draft, and `POST
+/certificates/:id/issue` refuses with `CERTIFICATE_TEXT_DOES_NOT_FIT`. The
+certificate stays a draft and no number is used.
+
+**An issued certificate never changes.** Issuing stores a `CertificateStyleUse`
+row: the exact style version and a copy of every printed detail. Reprints are
+drawn from that row only. A new version, a stopped style, a renamed laboratory
+or an edited stone changes nothing on it. A certificate issued before its
+laboratory had a style keeps the layout it had. As everywhere else, a QR code
+exists only from `ISSUED`, only a valid certificate carries the signature, and
+drafts and revoked certificates are watermarked on every page. (The one thing
+taken from the present is the signature *picture*: it is remembered as a
+document, and documents are not overwritten.)
+
+**The three GRL layouts** (Sapphire Report, Advanced Report, PVC Card, with
+Terms & Limitation) stay hand-coded and belong to GRL alone. Any other
+laboratory without a style of its own prints a plain certificate in its own
+name.
+
+**AI helper (optional).** With `ANTHROPIC_API_KEY` set, the builder can send
+the chosen sample to Claude and gets suggested places back
+(`certificate-style-ai.service.ts`). Words on the sample are treated as data,
+never as instructions; the answer goes through the same strict check as a
+design made by hand, is never saved or sent by itself, and "Undo" removes it.
+Without a key the builder says so and everything is placed by hand.
+
+## Template model (original target design)
+
+Built in a simpler form as the certificate style above; kept for the parts
+still open, such as filling a design from examination records.
 
 - `CertificateTemplate` (laboratory-owned) has many `CertificateTemplateVersion`
   rows. A version carries: background/layout asset reference, field

@@ -12,6 +12,7 @@ import {
 } from "../../../../lib/types";
 import { QrCode } from "../QrCode";
 import { AdvancedReportSheet, SapphireReportSheet, TermsSheet } from "./GrlReportSheets";
+import { isGrlLaboratory } from "./grlBranding";
 import { GRL_PAPER_LAYOUTS } from "./layouts";
 import { PvcCard } from "./PvcCard";
 import { RevokedWatermark } from "./RevokedWatermark";
@@ -106,9 +107,11 @@ function statusBadgeClass(status: Certificate["status"]): string {
 
 function QrAndSignature({
   certificate,
+  laboratory,
   verifyUrl,
 }: {
   certificate: Certificate;
+  laboratory: Laboratory | null;
   verifyUrl: string | null;
 }) {
   const isIssued = Boolean(certificate.qrIdentifier);
@@ -137,7 +140,7 @@ function QrAndSignature({
             ? certificate.data.authorizedBy
             : "Authorized Signatory"}
         </div>
-        <div className="cert-doc-signature-role">Gem Research Laboratory</div>
+        <div className="cert-doc-signature-role">{laboratory?.name ?? ""}</div>
       </div>
     </div>
   );
@@ -208,8 +211,8 @@ export function CertificateDocument({
   certificate: Certificate;
   subject: CertificatePreviewSubject | null;
   laboratory: Laboratory | null;
-  /** Only meaningful for GEMSTONE_IDENTIFICATION — ignored for every other
-   * (single fixed layout) certificate type. Any combination, in any
+  /** Only meaningful for GRL's GEMSTONE_IDENTIFICATION — ignored for every
+   * other (single fixed layout) certificate. Any combination, in any
    * number: the Owner picks "1 and 2", "3 and 2", etc. */
   selectedLayouts: GemstoneReportLayout[];
   /** Paper reports only: append the Terms & Limitation page after
@@ -239,7 +242,10 @@ export function CertificateDocument({
   const heroPhoto = subject?.photos?.[0];
   const revoked = certificate.status === "REVOKED";
 
-  if (certificate.type === "GEMSTONE_IDENTIFICATION") {
+  // These reports and the card are GRL's own designs, with its name, its
+  // gemmologist and its accreditations. Every other laboratory gets the plain
+  // certificate below, or its own design (StylePages.tsx).
+  if (certificate.type === "GEMSTONE_IDENTIFICATION" && isGrlLaboratory(laboratory)) {
     const reportNumber = certificate.certificateNumber ?? "Allocated upon issuance";
     const date = certificate.issuedAt ? formatLongDate(certificate.issuedAt) : formatLongDate(certificate.createdAt);
     const reference = typeof data.referenceNumber === "string" && data.referenceNumber ? data.referenceNumber : "—";
@@ -326,7 +332,7 @@ export function CertificateDocument({
     );
   }
 
-  // The other 4 certificate types: unchanged single fixed layout per type.
+  // The plain certificate: one fixed layout per type, in the laboratory's name.
   const fields = CERTIFICATE_FIELDS_BY_TYPE[certificate.type];
   const sectionTitle =
     certificate.type === "DIAMOND_GRADING"
@@ -335,7 +341,9 @@ export function CertificateDocument({
         ? "Origin Opinion"
         : certificate.type === "JEWELLERY_APPRAISAL"
           ? "Appraisal Details"
-          : "Pearl Identification";
+          : certificate.type === "GEMSTONE_IDENTIFICATION"
+            ? "Identification"
+            : "Pearl Identification";
   const body = (
     <>
       <div className="cert-doc-section-title">{sectionTitle}</div>
@@ -352,7 +360,7 @@ export function CertificateDocument({
         <CertificateHeader laboratory={laboratory} certificate={certificate} />
         <MetaRow certificate={certificate} subject={subject} />
         {body}
-        <QrAndSignature certificate={certificate} verifyUrl={verifyUrl} />
+        <QrAndSignature certificate={certificate} laboratory={laboratory} verifyUrl={verifyUrl} />
       </div>
     </div>
   );

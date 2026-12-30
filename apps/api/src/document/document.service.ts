@@ -31,7 +31,8 @@ export class DocumentService {
 
   async upload(
     laboratoryId: string,
-    uploadedByUserId: string,
+    /** Null when the platform owner stores it for the laboratory. */
+    uploadedByUserId: string | null,
     category: DocumentCategory,
     file: UploadedFileLike,
     previousVersionId?: string,

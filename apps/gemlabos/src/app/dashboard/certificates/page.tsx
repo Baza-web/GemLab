@@ -12,6 +12,13 @@ import {
   fetchJewelleryItems,
 } from "../../../lib/api";
 import {
+  checkStyleText,
+  fetchUsableStyles,
+  type StyleTextProblem,
+  type UsableStyle,
+} from "../../../lib/certificateStyleApi";
+import { prefillCertificate } from "../../../lib/certificatePrefill";
+import {
   CERTIFICATE_FIELDS_BY_TYPE,
   CERTIFICATE_TYPE_LABELS,
   certificateBadgeClass,
@@ -70,18 +77,25 @@ export default function CertificatesPage() {
 
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [usableStyles, setUsableStyles] = useState<UsableStyle[]>([]);
+  // Text that would not fit the laboratory's own design. Asked before the
+  // draft is saved, because a saved draft cannot be changed.
+  const [tooLong, setTooLong] = useState<StyleTextProblem[]>([]);
 
   const fieldSpecs = useMemo(() => CERTIFICATE_FIELDS_BY_TYPE[type], [type]);
 
   async function refresh() {
-    const [certs, gems, jewellery, currentAllowance] = await Promise.all([
+    const [certs, gems, jewellery, currentAllowance, currentStyles] = await Promise.all([
       fetchCertificates(),
       fetchGemstones(),
       fetchJewelleryItems(),
       // Only a notice: the page still works without it, and the server
       // checks the allowance again when a certificate is issued.
       fetchCertificateAllowance().catch(() => null),
+      // Without these the server still uses every approved design.
+      fetchUsableStyles().catch(() => []),
     ]);
+    setUsableStyles(currentStyles);
     setAllowance(currentAllowance);
     setCertificates(certs);
     setGemstones(gems);
@@ -101,6 +115,7 @@ export default function CertificatesPage() {
   function handleTypeChange(next: CertificateType) {
     setType(next);
     setFields({});
+    setTooLong([]);
     if (next === "JEWELLERY_APPRAISAL") {
       setSubjectKind("jewellery");
       setSubjectId("");
@@ -110,9 +125,23 @@ export default function CertificatesPage() {
     }
   }
 
-  async function handleSubmit(e: React.FormEvent) {
+  function chooseSubject(kind: "gemstone" | "jewellery", id: string) {
+    const all: Array<Gemstone | JewelleryItem> = [...gemstones, ...jewelleryItems];
+    const find = (wanted: string) => all.find((entry) => entry.id === wanted);
+    setFields((current) => prefillCertificate(current, fieldSpecs, find(subjectId), find(id)));
+    setTooLong([]);
+    setSubjectKind(kind);
+    setSubjectId(id);
+  }
+
+  function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
+    void save(false);
+  }
+
+  async function save(evenIfTooLong: boolean) {
     setError(null);
+    setTooLong([]);
     setSubmitting(true);
     try {
       const data: Record<string, unknown> = {};
@@ -122,12 +151,22 @@ export default function CertificatesPage() {
         data[spec.key] = spec.type === "number" ? Number(raw) : raw;
       }
 
-      await createCertificateDraft({
+      const draft = {
         type,
         gemstoneId: subjectKind === "gemstone" ? subjectId : undefined,
         jewelleryItemId: subjectKind === "jewellery" ? subjectId : undefined,
         data,
-      });
+      };
+      if (!evenIfTooLong && usableStyles.some((style) => style.certificateType === type)) {
+        const { problems } = await checkStyleText(draft);
+        if (problems.length > 0) {
+          setTooLong(problems);
+          const first = problems.find((problem) => problem.field?.startsWith("data."))?.field?.slice(5);
+          if (first) document.getElementById(first)?.focus();
+          return;
+        }
+      }
+      await createCertificateDraft(draft);
 
       setFields({});
       setSubjectId("");
@@ -148,7 +187,8 @@ export default function CertificatesPage() {
         <div>
           <h1 className="gl-page-title">Issue Certificates</h1>
           <p className="gl-page-subtitle">
-            Fill in the type-specific form, save a draft, then issue to allocate a certificate number and QR code.
+            Choose the stone. What you recorded about it is filled in for you: check it, add the rest and save a draft.
+            Issuing gives it a certificate number and QR code.
           </p>
         </div>
       </div>
@@ -179,10 +219,7 @@ export default function CertificatesPage() {
               <select
                 id="subjectKind"
                 value={subjectKind}
-                onChange={(e) => {
-                  setSubjectKind(e.target.value as "gemstone" | "jewellery");
-                  setSubjectId("");
-                }}
+                onChange={(e) => chooseSubject(e.target.value as "gemstone" | "jewellery", "")}
               >
                 <option value="gemstone">Gemstone</option>
                 <option value="jewellery">Jewellery item</option>
@@ -192,7 +229,7 @@ export default function CertificatesPage() {
 
           <div className="gl-field">
             <label htmlFor="subjectId">{subjectKind === "gemstone" ? "Gemstone" : "Jewellery item"}</label>
-            <select id="subjectId" value={subjectId} onChange={(e) => setSubjectId(e.target.value)} required>
+            <select id="subjectId" value={subjectId} onChange={(e) => chooseSubject(subjectKind, e.target.value)} required>
               <option value="" disabled>
                 Select…
               </option>
@@ -208,22 +245,64 @@ export default function CertificatesPage() {
 
           <div className="gl-fieldset-label">Certificate details</div>
 
-          {fieldSpecs.map((spec) => (
-            <div className="gl-field" key={spec.key}>
-              <label htmlFor={spec.key}>
-                {spec.label}
-                {spec.required ? " *" : ""}
-              </label>
-              <input
-                id={spec.key}
-                type={spec.type === "number" ? "number" : "text"}
-                step={spec.type === "number" ? "0.01" : undefined}
-                value={fields[spec.key] ?? ""}
-                required={spec.required}
-                onChange={(e) => setFields((prev) => ({ ...prev, [spec.key]: e.target.value }))}
-              />
+          {fieldSpecs.map((spec) => {
+            const problem = tooLong.find((entry) => entry.field === `data.${spec.key}`);
+            return (
+              <div className="gl-field" key={spec.key}>
+                <label htmlFor={spec.key}>
+                  {spec.label}
+                  {spec.required ? " *" : ""}
+                </label>
+                <input
+                  id={spec.key}
+                  type={spec.type === "number" ? "number" : "text"}
+                  step={spec.type === "number" ? "0.01" : undefined}
+                  value={fields[spec.key] ?? ""}
+                  required={spec.required}
+                  onChange={(e) => {
+                    setFields((prev) => ({ ...prev, [spec.key]: e.target.value }));
+                    setTooLong((prev) => prev.filter((entry) => entry.field !== `data.${spec.key}`));
+                  }}
+                  aria-invalid={problem ? true : undefined}
+                  aria-describedby={problem ? `${spec.key}-problem` : undefined}
+                  style={problem ? { borderColor: "var(--gl-danger)" } : undefined}
+                />
+                {problem && (
+                  <p id={`${spec.key}-problem`} className="gl-error" style={{ margin: 0 }}>
+                    {problem.message}
+                  </p>
+                )}
+              </div>
+            );
+          })}
+
+          {tooLong.length > 0 && (
+            <div role="alert" style={{ marginBottom: "0.9rem", fontSize: "0.88rem", lineHeight: 1.5 }}>
+              <p style={{ margin: "0 0 0.5rem" }}>
+                <strong>Not saved yet.</strong> Some text does not fit your own design &ldquo;{tooLong[0].styleName}
+                &rdquo;. Shorten it above, then save again.
+              </p>
+              {tooLong
+                .filter((entry) => !fieldSpecs.some((spec) => entry.field === `data.${spec.key}`))
+                .map((entry) => (
+                  <p key={entry.message} className="gl-error" style={{ margin: "0 0 0.5rem" }}>
+                    {entry.message}
+                  </p>
+                ))}
+              <button
+                type="button"
+                className="gl-button-secondary"
+                style={{ minHeight: 44 }}
+                disabled={submitting}
+                onClick={() => save(true)}
+              >
+                Save anyway
+              </button>
+              <p style={{ margin: "0.4rem 0 0", color: "var(--gl-fg-muted)", fontSize: "0.8rem" }}>
+                It can then only be issued without your own design.
+              </p>
             </div>
-          ))}
+          )}
 
           {error && <p className="gl-error">{error}</p>}
 
@@ -268,6 +347,7 @@ export default function CertificatesPage() {
                         <IssueCertificateControl
                           certificateId={c.id}
                           paused={issuingIsPaused(allowance)}
+                          styles={usableStyles.filter((style) => style.certificateType === c.type)}
                           onIssued={refresh}
                           onRefused={refreshAllowance}
                         />
