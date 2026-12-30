@@ -43,6 +43,53 @@ export function SpecimenCard() {
   );
 }
 
+const REPORT = [
+  ["Report number", "SPEC-0001"],
+  ["Species", "Corundum"],
+  ["Variety", "Sapphire"],
+  ["Weight", "2.04 ct"],
+  ["Shape", "Cushion"],
+  ["Colour", "Blue"],
+  ["Refractive index", "1.762 to 1.770"],
+];
+
+/** A cushion seen from above, drawn like the plot on a report. */
+function StonePlot() {
+  return (
+    <svg className="plot" viewBox="0 0 100 92" aria-hidden="true">
+      <path d="M24 5Q50 0 76 5Q92 9 95 24Q99 46 95 68Q92 83 76 87Q50 92 24 87Q8 83 5 68Q1 46 5 24Q8 9 24 5Z" />
+      <path d="M36 25H64L76 36V56L64 67H36L24 56V36Z" />
+      <path d="M36 25L24 5M64 25L76 5M76 36L95 24M76 56L95 68M64 67L76 87M36 67L24 87M24 56L5 68M24 36L5 24M36 25L50 2L64 25M76 36L97 46L76 56M64 67L50 90L36 67M24 56L3 46L24 36" />
+    </svg>
+  );
+}
+
+/** The two paper formats. Sample layouts, not any laboratory's own design. */
+export function SpecimenReport({ slim = false }: { slim?: boolean }) {
+  return (
+    <div className={slim ? "sheet slim" : "sheet full"} aria-hidden="true">
+      <div className="sheet-top">
+        <b>Your laboratory</b>
+        <span className="sheet-mark">Specimen</span>
+      </div>
+      <p className="sheet-title">Gemstone report</p>
+      <StonePlot />
+      <dl>
+        {(slim ? REPORT.slice(0, 6) : REPORT).map(([label, value]) => (
+          <div key={label}>
+            <dt>{label}</dt>
+            <dd>{value}</dd>
+          </div>
+        ))}
+      </dl>
+      <div className="sheet-foot">
+        <SpecimenQr />
+        <span>{slim ? "Scan to check" : "Scan to check this report"}</span>
+      </div>
+    </div>
+  );
+}
+
 const SCALE_FROM = 1.4;
 const SCALE_TO = 2.45;
 const STONES: Array<[name: string, index: number]> = [

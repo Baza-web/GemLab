@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { salesSiteIsOn } from "../../lib/sales-site";
-import { IndexScale, SpecimenCard, SpecimenQr } from "./Specimen";
+import { IndexScale, SpecimenCard, SpecimenQr, SpecimenReport } from "./Specimen";
 
 const STEPS = [
   ["Intake", "Register the customer and the stone. Each sample gets its own number."],
@@ -10,6 +10,8 @@ const STEPS = [
   ["Issue", "An authorised person issues it. The number and QR code are created then, once."],
   ["Handover", "Print it, check it, and record when it leaves for the client."],
 ];
+
+const JOBS = ["Take in stones", "Record tests", "Draft certificates", "Issue certificates", "Manage access"];
 
 const ROLES: Array<[role: string, ...access: string[]]> = [
   ["Owner and administrator", "Yes", "Yes", "Yes", "Yes", "Yes"],
@@ -71,29 +73,14 @@ export default function HomePage() {
           <h2>Tick the formats you want, preview them, print</h2>
           <div className="formats">
             <figure>
-              <div className="sheet full" aria-hidden="true">
-                <b>Your laboratory</b>
-                <i />
-                <i />
-                <i />
-                <i />
-                <i />
-                <SpecimenQr />
-              </div>
+              <SpecimenReport />
               <figcaption>
                 <h3>Full report</h3>
                 <p>A4, 210 × 297 mm</p>
               </figcaption>
             </figure>
             <figure>
-              <div className="sheet slim" aria-hidden="true">
-                <b>Your laboratory</b>
-                <i />
-                <i />
-                <i />
-                <i />
-                <SpecimenQr />
-              </div>
+              <SpecimenReport slim />
               <figcaption>
                 <h3>Slim report</h3>
                 <p>99 × 210 mm</p>
@@ -101,7 +88,10 @@ export default function HomePage() {
             </figure>
             <figure>
               <div className="sheet pvc" aria-hidden="true">
-                <b>Your laboratory</b>
+                <div className="sheet-top">
+                  <b>Your laboratory</b>
+                  <span className="sheet-mark">Specimen</span>
+                </div>
                 <span>
                   Sapphire
                   <br />
@@ -152,11 +142,11 @@ export default function HomePage() {
               <thead>
                 <tr>
                   <th scope="col">Role</th>
-                  <th scope="col">Take in stones</th>
-                  <th scope="col">Record tests</th>
-                  <th scope="col">Draft certificates</th>
-                  <th scope="col">Issue certificates</th>
-                  <th scope="col">Manage access</th>
+                  {JOBS.map((job) => (
+                    <th scope="col" key={job}>
+                      {job}
+                    </th>
+                  ))}
                 </tr>
               </thead>
               <tbody>
@@ -164,7 +154,7 @@ export default function HomePage() {
                   <tr key={role}>
                     <th scope="row">{role}</th>
                     {access.map((answer, i) => (
-                      <td key={i} className={answer === "Yes" ? "yes" : undefined}>
+                      <td key={i} data-job={JOBS[i]} className={answer === "View only" ? undefined : answer.toLowerCase()}>
                         {answer}
                       </td>
                     ))}

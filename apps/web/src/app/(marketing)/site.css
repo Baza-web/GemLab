@@ -456,11 +456,21 @@ html:has(.site) {
   color: var(--soft);
 }
 
-/* The three formats, drawn to the same scale as each other. */
+/* The three formats, all drawn to one scale: --mm is a millimetre. */
 .site .formats {
+  --mm: min(0.0892rem, 0.4vw);
   display: grid;
-  gap: 3rem;
+  grid-template-columns: auto 1fr;
+  gap: 3rem 1.5rem;
   margin-top: 3rem;
+}
+
+.site .formats figure:first-child {
+  grid-column: 1 / -1;
+}
+
+.site .formats figure:first-child figcaption {
+  min-height: 0;
 }
 
 .site .formats figure {
@@ -470,71 +480,135 @@ html:has(.site) {
 }
 
 .site .formats figcaption {
+  min-height: 5.75rem;
   margin-top: 1.5rem;
 }
 
 .site .formats figcaption p {
   color: var(--soft);
+  text-wrap: balance;
 }
 
 .site .sheet {
-  --mm: 0.082rem;
   display: flex;
   flex-direction: column;
-  gap: 0.6rem;
-  padding: 1.1rem;
   background: var(--sheet);
-  box-shadow: 0 0.6rem 1.6rem rgba(31, 21, 48, 0.16);
-  font-size: 0.8rem;
+  box-shadow:
+    0 0 0 1px rgba(31, 21, 48, 0.06),
+    0 1.4rem 2.8rem -0.6rem rgba(31, 21, 48, 0.28);
+  font-size: calc(7 * var(--mm));
+  line-height: 1.3;
 }
 
-.site .sheet i {
-  height: 4px;
-  background: var(--line);
+.site .sheet-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
 }
 
-.site .sheet i:nth-of-type(even) {
-  width: 78%;
+.site .sheet-mark {
+  padding: 0.3em 0.6em;
+  background: var(--coral);
+  color: var(--ink);
+  font-size: 0.75em;
+  font-weight: 600;
 }
 
-.site .sheet i:nth-of-type(3) {
-  width: 92%;
+.site .sheet-title {
+  margin-top: 0.7em;
+  font-family: var(--heading);
+  font-size: 2em;
+  font-weight: 700;
+  line-height: 1.1;
 }
 
-.site .sheet svg {
-  width: 3.4rem;
+.site .plot {
+  width: calc(66 * var(--mm));
+  margin: calc(11 * var(--mm)) auto;
+  fill: none;
+  stroke: var(--sapphire);
+  stroke-width: 1.1;
+  stroke-linejoin: round;
+}
+
+.site .plot path:first-child {
+  fill: rgba(47, 62, 160, 0.09);
+}
+
+.site .sheet dl div {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.8em;
+  padding: 0.42em 0;
+  border-top: 1px solid var(--line);
+}
+
+.site .sheet dt {
+  color: var(--soft);
+}
+
+.site .sheet dd {
+  font-weight: 600;
+}
+
+.site .sheet-foot {
+  display: flex;
+  align-items: flex-end;
+  gap: 0.9em;
   margin-top: auto;
+  color: var(--soft);
+}
+
+.site .sheet-foot svg {
+  flex: none;
+  width: calc(28 * var(--mm));
 }
 
 .site .sheet.full {
   width: calc(210 * var(--mm));
   height: calc(297 * var(--mm));
+  padding: calc(16 * var(--mm));
+  border-top: calc(5 * var(--mm)) solid var(--ink);
 }
 
 .site .sheet.slim {
   width: calc(99 * var(--mm));
   height: calc(210 * var(--mm));
-  padding: 0.8rem 0.7rem;
-  font-size: 0.75rem;
+  padding: calc(8 * var(--mm));
+  border-top: calc(5 * var(--mm)) solid var(--ink);
+  font-size: calc(5.4 * var(--mm));
+}
+
+.site .sheet.slim .sheet-title {
+  font-size: 1.7em;
+}
+
+.site .sheet.slim .plot {
+  width: calc(44 * var(--mm));
+  margin: calc(8 * var(--mm)) auto;
+}
+
+.site .sheet.slim .sheet-foot svg {
+  width: calc(24 * var(--mm));
 }
 
 .site .sheet.pvc {
-  --mm: 0.17rem;
   position: relative;
   width: calc(85.6 * var(--mm));
   height: calc(53.98 * var(--mm));
   justify-content: space-between;
-  border-radius: 0.7rem;
+  padding: calc(6 * var(--mm));
+  border-radius: calc(3.2 * var(--mm));
   background: var(--ink);
   color: var(--paper);
-  font-size: 0.95rem;
+  font-size: calc(5.6 * var(--mm));
 }
 
 .site .sheet.pvc svg {
   position: absolute;
-  right: 1.1rem;
-  bottom: 1.1rem;
-  width: 4rem;
+  right: calc(6 * var(--mm));
+  bottom: calc(6 * var(--mm));
+  width: calc(24 * var(--mm));
 }
 
 /* Verification */
@@ -846,6 +920,51 @@ html:has(.site) {
 /* ---------- Wider screens ---------- */
 
 @media (max-width: 39.99rem) {
+  /* The roles read as a list: one block for each person, with only the jobs that person has. */
+  .site .table-scroll tbody td.no {
+    display: none;
+  }
+
+  .site .table-scroll table,
+  .site .table-scroll tbody,
+  .site .table-scroll tr {
+    display: block;
+    min-width: 0;
+  }
+
+  .site .table-scroll thead {
+    position: absolute;
+    clip-path: inset(50%);
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+  }
+
+  .site .table-scroll tr {
+    padding: 1.4rem 0 1rem;
+    border-top: 1px solid var(--line);
+  }
+
+  .site .table-scroll tbody th {
+    display: block;
+    padding: 0 0 0.4rem;
+    border: 0;
+    font-size: 1.1875rem;
+  }
+
+  .site .table-scroll td {
+    display: flex;
+    justify-content: space-between;
+    padding: 0.3rem 0;
+    border: 0;
+  }
+
+  .site .table-scroll td::before {
+    content: attr(data-job);
+    color: var(--ink);
+    font-weight: 400;
+  }
+
   /* Neighbouring stones are too close together for one row of names. */
   .site .scale ul {
     height: 6rem;
@@ -887,9 +1006,19 @@ html:has(.site) {
 
 @media (min-width: 48rem) {
   .site .formats {
-    grid-template-columns: auto auto 1fr;
-    gap: 3rem clamp(1.75rem, 7vw - 1.75rem, 6rem);
+    --mm: min(0.15rem, 0.2vw);
+    grid-template-columns: auto auto auto;
+    justify-content: space-between;
+    gap: 2rem;
     align-items: end;
+  }
+
+  .site .formats figure:first-child {
+    grid-column: auto;
+  }
+
+  .site .formats figure:first-child figcaption {
+    min-height: 5.75rem;
   }
 
   .site .formats figcaption {
