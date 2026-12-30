@@ -1046,6 +1046,9 @@ tbody tr:last-child td {
   .gl-login-aside {
     display: none;
   }
+  .gl-login-form-side {
+    padding: 2rem 1.5rem;
+  }
 }
 
 /* ---------- Print (QR Management "Print this QR code") ---------- */

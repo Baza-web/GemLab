@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { siteFonts } from "../lib/fonts";
 import "./verify/verify.css";
 
-export const metadata: Metadata = { title: "Page not found | GemLab OS" };
+export const metadata: Metadata = { title: { absolute: "Page not found | GemLab OS" } };
 
 /** A wrong web address. It must never look like the answer for a certificate, so it says what it is about. */
 export default function NotFound() {
