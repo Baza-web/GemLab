@@ -1020,10 +1020,6 @@ html:has(.site) {
   .site .formats figure:first-child figcaption {
     min-height: 5.75rem;
   }
-
-  .site .formats figcaption {
-    min-height: 5.5rem;
-  }
 }
 
 @media (min-width: 62rem) {
