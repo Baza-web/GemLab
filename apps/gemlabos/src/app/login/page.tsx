@@ -29,7 +29,15 @@ export default function LoginPage() {
       await login(laboratorySlug, email, password);
       router.replace("/dashboard");
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : "Login failed. Please try again.");
+      // A password too short to be right is answered with a rule for programmers, a wrong one with "Invalid credentials".
+      const wrong = err instanceof ApiError && (err.status === 400 || err.message === "Invalid credentials");
+      setError(
+        wrong
+          ? "These details don’t match. Check the sign-in name, email and password."
+          : err instanceof ApiError
+            ? err.message
+            : "We couldn’t sign you in. Check your connection and try again.",
+      );
     } finally {
       setSubmitting(false);
     }
@@ -74,13 +82,13 @@ export default function LoginPage() {
           <div className="gl-login-logo gl-login-logo-phone">
             <GemLabLogo size={46} />
           </div>
-          <h1 style={{ marginTop: 0, marginBottom: "0.2rem", fontSize: "1.35rem" }}>Welcome back</h1>
-          <p style={{ color: "var(--gl-fg-muted)", fontSize: "0.85rem", marginTop: 0, marginBottom: "1.75rem" }}>
-            Sign in to GemLab OS with your laboratory credentials.
+          <h1 style={{ marginTop: 0, marginBottom: "0.2rem", fontSize: "1.5rem" }}>Welcome back</h1>
+          <p style={{ color: "var(--gl-fg-muted)", fontSize: "0.92rem", marginTop: 0, marginBottom: "1.75rem" }}>
+            Use your laboratory’s sign-in name, your email and your password.
           </p>
 
           <div className="gl-field">
-            <label htmlFor="laboratorySlug">Laboratory</label>
+            <label htmlFor="laboratorySlug">Laboratory sign-in name</label>
             <input
               id="laboratorySlug"
               value={laboratorySlug}
