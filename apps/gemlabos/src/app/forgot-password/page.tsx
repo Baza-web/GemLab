@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
+import { GemLabLogo } from "../../components/logo";
 import { ApiError } from "../../lib/api";
 import { askForPasswordLink } from "../../lib/passwordApi";
 
@@ -32,6 +33,9 @@ export default function ForgotPasswordPage() {
   return (
     <main className="gl-login-alone">
       <div className="gl-login-card">
+        <a href="/login" className="gl-login-logo gl-login-logo-link" aria-label="GemLab OS, sign in">
+          <GemLabLogo size={46} />
+        </a>
         {sentTo ? (
           <div>
             <h1 ref={sent} tabIndex={-1}>

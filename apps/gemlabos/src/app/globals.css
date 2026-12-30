@@ -928,6 +928,12 @@ tbody tr:last-child td {
   position: relative;
   z-index: 1;
 }
+.gl-login-logo-link {
+  display: block;
+  width: fit-content;
+  max-width: 100%;
+  text-decoration: none;
+}
 .gl-login-logo-phone {
   display: none;
 }
@@ -999,16 +1005,19 @@ tbody tr:last-child td {
 }
 
 .gl-login-help a {
-  display: inline-block;
-  padding: 0.7rem 0.25rem;
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 0.5rem;
 }
 
 /* A page with only the card: forgotten and new password. */
 .gl-login-alone {
   display: flex;
   justify-content: center;
+  align-items: center;
   min-height: 100vh;
-  padding: 3rem 1.5rem;
+  padding: 2rem 1.5rem;
 }
 
 .gl-login-alone h1:focus {

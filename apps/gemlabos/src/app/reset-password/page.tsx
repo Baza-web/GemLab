@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
+import { GemLabLogo } from "../../components/logo";
 import { ApiError, clearToken } from "../../lib/api";
 import { setNewPassword } from "../../lib/passwordApi";
 
@@ -69,6 +70,9 @@ export default function ResetPasswordPage() {
   return (
     <main className="gl-login-alone">
       <div className="gl-login-card">
+        <a href="/login" className="gl-login-logo gl-login-logo-link" aria-label="GemLab OS, sign in">
+          <GemLabLogo size={46} />
+        </a>
         {laboratory ? (
           <div>
             <h1 ref={done} tabIndex={-1}>
