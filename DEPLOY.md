@@ -686,10 +686,10 @@ Find the exact text you see.
 **`Challenge failed for domain ...`** / **`Certbot failed to authenticate some domains`**
 — That address's DNS record does not point at this server (yet), or port 80 is closed in the firewall. `getent hosts <address>` must show the server's IP. Always use `--dry-run` until it passes; the real command is limited to a few failures per hour.
 
-**`Invalid credentials`** when signing in
-— The e-mail must be typed in lower case and the *Laboratory* field must be `gem-research-lab-ceylon`. `docker compose exec api gemlab-bootstrap status` lists the accounts that exist; `... reset-password` sets a new password.
+**`These details don’t match`** when signing in (the API itself answers `Invalid credentials`)
+— The e-mail must be typed in lower case and the *Laboratory sign-in name* must be `gem-research-lab-ceylon`. `docker compose exec api gemlab-bootstrap status` lists the accounts that exist; `... reset-password` sets a new password.
 
-**`429 Too Many Requests`** when signing in
+**`429 Too Many Requests`**, or `We couldn’t sign you in. Check your connection, wait a minute…`, when signing in
 — More than ten sign-in attempts in a minute from one address. Wait a minute.
 
 **`413 Request Entity Too Large`** when uploading

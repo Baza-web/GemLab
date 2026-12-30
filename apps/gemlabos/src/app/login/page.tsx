@@ -36,7 +36,7 @@ export default function LoginPage() {
           ? "These details don’t match. Check the sign-in name, email and password."
           : err instanceof ApiError
             ? err.message
-            : "We couldn’t sign you in. Check your connection and try again.",
+            : "We couldn’t sign you in. Check your connection, wait a minute and try again.",
       );
     } finally {
       setSubmitting(false);
