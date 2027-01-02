@@ -15,3 +15,11 @@ Third-party skills picked for this project by the Skill Agent. Use each one when
 - This project's own CLAUDE.md, design system and skills win wherever they disagree with one of these.
 - Do not edit these skill folders by hand, and do not install a skill straight from a link. New skills go through the
   Skill Agent (`agency-agents-by-BazaAuraLab/.claude/skills/skill-agent`), which scans them first.
+
+# Checked outside services
+
+Use these when a feature needs such data. Fetch on the server, at most once a day, keep the last good value, and show
+its date. They are a guide price, not a bank or dealer rate: never post them to the accounts without a person's yes.
+
+- **currency-api**: Daily exchange rates with LKR, plus gold (`xau`, per troy ounce; 31.1035 g). Free, no key, CC0. `https://cdn.jsdelivr.net/npm/@fawazahmed0/currency-api@latest/v1/currencies/usd.min.json`; if it fails, `https://latest.currency-api.pages.dev/v1/currencies/usd.min.json`.
+- **open.er-api.com**: Daily exchange rates with LKR, no gold. Free, no key, business use allowed. Pages showing its rates must link "Rates By Exchange Rate API" to https://www.exchangerate-api.com; do not pass the data on. `https://open.er-api.com/v6/latest/USD`.
