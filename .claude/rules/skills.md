@@ -18,8 +18,9 @@ Third-party skills picked for this project by the Skill Agent. Use each one when
 
 # Checked outside services
 
-Use these when a feature needs such data. Fetch on the server, at most once a day, keep the last good value, and show
-its date. They are a guide price, not a bank or dealer rate: never post them to the accounts without a person's yes.
+Use these when a feature needs such data; do not add one just because it is listed. Call from the server, keep the last
+good answer, and never send customer details beyond what the line below says.
 
-- **currency-api**: Daily exchange rates with LKR, plus gold (`xau`, per troy ounce; 31.1035 g). Free, no key, CC0. `https://cdn.jsdelivr.net/npm/@fawazahmed0/currency-api@latest/v1/currencies/usd.min.json`; if it fails, `https://latest.currency-api.pages.dev/v1/currencies/usd.min.json`.
-- **open.er-api.com**: Daily exchange rates with LKR, no gold. Free, no key, business use allowed. Pages showing its rates must link "Rates By Exchange Rate API" to https://www.exchangerate-api.com; do not pass the data on. `https://open.er-api.com/v6/latest/USD`.
+- **currency-api**: Daily exchange rates with LKR, plus gold (`xau`, per troy ounce; 31.1035 g). Free, no key, CC0. `https://cdn.jsdelivr.net/npm/@fawazahmed0/currency-api@latest/v1/currencies/usd.min.json`; if it fails, `https://latest.currency-api.pages.dev/v1/currencies/usd.min.json`. Fetch once a day and show the date. A guide price, not a bank or dealer rate: never post it to the accounts without a person's yes.
+- **open.er-api.com**: Daily exchange rates with LKR, no gold. Free, no key, business use allowed. Pages showing its rates must link "Rates By Exchange Rate API" to https://www.exchangerate-api.com; do not pass the data on. `https://open.er-api.com/v6/latest/USD`. Fetch once a day and show the date. A guide price, not a bank or dealer rate: never post it to the accounts without a person's yes.
+- **pwned-passwords** (not tried yet: call it once before building on it): Tells if a new password is already in a known leak. Free, no key. On the server, hash it with SHA-1, send only the first 5 characters of the hash to `https://api.pwnedpasswords.com/range/{first5}` and compare the rest yourself. Never send the password or the full hash. If the service is down, let the person continue.
